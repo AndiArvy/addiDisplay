@@ -1,0 +1,11 @@
+param([string]$JavaHome = 'C:\Program Files\Zulu\zulu-17')
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$env:JAVA_HOME = $JavaHome
+$env:ANDROID_HOME = Join-Path $root '.tools\android-sdk'
+$env:ANDROID_USER_HOME = Join-Path $root '.tools\android-user'
+$env:GRADLE_USER_HOME = Join-Path $root '.tools\gradle-cache'
+$gradle = Join-Path $root '.tools\gradle-8.11.1\bin\gradle.bat'
+if (-not (Test-Path $gradle)) { throw 'Run python tools/bootstrap.py first.' }
+& $gradle -p (Join-Path $root 'android') --console=plain assembleDebug
+if ($LASTEXITCODE -ne 0) { throw "Android build failed ($LASTEXITCODE)" }
