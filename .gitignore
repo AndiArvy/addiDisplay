@@ -1,0 +1,12 @@
+.tools/
+out/
+build/
+.gradle/
+android/.gradle/
+android/local.properties
+android/**/build/
+*.user
+*.pfx
+*.cer
+*.keystore
+__pycache__/
