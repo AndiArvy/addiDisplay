@@ -1,0 +1,46 @@
+{
+  "target": {
+    "width": 3200,
+    "height": 2136,
+    "fps": 144
+  },
+  "adapters": [
+    {
+      "name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+      "vendorId": 4318,
+      "nvencOpenStatus": 0,
+      "codecs": [
+        {
+          "name": "h264",
+          "maxWidth": 4096,
+          "maxHeight": 4096,
+          "maxMacroblocksPerSecond": 983040,
+          "supports444": 1
+        },
+        {
+          "name": "hevc",
+          "maxWidth": 8192,
+          "maxHeight": 8192,
+          "maxMacroblocksPerSecond": 983040,
+          "supports444": 1
+        },
+        {
+          "name": "av1",
+          "maxWidth": 8192,
+          "maxHeight": 8192,
+          "maxMacroblocksPerSecond": 983040,
+          "supports444": 0
+        }
+      ]
+    },
+    {
+      "name": "AMD Radeon(TM) Graphics",
+      "vendorId": 4098
+    },
+    {
+      "name": "Microsoft Basic Render Driver",
+      "vendorId": 5140
+    }
+  ],
+  "note": "Capability query only; sustained encoding throughput has not been measured."
+}
