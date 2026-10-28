@@ -5,10 +5,21 @@
 #include <dxgi1_4.h>
 #include <wrl/client.h>
 #include <new>
+#include <cstdio>
 #include "../drivers/identity.h"
 using Microsoft::WRL::ComPtr;
 
 namespace {
+// Event Log diagnostics remain available even when the device fails to start.
+void logStage(const wchar_t* stage, NTSTATUS status=STATUS_SUCCESS) {
+    wchar_t message[256];
+    swprintf_s(message,L"addiDisplay: %s status=0x%08X",stage,static_cast<UINT>(status));
+    HANDLE source=RegisterEventSourceW(nullptr,L"addiDisplay");
+    if(source){const wchar_t* lines[]={message};
+        ReportEventW(source,NT_SUCCESS(status)?EVENTLOG_INFORMATION_TYPE:EVENTLOG_ERROR_TYPE,
+            0,1,nullptr,1,0,lines,nullptr);DeregisterEventSource(source);}
+}
+
 struct Mode { UINT width,height,hz; };
 // First supported profiles: native 60 fps and half-dimensions 120 fps.
 // Runtime transport/decoder negotiation is still required before streaming.
@@ -16,7 +27,7 @@ constexpr Mode modes[]={{3200,2136,60},{1600,1068,120},{1600,1068,60}};
 constexpr UINT modeCount=ARRAYSIZE(modes);
 const GUID containerId=ADDI_CONTAINER_GUID_INIT;
 
-DISPLAYCONFIG_VIDEO_SIGNAL_INFO signal(Mode m) {
+DISPLAYCONFIG_VIDEO_SIGNAL_INFO signal(Mode m, bool monitorMode) {
     DISPLAYCONFIG_VIDEO_SIGNAL_INFO s{};
     s.activeSize.cx=m.width;s.activeSize.cy=m.height;
     s.totalSize=s.activeSize;
@@ -24,7 +35,8 @@ DISPLAYCONFIG_VIDEO_SIGNAL_INFO signal(Mode m) {
     s.hSyncFreq.Numerator=m.height*m.hz;s.hSyncFreq.Denominator=1;
     s.pixelRate=static_cast<UINT64>(m.width)*m.height*m.hz;
     s.scanLineOrdering=DISPLAYCONFIG_SCANLINE_ORDERING_PROGRESSIVE;
-    s.AdditionalSignalInfo.vSyncFreqDivider=1;
+    s.AdditionalSignalInfo.vSyncFreqDivider=monitorMode ? 0 : 1;
+    s.AdditionalSignalInfo.videoStandard=255;
     return s;
 }
 class FrameConsumer {
@@ -99,10 +111,13 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE,UINT,LPVOID){return TRUE;}
 _Use_decl_annotations_
 extern "C" NTSTATUS DriverEntry(PDRIVER_OBJECT driver,PUNICODE_STRING path){
     WDF_DRIVER_CONFIG config;WDF_DRIVER_CONFIG_INIT(&config,AddDevice);
-    return WdfDriverCreate(driver,path,WDF_NO_OBJECT_ATTRIBUTES,&config,WDF_NO_HANDLE);
+    logStage(L"DriverEntry");
+    auto status=WdfDriverCreate(driver,path,WDF_NO_OBJECT_ATTRIBUTES,&config,WDF_NO_HANDLE);
+    logStage(L"WdfDriverCreate",status);return status;
 }
 _Use_decl_annotations_
 NTSTATUS AddDevice(WDFDRIVER,PWDFDEVICE_INIT init){
+    logStage(L"AddDevice");
     WDF_PNPPOWER_EVENT_CALLBACKS power;WDF_PNPPOWER_EVENT_CALLBACKS_INIT(&power);power.EvtDeviceD0Entry=EnterD0;
     WdfDeviceInitSetPnpPowerEventCallbacks(init,&power);
     IDD_CX_CLIENT_CONFIG config;IDD_CX_CLIENT_CONFIG_INIT(&config);
@@ -113,11 +128,11 @@ NTSTATUS AddDevice(WDFDRIVER,PWDFDEVICE_INIT init){
     config.EvtIddCxMonitorQueryTargetModes=TargetModes;
     config.EvtIddCxMonitorAssignSwapChain=AssignChain;
     config.EvtIddCxMonitorUnassignSwapChain=UnassignChain;
-    auto status=IddCxDeviceInitConfig(init,&config);if(!NT_SUCCESS(status))return status;
+    auto status=IddCxDeviceInitConfig(init,&config);logStage(L"IddCxDeviceInitConfig",status);if(!NT_SUCCESS(status))return status;
     WDF_OBJECT_ATTRIBUTES attrs;WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attrs,DeviceContext);
     WDFDEVICE device;status=WdfDeviceCreate(&init,&attrs,&device);
     if(!NT_SUCCESS(status))return status;
-    return IddCxDeviceInitialize(device);
+    status=IddCxDeviceInitialize(device);logStage(L"IddCxDeviceInitialize",status);return status;
 }
 _Use_decl_annotations_
 NTSTATUS EnterD0(WDFDEVICE device,WDF_POWER_DEVICE_STATE){
@@ -128,14 +143,16 @@ NTSTATUS EnterD0(WDFDEVICE device,WDF_POWER_DEVICE_STATE){
     info.pEndPointFriendlyName=L"addiDisplay";info.pEndPointManufacturerName=L"addiDisplay";info.pEndPointModelName=L"POCO Pad X1 USB";
     IDDCX_ENDPOINT_VERSION version{};version.Size=sizeof(version);version.MajorVer=1;
     info.pFirmwareVersion=&version;info.pHardwareVersion=&version;
-    IDARG_IN_ADAPTER_INIT input{};input.WdfDevice=device;input.pCaps=&caps;
+    WDF_OBJECT_ATTRIBUTES attrs;WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
+    IDARG_IN_ADAPTER_INIT input{};input.WdfDevice=device;input.pCaps=&caps;input.ObjectAttributes=&attrs;
     IDARG_OUT_ADAPTER_INIT output{};
-    auto status=IddCxAdapterInitAsync(&input,&output);
+    auto status=IddCxAdapterInitAsync(&input,&output);logStage(L"IddCxAdapterInitAsync",status);
     if(NT_SUCCESS(status))deviceContext(device)->adapter=output.AdapterObject;
     return status;
 }
 _Use_decl_annotations_
 NTSTATUS AdapterReady(IDDCX_ADAPTER adapter,const IDARG_IN_ADAPTER_INIT_FINISHED* result){
+    logStage(L"AdapterReady",result->AdapterInitStatus);
     if(!NT_SUCCESS(result->AdapterInitStatus))return result->AdapterInitStatus;
     IDDCX_MONITOR_INFO info{};info.Size=sizeof(info);info.MonitorType=DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_WIRED;
     info.MonitorContainerId=containerId;info.MonitorDescription.Size=sizeof(info.MonitorDescription);
@@ -145,7 +162,9 @@ NTSTATUS AdapterReady(IDDCX_ADAPTER adapter,const IDARG_IN_ADAPTER_INIT_FINISHED
     IDARG_IN_MONITORCREATE input{};input.pMonitorInfo=&info;input.ObjectAttributes=&attrs;
     IDARG_OUT_MONITORCREATE output{};auto status=IddCxMonitorCreate(adapter,&input,&output);
     if(!NT_SUCCESS(status))return status;
-    IDARG_OUT_MONITORARRIVAL arrival{};return IddCxMonitorArrival(output.MonitorObject,&arrival);
+    logStage(L"IddCxMonitorCreate",status);
+    IDARG_OUT_MONITORARRIVAL arrival{};status=IddCxMonitorArrival(output.MonitorObject,&arrival);
+    logStage(L"IddCxMonitorArrival",status);return status;
 }
 _Use_decl_annotations_
 NTSTATUS CommitModes(IDDCX_ADAPTER,const IDARG_IN_COMMITMODES*){return STATUS_SUCCESS;}
@@ -153,12 +172,13 @@ _Use_decl_annotations_
 NTSTATUS ParseDescription(const IDARG_IN_PARSEMONITORDESCRIPTION*,IDARG_OUT_PARSEMONITORDESCRIPTION*){return STATUS_NOT_IMPLEMENTED;}
 _Use_decl_annotations_
 NTSTATUS DefaultModes(IDDCX_MONITOR,const IDARG_IN_GETDEFAULTDESCRIPTIONMODES* input,IDARG_OUT_GETDEFAULTDESCRIPTIONMODES* output){
+    logStage(L"DefaultModes");
     output->DefaultMonitorModeBufferOutputCount=modeCount;output->PreferredMonitorModeIdx=0;
     if(input->DefaultMonitorModeBufferInputCount==0)return STATUS_SUCCESS;
     if(input->DefaultMonitorModeBufferInputCount<modeCount)return STATUS_BUFFER_TOO_SMALL;
     for(UINT i=0;i<modeCount;++i){
         auto& m=input->pDefaultMonitorModes[i];m={};m.Size=sizeof(m);m.Origin=IDDCX_MONITOR_MODE_ORIGIN_DRIVER;
-        m.MonitorVideoSignalInfo=signal(modes[i]);
+        m.MonitorVideoSignalInfo=signal(modes[i],true);
     }
     return STATUS_SUCCESS;
 }
@@ -168,7 +188,7 @@ NTSTATUS TargetModes(IDDCX_MONITOR,const IDARG_IN_QUERYTARGETMODES* input,IDARG_
     if(input->TargetModeBufferInputCount==0)return STATUS_SUCCESS;
     if(input->TargetModeBufferInputCount<modeCount)return STATUS_BUFFER_TOO_SMALL;
     for(UINT i=0;i<modeCount;++i){
-        auto& m=input->pTargetModes[i];m={};m.Size=sizeof(m);m.TargetVideoSignalInfo.targetVideoSignalInfo=signal(modes[i]);
+        auto& m=input->pTargetModes[i];m={};m.Size=sizeof(m);m.TargetVideoSignalInfo.targetVideoSignalInfo=signal(modes[i],false);
     }
     return STATUS_SUCCESS;
 }

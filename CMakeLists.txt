@@ -24,11 +24,11 @@ if(WIN32)
     target_include_directories(addi-display-compile SYSTEM PRIVATE
         "${ADDI_WDK}/Include/wdf/umdf/2.25"
         "${ADDI_WDK}/Include/${ADDI_WDK_VERSION}/um/iddcx/1.4")
-    target_compile_definitions(addi-display-compile PRIVATE UMDF_DRIVER IDDCX_VERSION_MAJOR=1 IDDCX_VERSION_MINOR=4)
+    target_compile_definitions(addi-display-compile PRIVATE UMDF_DRIVER UMDF_VERSION_MAJOR=2 UMDF_VERSION_MINOR=25 UMDF_MINIMUM_VERSION_REQUIRED=25 IDDCX_VERSION_MAJOR=1 IDDCX_VERSION_MINOR=4)
 endif()
 if(WIN32)
     add_library(AddiDisplay SHARED $<TARGET_OBJECTS:addi-display-compile>)
-    target_link_libraries(AddiDisplay PRIVATE d3d11 dxgi ntdll
+    target_link_libraries(AddiDisplay PRIVATE d3d11 dxgi ntdll advapi32
         "${ADDI_WDK}/Lib/wdf/umdf/x64/2.25/WdfDriverStubUm.lib"
         "${ADDI_WDK}/Lib/${ADDI_WDK_VERSION}/um/x64/iddcx/1.4/iddcxstub.lib")
 endif()
@@ -37,7 +37,7 @@ if(WIN32)
     target_include_directories(addi-touch-compile SYSTEM BEFORE PRIVATE
         "${ADDI_WDK}/Include/${ADDI_WDK_VERSION}/km"
         "${ADDI_WDK}/Include/wdf/kmdf/1.33")
-    target_compile_definitions(addi-touch-compile PRIVATE _AMD64_ AMD64)
+    target_compile_definitions(addi-touch-compile PRIVATE _AMD64_ AMD64 KMDF_VERSION_MAJOR=1 KMDF_VERSION_MINOR=33 KMDF_MINIMUM_VERSION_REQUIRED=33)
     target_compile_options(addi-touch-compile PRIVATE /kernel /GR- /EHs-c-)
 endif()
 if(WIN32)
@@ -57,4 +57,9 @@ if(WIN32)
         DEPENDS addi-touch-compile $<TARGET_OBJECTS:addi-touch-compile>
         COMMAND_EXPAND_LISTS VERBATIM)
     add_custom_target(addi-touch-driver ALL DEPENDS "${ADDI_TOUCH_BINARY}")
+endif()
+if(WIN32)
+    add_executable(addi-host windows/host/stream.cpp)
+    target_include_directories(addi-host PRIVATE .tools/nvcodec)
+    target_link_libraries(addi-host PRIVATE d3d11 dxgi windowsapp ws2_32 user32 cfgmgr32)
 endif()
