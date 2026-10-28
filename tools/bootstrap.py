@@ -25,10 +25,15 @@ def main():
     TOOLS.mkdir(exist_ok=True)
     metadata = urllib.request.urlopen('https://dl.google.com/android/repository/repository2-1.xml', timeout=30).read()
     tree = ET.fromstring(metadata)
-    wanted = {'platforms;android-35', 'build-tools;35.0.0'}
+    wanted = {'platforms;android-35', 'build-tools;35.0.0', 'platform-tools'}
     records = []
     for package in tree.findall('remotePackage'):
         name = package.attrib['path']
+        channel = package.find('channelRef')
+        if channel is not None and channel.attrib.get('ref') != 'channel-0':
+            continue
+        if name == 'platforms;android-35' and '-ext' in (package.findtext('./archives/archive/complete/url') or ''):
+            continue
         if name not in wanted or any(r['package'] == name for r in records):
             continue
         destination = TOOLS / 'android-sdk' / Path(name.replace(';', '/'))
@@ -38,6 +43,13 @@ def main():
                 continue
             complete = archive.find('complete')
             url = 'https://dl.google.com/android/repository/' + complete.findtext('url')
+            expected_archives = {
+                'platforms;android-35': 'platform-35_r02.zip',
+                'build-tools;35.0.0': 'build-tools_r35_windows.zip',
+                'platform-tools': 'platform-tools_r37.0.1-win.zip',
+            }
+            if url.rsplit('/', 1)[-1] != expected_archives[name]:
+                continue
             checksum = complete.findtext('checksum')
             blob = TOOLS / 'downloads' / url.rsplit('/', 1)[-1]
             download(url, blob, checksum, 'sha1')
@@ -65,6 +77,10 @@ def main():
         with zipfile.ZipFile(gradle_zip) as z:
             z.extractall(TOOLS)
     records.append({'package': 'gradle-8.11.1', 'url': gradle_url, 'sha256': gradle_hash})
+    nv_url = 'https://raw.githubusercontent.com/FFmpeg/nv-codec-headers/n13.0.19.0/include/ffnvcodec/nvEncodeAPI.h'
+    download(nv_url, TOOLS / 'nvcodec' / 'nvEncodeAPI.h', '4fe4094541ef0f8a13249d97a8692dc5f835a6e9dd42eeadb3e2f7321d54dc7e')
+    records.append({'package': 'nv-codec-headers-n13.0.19.0', 'url': nv_url,
+                    'sha256': hashlib.sha256((TOOLS / 'nvcodec' / 'nvEncodeAPI.h').read_bytes()).hexdigest()})
     (TOOLS / 'dependencies.json').write_text(json.dumps(records, indent=2))
     print('Build dependencies ready', flush=True)
 

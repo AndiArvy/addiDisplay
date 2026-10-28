@@ -1,0 +1,9 @@
+{
+  "profile": "half120",
+  "samples": 300,
+  "medianIntervalMs": 20.008628,
+  "p95IntervalMs": 20.008716,
+  "averageCallbackHz": 68.15447836908245,
+  "activeRefreshHz": 120.00001,
+  "note": "UI scheduling only; not measured video decode or scanout."
+}

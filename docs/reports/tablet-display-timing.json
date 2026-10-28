@@ -1,0 +1,8 @@
+{
+  "samples": 300,
+  "medianIntervalMs": 8.33332,
+  "p95IntervalMs": 20.0086,
+  "averageCallbackHz": 95.82262386018057,
+  "activeRefreshHz": 120.00001,
+  "note": "UI scheduling only; not measured video decode or scanout."
+}
