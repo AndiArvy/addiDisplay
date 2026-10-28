@@ -54,3 +54,25 @@ Current checkpoint: build/deploy a tablet capability probe, inspect 3200 x 2136/
 - Panel/UI timing remains affected by Android's dynamic refresh behavior and idle scheduling. Timing reports must not be treated as achieved video frame rates.
 
 Next engineering checkpoint: bounded GPU frame bridge and host/Android video transport, real HEVC streaming measurements for both presets, and validated/test-signed driver packages for controlled native-touch installation. No functioning second-monitor stream is claimed at this checkpoint.
+
+**2026-10-28 - Secondary-display implementation and startup investigation (ongoing)**
+
+- Implemented WGC virtual-monitor capture, NVENC HEVC, bounded USB/ADB transport, Android hardware decoding, profile switching, and start/stop scripts.
+- Native60 synthetic stream: host ~60 fps; tablet hardware decoder ~60 output buffers/s. Actual extended desktop still blocked; half120 throughput untested.
+- Located WDK packaging tools; INF validation/catalog generation passed. Signed DLL/catalog and installed only Root\ADDI_DISPLAY. Added our development certificate to machine Root/TrustedPublisher; boot settings unchanged; touch driver not installed.
+- Install v0.1.0: Code 31. Fixed monitor-mode sync divider, initialized adapter attributes, added startup events/ClassVer, rebuilt v0.1.1; tests and packaging passed, but Code 31 persisted.
+- Normal event logs lacked detail. Temporary UMDF operational logging revealed loader error 0xD000000D. Multi-provider ETW command produced no trace file; operational events were sufficient. Restored channel setting.
+- Scoped CDB attachment confirmed DLL load succeeds, then WDF VersionBind returns 0xC000000D before DriverEntry; signing is not the observed failing stage. Corrected debugger breakpoint handling after first attempt paused. Temporary per-driver debug settings restored after runs.
+- Next: resolve UMDF binding mismatch, verify Windows extended desktop on tablet, exercise both profiles. Detailed local evidence: out/reports/ (ignored by Git); this log records compact decisions/results.
+
+- Root cause found in WDK wdffuncenum.h: missing UMDF_VERSION_MINOR made WdfMinimumVersionRequired = UINT_MAX. Added explicit UMDF 2.25 and corresponding KMDF 1.33 build definitions; validating rebuilt package next.
+- v0.1.2 loads and initializes its adapter successfully; monitor arrival exposed a second invalid-parameter error. Added the missing custom video-standard value (255) from the reference timing contract; testing v0.1.3.
+- v0.1.3: driver healthy (problem code 0), monitor arrival succeeds. Legacy ChangeDisplaySettingsEx activation fails (-1); switching host activation/detach to explicit CCD paths while preserving other active displays.
+- Found initial GPU clone routing: source adapter/name differs from the virtual adapter. Match the target by shared container ID, allocate an independent source, and re-query after applying. Real native-resolution Windows desktop reached the tablet (visually verified); ~47 decoder outputs/s during animated wallpaper. Adding rate pacing and separate captured-frame counts, plus readable host error packets for the reported EOFException.
+
+**2026-10-29 - Usable apps requested**
+
+- Video checkpoint: real extended desktop verified in native60 (~60 output buffers/s) and half120 (~109/s); fresh capture rates are logged separately. Windows/Android builds and protocol checks pass.
+- User requests Windows server UI and modern Android UI, tablet-derived native/half/quarter resolutions, independent 60/90/120 FPS dropdowns, optional FPS overlay, and unlocked unsupported targets (including native120).
+- From this point, no screen capture or visual inspection by the agent. User will judge appearance and display output; validation uses builds, device state, and logs.
+- Next: dynamic mode negotiation/driver modes, both app UIs, packaging, automated checks, then user visual review.

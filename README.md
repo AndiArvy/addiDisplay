@@ -2,7 +2,7 @@
 
 Personal USB second-monitor implementation for Windows and POCO Pad X1. Initial selectable modes: **3200 x 2136 at 60 fps** and **1600 x 1068 at 120 fps**, with native HID multi-touch associated with the virtual monitor. Native 144 Hz remains a later objective.
 
-Current state: development prototypes. The Android capability probe and Windows binaries build. Live extended-desktop video and end-to-end native touch are not connected yet. Built driver binaries are unsigned and unvalidated at runtime; do not install them as a finished monitor.
+Current state: working USB extended-desktop video prototype. The test-signed display driver starts on this PC; native60 streams at about 60 decoder outputs/s. Half120 is selectable and measured about 109 outputs/s in a desktop run. Native HID touch is not connected yet. A usable Windows UI and expanded dynamic settings are being implemented.
 
 See [PLAN.md](PLAN.md) for architecture and [PROGRESS.md](PROGRESS.md) for dated changes, validation, and blockers. Hardware reports live in [docs/reports](docs/reports).
 
