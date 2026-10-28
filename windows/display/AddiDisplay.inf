@@ -1,0 +1,47 @@
+[Version]
+Signature="$Windows NT$"
+Class=Display
+ClassGuid={4D36E968-E325-11CE-BFC1-08002BE10318}
+Provider=%Provider%
+CatalogFile=AddiDisplay.cat
+DriverVer=10/28/2026,0.1.0.0
+PnpLockDown=1
+
+[Manufacturer]
+%Provider%=Models,NTamd64.10.0...22000
+[Models.NTamd64.10.0...22000]
+%Device%=Install,Root\ADDI_DISPLAY
+[SourceDisksNames]
+1=%Disk%
+[SourceDisksFiles]
+AddiDisplay.dll=1
+[DestinationDirs]
+DriverCopy=13
+[DriverCopy]
+AddiDisplay.dll
+[Install.NT]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT
+CopyFiles=DriverCopy
+[Install.NT.HW]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.HW
+AddReg=Hardware
+[Hardware]
+HKR,,UpperFilters,0x00010000,"IndirectKmd"
+HKR,WUDF,DeviceGroupId,0x00000000,"addiDisplayGroup"
+[Install.NT.Services]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.Services
+[Install.NT.Wdf]
+UmdfService=AddiDisplay,Service
+UmdfServiceOrder=AddiDisplay
+UmdfKernelModeClientPolicy=AllowKernelModeClients
+[Service]
+UmdfLibraryVersion=2.25.0
+ServiceBinary=%13%\AddiDisplay.dll
+UmdfExtensions=IddCx0102
+[Strings]
+Provider="addiDisplay"
+Device="addiDisplay Virtual Monitor (development)"
+Disk="addiDisplay driver package"
