@@ -1,10 +1,11 @@
 [Version]
 Signature="$Windows NT$"
 Class=Display
+ClassVer=2.0
 ClassGuid={4D36E968-E325-11CE-BFC1-08002BE10318}
 Provider=%Provider%
 CatalogFile=AddiDisplay.cat
-DriverVer=10/28/2026,0.1.0.0
+DriverVer=10/28/2026,0.1.3.0
 PnpLockDown=1
 
 [Manufacturer]
