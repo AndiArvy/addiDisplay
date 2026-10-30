@@ -36,6 +36,7 @@ foreach($file in @('usb-accessory-2026-10-30.json','usb-accessory-host-2026-10-3
 foreach($file in @('android-profile-fix-2026-10-30.json','android-profile-host-2026-10-30.log','android-profile-connection-events-2026-10-30.log')){Copy-Item -LiteralPath (Join-Path $root "docs\reports\$file") -Destination $reports}
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\presentation-pacing-2026-10-30.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\image-quality-2026-10-30.json') -Destination $reports
+Copy-Item -LiteralPath (Join-Path $root 'docs\reports\usb-cable-2026-10-30.json') -Destination $reports
 $manifest=@{version='0.3.1';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $destination 'manifest.json')
 Compress-Archive -LiteralPath $destination -DestinationPath (Join-Path $root 'out\app\addiDisplay-0.3.1-win-x64.zip') -Force
