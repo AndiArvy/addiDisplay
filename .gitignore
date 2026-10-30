@@ -3,6 +3,7 @@ out/
 build/
 .gradle/
 android/.gradle/
+android/.kotlin/
 android/local.properties
 android/**/build/
 *.user
@@ -13,6 +14,8 @@ __pycache__/
 
 windows/server/bin/
 windows/server/obj/
+tests/**/bin/
+tests/**/obj/
 
 # Local workflow notes and plans
 [Aa][Gg][Ee][Nn][Tt][Ss].md

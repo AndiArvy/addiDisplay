@@ -1,0 +1,88 @@
+#pragma once
+#include <winsock2.h>
+#include "usb-accessory.hpp"
+#include "../common/protocol.hpp"
+#include <memory>
+#include <thread>
+#include <chrono>
+#include <iostream>
+
+struct Channel {
+    SOCKET socket=INVALID_SOCKET;
+    std::shared_ptr<addi::usb::Device> usb;
+    explicit Channel(SOCKET value):socket(value){}
+    explicit Channel(std::shared_ptr<addi::usb::Device> value):usb(std::move(value)){usb->resumeRead();}
+    ~Channel(){if(socket!=INVALID_SOCKET)closesocket(socket);}
+    Channel(const Channel&)=delete;
+    void receive(std::span<unsigned char> bytes){
+        if(usb){usb->read(bytes);return;}
+        while(!bytes.empty()){
+            int count=recv(socket,reinterpret_cast<char*>(bytes.data()),static_cast<int>(bytes.size()),0);
+            if(count<=0)throw std::runtime_error("ADB client disconnected or handshake timed out");bytes=bytes.subspan(count);
+        }
+    }
+    void send(std::span<const unsigned char> bytes){
+        if(usb){usb->write(bytes);return;}
+        while(!bytes.empty()){
+            int count=::send(socket,reinterpret_cast<const char*>(bytes.data()),static_cast<int>(bytes.size()),0);
+            if(count<=0)throw std::runtime_error("ADB video send stalled/disconnected");bytes=bytes.subspan(count);
+        }
+    }
+};
+inline std::string usbJson(const std::wstring& value){
+    std::string result="\"";for(wchar_t c:value){if(c=='\\'||c=='\"')result+='\\';result+=c>=32&&c<127?static_cast<char>(c):'?';}return result+'\"';
+}
+inline void listNativeUsb(){
+    std::cout<<'[';bool first=true;
+    for(const auto& path:addi::usb::paths(addi::usb::accessoryInterface)){
+        if(!first)std::cout<<',';first=false;
+        std::cout<<"{\"Path\":"<<usbJson(path)<<",\"Name\":\"Android tablet\",\"Accessory\":"<<(addi::usb::accessoryPath(path)?"true":"false")<<'}';
+    }
+    std::cout<<']'<<std::endl;
+}
+inline std::shared_ptr<addi::usb::Device> connectNativeUsb(const std::wstring& selected,std::atomic<bool>& stopping){
+    auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(30);
+    while(!stopping){
+        auto paths=addi::usb::paths(addi::usb::accessoryInterface);
+        auto chosen=std::find(paths.begin(),paths.end(),selected);
+        if(chosen==paths.end()){
+            std::erase_if(paths,[](const auto& path){return !addi::usb::accessoryPath(path);});
+            if(paths.size()>1)throw std::runtime_error("Multiple USB accessories found; reconnect only the selected tablet");
+            chosen=paths.empty()?paths.end():paths.begin();
+        }
+        if(chosen!=paths.end()){
+            auto path=*chosen;auto device=std::make_shared<addi::usb::Device>(path,&stopping);
+            if(addi::usb::accessoryPath(path)){device->configurePipes();return device;}
+            std::cout<<"Switching the selected tablet to Android accessory mode..."<<std::endl;
+            device->startAccessory();device.reset();
+            // The bootstrap interface is removed and the accessory is enumerated anew.
+            while(std::chrono::steady_clock::now()<deadline&&!stopping){
+                auto accessories=addi::usb::paths(addi::usb::accessoryInterface);
+                std::erase_if(accessories,[](const auto& candidate){return !addi::usb::accessoryPath(candidate);});
+                if(accessories.size()>1)throw std::runtime_error("Multiple USB accessories found after the mode switch");
+                if(accessories.size()==1){auto result=std::make_shared<addi::usb::Device>(accessories.front(),&stopping);result->configurePipes();return result;}
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            }
+            break;
+        }
+        if(std::chrono::steady_clock::now()>deadline)break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    throw std::runtime_error("USB accessory unavailable. Install the direct USB driver and reconnect the tablet.");
+}
+class UsbSessionControl {
+public:
+    std::atomic<bool> stopped=false;
+private:
+    Channel& channel_;
+    std::thread worker_;
+public:
+    explicit UsbSessionControl(Channel& channel):channel_(channel),worker_([this]{
+        try {
+            std::array<unsigned char,addi::header_size> wire{};channel_.receive(wire);auto header=addi::decode(wire);
+            if(header.type!=addi::Type::stop||header.payload_size)throw std::runtime_error("Unexpected USB control packet");
+        }catch(...){}
+        stopped=true;
+    }){}
+    ~UsbSessionControl(){stopped=true;channel_.usb->cancelRead();if(worker_.joinable())worker_.join();}
+};
