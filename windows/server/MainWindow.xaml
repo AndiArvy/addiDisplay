@@ -39,4 +39,4 @@
    <TextBlock Text="Change the FPS overlay in Android Settings. Native touch input is not enabled in this video preview." FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,12,0,0"/>
   </StackPanel></ScrollViewer>
  </Grid>
-</Window>
+</Window>
