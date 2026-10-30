@@ -10,7 +10,7 @@ The current app is a **video preview**. Native HID multi-touch is still a separa
 2. Open `addiDisplay.exe`. On first setup or after a driver update, choose **Set up display driver** and approve Windows' administrator prompt.
 3. Select your tablet. Choose **Native**, **Half**, or **Quarter** resolution and **60**, **90**, or **120 fps**, then click **Start display**. The Windows app installs the bundled Android APK if needed and opens it automatically.
 4. Drag a Windows window onto the extended desktop. Use **Stop** or close the Windows app to stop the server and detach its monitor.
-5. On Android, open **Settings** to change resolution/rate, reconnect, disconnect, or toggle **Show FPS counter**. Press **Apply & reconnect** after changing a stream setting.
+5. On Android, open **Settings** to change resolution/rate, reconnect, disconnect, or toggle **Show FPS counter**. Enable **Minimize Settings button** to use a small gear shortcut; this preference is saved. Press **Apply & reconnect** after changing a stream setting.
 
 Resolution choices come from Android. Half and quarter divide each native dimension by two or four; dimensions are rounded down to even pixels for video encoding. Nothing assumes 3200 x 2136. FPS targets remain selectable even when hardware capability reports do not advertise them, including native resolution at 120 fps. Decoder startup tries the target; it reports an error if the hardware cannot initialize. Actual throughput can be below the request.
 
