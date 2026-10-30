@@ -8,6 +8,8 @@ Windows and Android apps 0.3.1 support direct Android Open Accessory/WinUSB stre
 
 ## Use
 
+**Image quality** in the Windows dashboard now offers **Balanced**, **High**, and **Maximum**. At native widths above 2000 pixels these target 40, 80, and 120 Mbps; smaller encoded widths use 24, 48, and 72 Mbps. Select **High** for more compression headroom during motion, then **Apply changes**. More bitrate uses more USB bandwidth and cannot guarantee removal of display-related smearing. See the [image quality options and checks](docs/image-quality-2026-10-30.md).
+
 The Android receiver now schedules frames on the tablet clock to reduce uneven presentation. Final native120 compositor samples reached approximately 120 updates/s with no long intervals in the collected snapshots, compared with approximately 102 updates/s before the change. Scheduling adds about 25 ms of lead after decoding at 120 FPS; end-to-end input latency and optical scanout were not measured. See the [presentation pacing results](docs/presentation-pacing-2026-10-30.md), including failed trials and 60/90 FPS checks.
 
 1. In **Settings**, choose a connection method. **USB accessory · direct** uses the accessory server described below. **ADB · developer connection** requires USB debugging and authorization of this PC on Android.

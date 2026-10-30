@@ -11,7 +11,7 @@ namespace AddiDisplay.Server;
 
 public record Tablet(string Serial,string State,string Model,string? UsbPath=null,bool Accessory=false){public override string ToString()=>Model;}
 public record UsbTablet(string Path,string Name,bool Accessory);
-public record SavedSettings(string? Serial=null,string Resolution="native",int Fps=60,string Transport="adb");
+public record SavedSettings(string? Serial=null,string Resolution="native",int Fps=60,string Transport="adb",string Quality="balanced");
 public partial class MainWindow : Window {
     private readonly string root=AppContext.BaseDirectory;
     private readonly string[] arguments;
@@ -30,6 +30,8 @@ public partial class MainWindow : Window {
         try{if(File.Exists(settingsPath))settings=JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(settingsPath))??new();}catch{ }
         string? option(string key){int i=Array.IndexOf(arguments,key);return i>=0&&i+1<arguments.Length?arguments[i+1]:null;}
         if(option("--transport") is string transport)settings=settings with {Transport=transport};
+        settings=settings with {Quality=QualityChoice.ForKey(option("--quality")??settings.Quality).Key};
+        Quality.ItemsSource=QualityChoice.All;Quality.SelectedItem=QualityChoice.ForKey(settings.Quality);
         Transport.ItemsSource=new[]{"USB accessory · direct","ADB · developer connection"};Transport.SelectedIndex=settings.Transport=="usb"?0:1;
         FrameRate.ItemsSource=new[]{"60 fps","90 fps","120 fps"};FrameRate.SelectedIndex=Array.IndexOf(new[]{60,90,120},settings.Fps);if(FrameRate.SelectedIndex<0)FrameRate.SelectedIndex=0;
         Loaded+=async(_,_)=>{
@@ -108,7 +110,7 @@ public partial class MainWindow : Window {
         Resolution.ItemsSource=null;UpdateButtons();
         if(Devices.SelectedItem is not Tablet tablet){Resolution.ItemsSource=null;SyncDeviceCard();return;}
         if(tablet.UsbPath!=null){
-            Resolution.ItemsSource=new[]{new ModeChoice("native","Native · detect on start",1,0,0),new ModeChoice("half","Half · detect on start",2,0,0),new ModeChoice("quarter","Quarter · detect on start",4,0,0)};
+            Resolution.ItemsSource=new[]{new ModeChoice("native","Native · auto size",1,0,0),new ModeChoice("half","Half · auto size",2,0,0),new ModeChoice("quarter","Quarter · auto size",4,0,0)};
             Resolution.SelectedItem=Resolution.Items.Cast<ModeChoice>().FirstOrDefault(m=>m.Key==settings.Resolution)??Resolution.Items[0];
             DeviceDetail.Text=tablet.Accessory?"USB accessory connected · approve the tablet's USB prompt if requested.":"Direct USB startup interface ready · the tablet switches to accessory mode when started.";
             Status.Text="Install the bundled Android APK once, then start the display and allow its USB accessory prompt.";UpdateButtons();return;
@@ -131,7 +133,7 @@ public partial class MainWindow : Window {
         busy=true;SetConnection(IsHostRunning?ConnectionState.Reconnecting:ConnectionState.Connecting);UpdateButtons();
         try{
             await StopCoreAsync();int fps=new[]{60,90,120}[Math.Max(0,FrameRate.SelectedIndex)];
-            settings=new(tablet.Serial,mode.Key,fps,tablet.UsbPath!=null?"usb":"adb");Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(settingsPath,JsonSerializer.Serialize(settings));
+            settings=new(tablet.Serial,mode.Key,fps,tablet.UsbPath!=null?"usb":"adb",SelectedQuality.Key);Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(settingsPath,JsonSerializer.Serialize(settings));
             string apk=Path.Combine(root,"addiDisplay.apk"),hostPath=Path.Combine(root,"addi-host.exe");
             if(!File.Exists(hostPath)||!File.Exists(apk))throw new Exception("Application files are missing. Extract the complete addiDisplay package.");
             Status.Text="Preparing the tablet…";
@@ -142,6 +144,7 @@ public partial class MainWindow : Window {
             string token=Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
             var info=new ProcessStartInfo(hostPath){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             info.ArgumentList.Add("--token");info.ArgumentList.Add(token);
+            info.ArgumentList.Add("--quality");info.ArgumentList.Add(settings.Quality);
             if(tablet.UsbPath!=null){foreach(string argument in new[]{"--usb","--usb-path",tablet.UsbPath,"--resolution",mode.Key,"--fps",fps.ToString()})info.ArgumentList.Add(argument);}
             var ready=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var running=new Process {StartInfo=info,EnableRaisingEvents=true};
@@ -159,6 +162,10 @@ public partial class MainWindow : Window {
     }
     private void ProcessLine(string line,bool error,Process owner){
         if(host!=owner)return;
+        if(line.StartsWith("Encoder: ")){
+            var encoding=Regex.Match(line,@"quality=(\w+) bitrate_mbps=(\d+)");
+            if(encoding.Success)EncodingDetail.Text=$"Image quality: {QualityChoice.ForKey(encoding.Groups[1].Value).Label} · target {encoding.Groups[2].Value} Mbps";
+        }
         if(error){ResetMetrics();SetConnection(ConnectionState.Error);Status.Text="The stream was interrupted. Check the USB cable and tablet, then try again.";DiagnosticDetail.Text=line.Replace("Session: ","");UpdateButtons();return;}
         if(line.StartsWith("Connected: ")){
             activeResolution=(Resolution.SelectedItem as ModeChoice)?.Key;activeFps=settings.Fps;activeDevice=(Devices.SelectedItem as Tablet)?.Serial;SetConnection(ConnectionState.Streaming);ActiveTarget.Text=line[11..].Replace(" HEVC","");Status.Text="Your tablet is an extended Windows display. Drag a window onto it.";

@@ -18,6 +18,11 @@ internal static class Program {
         void Invoke(string name,params object[] values)=>typeof(MainWindow).GetMethod(name,BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(window,values);
         void Field(string name,object value)=>typeof(MainWindow).GetField(name,BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(window,value);
         Field("settingsPath",Path.Combine(output,"fixture-settings.json"));
+        Field("settings",new SavedSettings());
+        Named<ComboBox>("Quality").SelectedIndex=0;
+        Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Quality=="balanced","Old saved settings must retain the previous quality");
+        Check(QualityChoice.ForKey("unknown").Key=="balanced","Unknown saved quality must have a safe fallback");
+        Check(QualityChoice.All[1].BitrateMbps(3200)==80&&QualityChoice.All[2].BitrateMbps(1600)==72,"UI quality hints must match host bitrate policy");
         void State(string state){var type=typeof(MainWindow).GetNestedType("ConnectionState",BindingFlags.NonPublic)!;Invoke("SetConnection",Enum.Parse(type,state));Invoke("UpdateButtons");}
         void Capture(string name,int width,int height,double scale=1){
             // No HWND or Loaded event: these checks never enumerate USB, install drivers, or start a stream.
@@ -62,6 +67,13 @@ internal static class Program {
         Capture("dashboard-pending",1060,830);
         Named<ComboBox>("FrameRate").SelectedIndex=0;Invoke("UpdateButtons");
         Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting settings must hide Apply");
+        Named<ComboBox>("Quality").SelectedIndex=1;Invoke("UpdateButtons");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Visible&&Named<Button>("StartButton").IsEnabled,"Quality-only changes must enable Apply");
+        Check(Named<TextBlock>("QualityHint").Text.Contains("80 Mbps"),"Native High must explain the requested bitrate");
+        Named<ComboBox>("Quality").SelectedIndex=0;Invoke("UpdateButtons");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting quality must hide Apply");
+        Invoke("ProcessLine","Encoder: async slots=4 preset=P1 quality=high bitrate_mbps=80",false,owner);
+        Check(Named<TextBlock>("EncodingDetail").Text.Contains("High")&&Named<TextBlock>("EncodingDetail").Text.Contains("80 Mbps"),"Active quality must come from the encoder confirmation");
         foreach(var scale in new[]{1.0,1.25,1.5,2.0})Capture($"dashboard-scale-{scale:0.00}",1060,830,scale);
         Capture("dashboard-compact",640,600);Capture("dashboard-minimum",640,520);Capture("dashboard-wide",1600,900);
         foreach(var page in new[]{"Settings","Diagnostics","About"}){Named<RadioButton>(page+"Nav").IsChecked=true;Check(Named<StackPanel>(page+"Page").Visibility==Visibility.Visible,"Navigation must show "+page);Capture(page.ToLowerInvariant(),1060,830);Capture(page.ToLowerInvariant()+"-compact",640,600);}

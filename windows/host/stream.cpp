@@ -2,6 +2,7 @@
 #include <ws2tcpip.h>
 #include "encoder.hpp"
 #include "capture.hpp"
+#include "../common/quality.hpp"
 #include "display.hpp"
 #include "pacing.hpp"
 #include "transport.hpp"
@@ -87,7 +88,7 @@ struct DetachOnExit {
 };
 int main(int argc,char** argv){
     try {
-        std::string token,usbPath,resolution="native";bool pattern=false,list=false,directUsb=false,usbList=false;int seconds=0,targetFps=120;
+        std::string token,usbPath,resolution="native",quality="balanced";bool pattern=false,list=false,directUsb=false,usbList=false;int seconds=0,targetFps=120;
         for(int i=1;i<argc;++i){std::string a=argv[i];
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
@@ -98,10 +99,12 @@ int main(int argc,char** argv){
             else if(a=="--usb-path"&&i+1<argc)usbPath=argv[++i];
             else if(a=="--resolution"&&i+1<argc)resolution=argv[++i];
             else if(a=="--fps"&&i+1<argc)targetFps=std::stoi(argv[++i]);
+            else if(a=="--quality"&&i+1<argc)quality=argv[++i];
             else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--test-pattern] [--seconds N] | --list");
         }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         if(usbList){listNativeUsb();return 0;}
+        addi::qualityBitrate(quality,3200); // Validate before opening any streaming resources.
         if(resolution!="native"&&resolution!="half"&&resolution!="quarter")throw std::runtime_error("Invalid initial USB resolution");
         if(targetFps!=60&&targetFps!=90&&targetFps!=120)throw std::runtime_error("Invalid initial USB frame rate");
         if(list){findDisplay(true);
@@ -192,7 +195,7 @@ int main(int argc,char** argv){
                 ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;
                 winrt::check_hresult(D3D11CreateDevice(gpu.Get(),D3D_DRIVER_TYPE_UNKNOWN,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                     nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context));
-                addi::Encoder encoder(device.Get(),width,height,fps,true,fps==120);
+                addi::Encoder encoder(device.Get(),width,height,fps,true,fps==120,false,addi::qualityBitrate(quality,width));
                 DetachOnExit detach;std::unique_ptr<MonitorCapture> capture;
                 ComPtr<ID3D11RenderTargetView> rtv;
                 if(pattern)winrt::check_hresult(device->CreateRenderTargetView(encoder.texture(),nullptr,&rtv));
@@ -209,7 +212,7 @@ int main(int argc,char** argv){
                 sendPacket(client,addi::Type::config,config,session,sequence++,0);
                 std::cout<<"Connected: "<<width<<'x'<<height<<" @ "<<fps<<" HEVC"<<std::endl;
                 std::cout<<"Encoder: async slots="<<encoder.capacity()<<" preset="<<(fps==120?"P1":"P3")
-                    <<" multi_pass="<<encoder.multiPass()<<" pacing=high_resolution"<<std::endl;
+                    <<" multi_pass="<<encoder.multiPass()<<" pacing=high_resolution quality="<<quality<<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
                 struct Statistics {
                     UINT64 frames=0,bytes=0,captured=0,previousFrames=0,previousCaptured=0;
                     double encodeMs=0,submitMs=0,sendMs=0,copyMs=0;

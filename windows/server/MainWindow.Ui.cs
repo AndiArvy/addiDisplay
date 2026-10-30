@@ -20,8 +20,9 @@ public partial class MainWindow {
         ? (Resolution.SelectedItem==null||(Transport.SelectedIndex==0&&(!usbStateKnown||!usbEnabled))?ConnectionState.Detected:ConnectionState.Ready)
         : Devices.SelectedItem is Tablet?ConnectionState.Detected:ConnectionState.Disconnected;
     private bool HasChanges=>Resolution.SelectedItem is ModeChoice mode&&
-        (mode.Key!=activeResolution||SelectedFps!=activeFps||(Devices.SelectedItem as Tablet)?.Serial!=activeDevice);
+        (mode.Key!=activeResolution||SelectedFps!=activeFps||SelectedQuality.Key!=settings.Quality||(Devices.SelectedItem as Tablet)?.Serial!=activeDevice);
     private int SelectedFps=>new[]{60,90,120}[Math.Clamp(FrameRate.SelectedIndex,0,2)];
+    private QualityChoice SelectedQuality=>Quality.SelectedItem as QualityChoice??QualityChoice.All[0];
 
     private void SetConnection(ConnectionState state){
         connectionState=state;
@@ -60,6 +61,8 @@ public partial class MainWindow {
         Devices.IsEnabled=!busy&&!running;
         Resolution.IsEnabled=!busy&&!IsTransition&&usable;
         FrameRate.IsEnabled=!busy&&!IsTransition&&usable;
+        Quality.IsEnabled=!busy&&!IsTransition;
+        UpdateQualityHint();
         RefreshButton.IsEnabled=!busy&&!running;
         UsbServerToggle.IsEnabled=!busy&&!IsTransition;
         InstallDriverButton.IsEnabled=!busy&&!IsTransition;
@@ -82,8 +85,8 @@ public partial class MainWindow {
     }
     private void ConfigurationChanged(object sender,SelectionChangedEventArgs e){
         if(!IsLoaded||busy)return;
-        if(!IsHostRunning&&Resolution.SelectedItem is ModeChoice mode){
-            settings=settings with {Serial=(Devices.SelectedItem as Tablet)?.Serial,Resolution=mode.Key,Fps=SelectedFps};SaveSettings();
+        if(!IsHostRunning){
+            settings=settings with {Serial=(Devices.SelectedItem as Tablet)?.Serial??settings.Serial,Resolution=(Resolution.SelectedItem as ModeChoice)?.Key??settings.Resolution,Fps=SelectedFps,Quality=SelectedQuality.Key};SaveSettings();
         }
         UpdateButtons();
     }
@@ -91,7 +94,12 @@ public partial class MainWindow {
         try{Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(settingsPath,JsonSerializer.Serialize(settings));}
         catch(Exception error){SessionLog.Write("Settings: "+error.Message);}
     }
-    private void ResetMetrics(){ActualFps.Text="—";CapturedFps.Text="—";TargetFps.Text="—";ActiveTarget.Text="No active stream";}
+    private void UpdateQualityHint(){
+        var choice=SelectedQuality;
+        string bitrate=Resolution.SelectedItem is ModeChoice {Width:>0} mode?$"Target {choice.BitrateMbps(mode.Width)} Mbps. ":"Bitrate adapts to the selected resolution. ";
+        QualityHint.Text=bitrate+"Higher quality keeps more detail during motion and uses more USB bandwidth. If smoothness suffers, lower quality or FPS.";
+    }
+    private void ResetMetrics(){ActualFps.Text="—";CapturedFps.Text="—";TargetFps.Text="—";ActiveTarget.Text="No active stream";EncodingDetail.Text="No active encoder";}
     private void Navigation_Checked(object sender,RoutedEventArgs e){
         if(DashboardPage==null)return;
         string page=(string)((RadioButton)sender).Tag;

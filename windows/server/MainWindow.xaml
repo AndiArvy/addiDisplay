@@ -45,11 +45,13 @@
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>
        <TextBlock Text="Display settings" Style="{StaticResource SectionTitle}"/>
-       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
         <StackPanel><Label Content="_Resolution" Target="{Binding ElementName=Resolution}" Foreground="{StaticResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="Resolution" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Resolution"/></StackPanel>
         <StackPanel Grid.Column="2"><Label Content="Target _frame rate" Target="{Binding ElementName=FrameRate}" Foreground="{StaticResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="FrameRate" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Target frame rate"/></StackPanel>
+        <StackPanel Grid.Column="4"><Label Content="Image _quality" Target="{Binding ElementName=Quality}" Foreground="{StaticResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="Quality" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Image quality"/></StackPanel>
        </Grid>
        <TextBlock Text="Native gives the sharpest image. A lower resolution can improve performance." Style="{StaticResource Description}" Margin="0,12,0,0"/>
+       <TextBlock x:Name="QualityHint" Style="{StaticResource Description}"/>
        <TextBlock x:Name="PendingChanges" Text="You have unapplied changes. Applying them briefly restarts the stream." Foreground="{StaticResource Warning}" FontSize="13" Margin="0,12,0,0" Visibility="Collapsed"/>
        <WrapPanel Margin="0,16,0,0">
         <Button x:Name="StartButton" Content="Start streaming" Background="{StaticResource Accent}" Foreground="#0B2520" FontWeight="SemiBold" Click="Start_Click" MinWidth="148" Margin="0,0,12,0"/>
@@ -66,6 +68,7 @@
        </UniformGrid>
        <Expander Header="Performance details" Margin="0,16,0,0"><StackPanel>
         <TextBlock x:Name="ActiveTarget" Text="No active stream" Style="{StaticResource Description}"/>
+        <TextBlock x:Name="EncodingDetail" Text="No active encoder" Style="{StaticResource Description}"/>
         <TextBlock Text="Sent FPS includes repeated frames. Unique capture FPS counts new images from Windows; it may be lower when the desktop is still. These values do not measure tablet refresh rate or latency." Style="{StaticResource Description}"/>
        </StackPanel></Expander>
       </StackPanel></Border>
