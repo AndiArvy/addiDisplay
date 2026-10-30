@@ -1,0 +1,1142 @@
+{
+  "recorded": "2026-10-30T16:13:56.083835+07:00",
+  "userSymptom": "Moving text or objects leave a smear or trail",
+  "presets": {
+    "balanced": {
+      "largeWidthMbps": 40,
+      "smallWidthMbps": 24
+    },
+    "high": {
+      "largeWidthMbps": 80,
+      "smallWidthMbps": 48
+    },
+    "maximum": {
+      "largeWidthMbps": 120,
+      "smallWidthMbps": 72
+    }
+  },
+  "tests": {
+    "nativeChecks": 88,
+    "ctest": "passed",
+    "windowsUiSmoke": "passed, including quality Apply/revert, hints, confirmation, old settings and compact/scaled layouts",
+    "nativeRelease": "passed",
+    "windowsPublish": "passed",
+    "androidRebuild": "not needed: no Android changes",
+    "liveVideoTransport": "usb-accessory; native120 only"
+  },
+  "encoderProbes": [
+    {
+      "async": true,
+      "pipeline": true,
+      "fastPreset": true,
+      "multiPass": 0,
+      "width": 3200,
+      "height": 2136,
+      "frames": 120,
+      "quality": "balanced",
+      "bitrateMbps": 40,
+      "elapsedSeconds": 0.3926,
+      "fps": 305.6568,
+      "copyMs": 0.2728,
+      "mapMs": 0.0207,
+      "submitMs": 0.1391,
+      "waitMs": 3.2171,
+      "lockMs": 0.0629,
+      "readMs": 0.0057,
+      "unmapMs": 0.0007,
+      "encodedBytes": 297966
+    },
+    {
+      "async": true,
+      "pipeline": true,
+      "fastPreset": true,
+      "multiPass": 0,
+      "width": 3200,
+      "height": 2136,
+      "frames": 120,
+      "quality": "high",
+      "bitrateMbps": 80,
+      "elapsedSeconds": 0.3925,
+      "fps": 305.762,
+      "copyMs": 0.2653,
+      "mapMs": 0.02,
+      "submitMs": 0.1292,
+      "waitMs": 3.2173,
+      "lockMs": 0.0615,
+      "readMs": 0.0055,
+      "unmapMs": 0.0007,
+      "encodedBytes": 297966
+    },
+    {
+      "async": true,
+      "pipeline": true,
+      "fastPreset": true,
+      "multiPass": 0,
+      "width": 3200,
+      "height": 2136,
+      "frames": 120,
+      "quality": "maximum",
+      "bitrateMbps": 120,
+      "elapsedSeconds": 0.39,
+      "fps": 307.6679,
+      "copyMs": 0.2831,
+      "mapMs": 0.0201,
+      "submitMs": 0.1394,
+      "waitMs": 3.1999,
+      "lockMs": 0.0614,
+      "readMs": 0.0055,
+      "unmapMs": 0.0007,
+      "encodedBytes": 297966
+    }
+  ],
+  "phases": {
+    "balancedBefore": {
+      "samples": [
+        {
+          "recorded": "2026-10-30T16:06:31.632962+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 118.09543132185811,
+          "missedIntervalFraction": 0.016129032258064516,
+          "maxIntervalMs": 16.666718,
+          "intervalHistogramMs": {
+            "8.33": 122,
+            "16.67": 2
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:06:32.795466+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 118.11042229553775,
+          "missedIntervalFraction": 0.016,
+          "maxIntervalMs": 16.666666,
+          "intervalHistogramMs": {
+            "8.33": 119,
+            "16.67": 2,
+            "8.82": 1,
+            "7.85": 1,
+            "8.72": 1,
+            "7.95": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:06:33.952063+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 115.34902724011836,
+          "missedIntervalFraction": 0.04032258064516129,
+          "maxIntervalMs": 16.666667,
+          "intervalHistogramMs": {
+            "8.33": 117,
+            "16.67": 5,
+            "8.52": 1,
+            "8.14": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:06:35.107916+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 118.11042229553775,
+          "missedIntervalFraction": 0.016,
+          "maxIntervalMs": 16.666719,
+          "intervalHistogramMs": {
+            "8.33": 119,
+            "16.67": 2,
+            "8.71": 1,
+            "7.95": 1,
+            "8.58": 1,
+            "8.09": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:06:36.268260+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00018758739002,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333645,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:06:37.427641+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 119.04780793680763,
+          "missedIntervalFraction": 0.008,
+          "maxIntervalMs": 16.666667,
+          "intervalHistogramMs": {
+            "8.33": 122,
+            "16.67": 1,
+            "8.55": 1,
+            "8.12": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:06:38.584826+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 118.0954255857852,
+          "missedIntervalFraction": 0.016129032258064516,
+          "maxIntervalMs": 16.666666,
+          "intervalHistogramMs": {
+            "8.33": 120,
+            "8.69": 1,
+            "7.98": 1,
+            "16.67": 2
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:06:39.728577+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 118.11042809876791,
+          "missedIntervalFraction": 0.016,
+          "maxIntervalMs": 16.666667,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "16.67": 2
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:06:40.874308+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.33375,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:06:42.031030+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 118.11042229553775,
+          "missedIntervalFraction": 0.016,
+          "maxIntervalMs": 16.666615,
+          "intervalHistogramMs": {
+            "8.33": 121,
+            "8.7": 1,
+            "7.97": 1,
+            "16.67": 2
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:06:43.188356+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018600988834,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.619635,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.62": 1,
+            "8.05": 1
+          }
+        }
+      ],
+      "decoder": {
+        "profile": "native120",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 97920,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 97380,
+        "elapsedSeconds": 820.503999843,
+        "averageOutputFps": 118.6831508665811,
+        "presentation": {
+          "renderedCallbackFrames": 97380,
+          "renderedCallbackFps": 118.70662807211721,
+          "renderedIntervalsOver1_5x": 1051,
+          "maxRenderedIntervalMs": 41.666665,
+          "scheduler": "pts-grid-v2",
+          "targetLeadMs": 24.999999,
+          "meanScheduledLeadMs": 24.791998,
+          "maxScheduledLeadMs": 24.999591,
+          "lateDrops": 2,
+          "backlogDrops": 23,
+          "duplicateDrops": 512,
+          "clockResets": 0
+        },
+        "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 118.11042229553775,
+      "medianMissedIntervalFraction": 0.016,
+      "sampleCount": 11,
+      "minPresentationFps": 115.34902724011836,
+      "maxMissedIntervalFraction": 0.04032258064516129
+    },
+    "highFirst": {
+      "samples": [
+        {
+          "recorded": "2026-10-30T16:08:28.575354+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018600988834,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.554844,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.55": 1,
+            "8.11": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:29.720573+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.0001920003072,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333387,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:30.874520+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019374224829,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.554272,
+          "intervalHistogramMs": {
+            "8.33": 122,
+            "8.55": 1,
+            "8.11": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:32.015931+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018013467042,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333386,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:33.179175+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018612508867,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333437,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:34.334421+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:35.482267+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019966484835,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.790104,
+          "intervalHistogramMs": {
+            "8.33": 120,
+            "8.79": 1,
+            "7.88": 1,
+            "8.75": 1,
+            "7.92": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:36.630249+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00018758739002,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.855105,
+          "intervalHistogramMs": {
+            "8.33": 121,
+            "8.86": 1,
+            "8.44": 1,
+            "7.7": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:37.781487+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.996511,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "9.0": 1,
+            "7.67": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:38.935419+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018013467042,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333386,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:40.081422+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333699,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:41.230193+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.0001920003072,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333437,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:42.374683+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333437,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:43.522356+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.33349,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:44.688330+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019350998947,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333386,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:45.848093+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019954871892,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333386,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:46.996675+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019966484835,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333646,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:08:48.156837+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00018758739002,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333541,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        }
+      ],
+      "decoder": {
+        "profile": "native120",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 6120,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 6098,
+        "elapsedSeconds": 50.971138262,
+        "averageOutputFps": 119.6363316168315,
+        "presentation": {
+          "renderedCallbackFrames": 6098,
+          "renderedCallbackFps": 120.0000048000002,
+          "renderedIntervalsOver1_5x": 0,
+          "maxRenderedIntervalMs": 8.333333,
+          "scheduler": "pts-grid-v2",
+          "targetLeadMs": 24.999999,
+          "meanScheduledLeadMs": 24.767928,
+          "maxScheduledLeadMs": 24.998588,
+          "lateDrops": 0,
+          "backlogDrops": 16,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 120.00019281274852,
+      "medianMissedIntervalFraction": 0.0,
+      "sampleCount": 18,
+      "minPresentationFps": 120.00018013467042,
+      "maxMissedIntervalFraction": 0.0
+    },
+    "maximum": {
+      "samples": [
+        {
+          "recorded": "2026-10-30T16:09:07.479953+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333593,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:08.625958+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018612508867,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333386,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:09.780793+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00018747126062,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333386,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:10.922018+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.334167,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:12.079434+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.0001920003072,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.958334,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.96": 1,
+            "7.71": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:13.233858+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018612508867,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:14.400106+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.33349,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:15.546796+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00018758739002,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:16.707922+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333437,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:17.856484+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:19.005125+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.721823,
+          "intervalHistogramMs": {
+            "8.33": 120,
+            "8.72": 1,
+            "7.94": 1,
+            "8.65": 1,
+            "8.02": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:20.153487+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.0001920003072,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:21.289803+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 119.04019652107964,
+          "missedIntervalFraction": 0.008064516129032258,
+          "maxIntervalMs": 16.666615,
+          "intervalHistogramMs": {
+            "8.33": 121,
+            "8.54": 1,
+            "8.13": 1,
+            "16.67": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:22.431795+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333386,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:23.555016+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018612508867,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333593,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:24.704151+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018600988834,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333386,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:25.845916+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.0001920003072,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333385,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:09:27.009705+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019223070795,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333646,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        }
+      ],
+      "decoder": {
+        "profile": "native120",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 2880,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 2846,
+        "elapsedSeconds": 23.972582907,
+        "averageOutputFps": 118.71895535999866,
+        "presentation": {
+          "renderedCallbackFrames": 2846,
+          "renderedCallbackFps": 119.91570553424677,
+          "renderedIntervalsOver1_5x": 2,
+          "maxRenderedIntervalMs": 16.666666,
+          "scheduler": "pts-grid-v2",
+          "targetLeadMs": 24.999999,
+          "meanScheduledLeadMs": 24.86174,
+          "maxScheduledLeadMs": 24.998726,
+          "lateDrops": 0,
+          "backlogDrops": 26,
+          "duplicateDrops": 1,
+          "clockResets": 0
+        },
+        "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 120.0001920003072,
+      "medianMissedIntervalFraction": 0.0,
+      "sampleCount": 18,
+      "minPresentationFps": 119.04019652107964,
+      "maxMissedIntervalFraction": 0.008064516129032258
+    },
+    "highFinal": {
+      "samples": [
+        {
+          "recorded": "2026-10-30T16:10:32.582457+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018612508867,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333645,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:33.723288+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.690313,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.69": 1,
+            "7.98": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:34.904392+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018600988834,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333802,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:36.055567+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018612508867,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333489,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:37.227983+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.621772,
+          "intervalHistogramMs": {
+            "8.33": 120,
+            "8.62": 1,
+            "8.04": 1,
+            "8.61": 1,
+            "8.06": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:38.377773+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.0001920003072,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.587553,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.59": 1,
+            "8.08": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:39.529541+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:40.680713+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:41.848726+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.627292,
+          "intervalHistogramMs": {
+            "8.33": 122,
+            "8.63": 1,
+            "8.04": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:43.005489+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.729271,
+          "intervalHistogramMs": {
+            "8.33": 120,
+            "8.73": 1,
+            "7.94": 1,
+            "8.63": 1,
+            "8.04": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:44.142807+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019799072668,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.654844,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.65": 1,
+            "8.01": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:45.288547+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.670938,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.67": 1,
+            "8.0": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:46.444455+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.552917,
+          "intervalHistogramMs": {
+            "8.33": 122,
+            "8.55": 1,
+            "8.11": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:47.602999+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019350998947,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:48.751420+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00018758739002,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.872553,
+          "intervalHistogramMs": {
+            "8.33": 122,
+            "8.87": 1,
+            "7.79": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:49.896043+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.0001920003072,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.660938,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.66": 1,
+            "8.01": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:51.060745+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019954871892,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.50724,
+          "intervalHistogramMs": {
+            "8.33": 122,
+            "8.51": 1,
+            "8.16": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:52.203109+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333437,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:53.346959+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019799072668,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.779427,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.78": 1,
+            "7.89": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:54.501192+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00018758739002,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:55.643920+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.574011,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.57": 1,
+            "8.09": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T16:10:56.802193+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00018758739002,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        }
+      ],
+      "decoder": {
+        "profile": "native120",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 3480,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 3452,
+        "elapsedSeconds": 29.037022697,
+        "averageOutputFps": 118.88271177184595,
+        "presentation": {
+          "renderedCallbackFrames": 3452,
+          "renderedCallbackFps": 119.44213203723072,
+          "renderedIntervalsOver1_5x": 6,
+          "maxRenderedIntervalMs": 84.320195,
+          "scheduler": "pts-grid-v2",
+          "targetLeadMs": 24.999999,
+          "meanScheduledLeadMs": 24.83846,
+          "maxScheduledLeadMs": 24.999735,
+          "lateDrops": 2,
+          "backlogDrops": 13,
+          "duplicateDrops": 0,
+          "clockResets": 1
+        },
+        "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 120.00019211550757,
+      "medianMissedIntervalFraction": 0.0,
+      "sampleCount": 22,
+      "minPresentationFps": 120.00018600988834,
+      "maxMissedIntervalFraction": 0.0
+    }
+  },
+  "highHost": [
+    "2026-10-30 16:08:00 frames=351 avg_fps=116.958 captured_fps=116.625 recent_fps=116.958 recent_capture_fps=116.625 repeated_fps=0.333214 encode_ms=6.46682 submit_ms=0.658757 copy_ms=0.412711 send_ms=4.79154 dropped_raw=9 Mbps=51.9218",
+    "2026-10-30 16:08:03 frames=712 avg_fps=118.382 captured_fps=118.216 recent_fps=119.8 recent_capture_fps=119.8 repeated_fps=0 encode_ms=5.80208 submit_ms=0.571102 copy_ms=0.366201 send_ms=4.86044 dropped_raw=9 Mbps=53.8188",
+    "2026-10-30 16:08:06 frames=1073 avg_fps=118.966 captured_fps=118.855 recent_fps=120.134 recent_capture_fps=120.134 repeated_fps=0 encode_ms=6.25559 submit_ms=0.589447 copy_ms=0.384717 send_ms=4.73209 dropped_raw=9 Mbps=54.2405",
+    "2026-10-30 16:08:09 frames=1433 avg_fps=119.22 captured_fps=119.136 recent_fps=119.983 recent_capture_fps=119.983 repeated_fps=0 encode_ms=6.2446 submit_ms=0.577224 copy_ms=0.377369 send_ms=4.81397 dropped_raw=9 Mbps=55.2545",
+    "2026-10-30 16:08:12 frames=1793 avg_fps=119.36 captured_fps=119.294 recent_fps=119.923 recent_capture_fps=119.923 repeated_fps=0 encode_ms=6.0747 submit_ms=0.576766 copy_ms=0.376249 send_ms=4.7008 dropped_raw=9 Mbps=55.5069",
+    "2026-10-30 16:08:15 frames=2154 avg_fps=119.471 captured_fps=119.416 recent_fps=120.026 recent_capture_fps=120.026 repeated_fps=0 encode_ms=6.18016 submit_ms=0.573416 copy_ms=0.380767 send_ms=4.67702 dropped_raw=9 Mbps=55.6005",
+    "2026-10-30 16:08:18 frames=2515 avg_fps=119.561 captured_fps=119.514 recent_fps=120.103 recent_capture_fps=120.103 repeated_fps=0 encode_ms=6.12616 submit_ms=0.573042 copy_ms=0.378063 send_ms=4.59433 dropped_raw=9 Mbps=55.5328",
+    "2026-10-30 16:08:21 frames=2876 avg_fps=119.583 captured_fps=119.542 recent_fps=119.737 recent_capture_fps=119.737 repeated_fps=0 encode_ms=6.17518 submit_ms=0.566228 copy_ms=0.374821 send_ms=4.60203 dropped_raw=9 Mbps=55.5496",
+    "2026-10-30 16:08:24 frames=3237 avg_fps=119.666 captured_fps=119.629 recent_fps=120.323 recent_capture_fps=120.323 repeated_fps=0 encode_ms=6.13391 submit_ms=0.567982 copy_ms=0.376176 send_ms=4.72721 dropped_raw=9 Mbps=55.5272",
+    "2026-10-30 16:08:27 frames=3597 avg_fps=119.692 captured_fps=119.659 recent_fps=119.93 recent_capture_fps=119.93 repeated_fps=0 encode_ms=6.28788 submit_ms=0.586057 copy_ms=0.386606 send_ms=4.69027 dropped_raw=9 Mbps=55.5348",
+    "2026-10-30 16:08:30 frames=3957 avg_fps=119.717 captured_fps=119.687 recent_fps=119.972 recent_capture_fps=119.972 repeated_fps=0 encode_ms=6.25812 submit_ms=0.570133 copy_ms=0.373874 send_ms=4.66794 dropped_raw=9 Mbps=55.5124",
+    "2026-10-30 16:08:33 frames=4317 avg_fps=119.738 captured_fps=119.71 recent_fps=119.968 recent_capture_fps=119.968 repeated_fps=0 encode_ms=6.14141 submit_ms=0.570306 copy_ms=0.375697 send_ms=4.66021 dropped_raw=9 Mbps=55.5398",
+    "2026-10-30 16:08:36 frames=4678 avg_fps=119.754 captured_fps=119.728 recent_fps=119.941 recent_capture_fps=119.941 repeated_fps=0 encode_ms=6.21007 submit_ms=0.581922 copy_ms=0.384498 send_ms=4.61085 dropped_raw=9 Mbps=55.4968",
+    "2026-10-30 16:08:39 frames=5039 avg_fps=119.785 captured_fps=119.761 recent_fps=120.183 recent_capture_fps=120.183 repeated_fps=0 encode_ms=6.21173 submit_ms=0.573062 copy_ms=0.376393 send_ms=4.68051 dropped_raw=9 Mbps=55.5165",
+    "2026-10-30 16:08:42 frames=5400 avg_fps=119.798 captured_fps=119.776 recent_fps=119.989 recent_capture_fps=119.989 repeated_fps=0 encode_ms=6.20872 submit_ms=0.571542 copy_ms=0.378343 send_ms=4.60515 dropped_raw=9 Mbps=55.4701",
+    "2026-10-30 16:08:45 frames=5760 avg_fps=119.81 captured_fps=119.79 recent_fps=119.995 recent_capture_fps=119.995 repeated_fps=0 encode_ms=6.15154 submit_ms=0.570699 copy_ms=0.375869 send_ms=4.52039 dropped_raw=9 Mbps=55.4727",
+    "2026-10-30 16:08:48 frames=6120 avg_fps=119.817 captured_fps=119.797 recent_fps=119.919 recent_capture_fps=119.919 repeated_fps=0 encode_ms=6.18649 submit_ms=0.566376 copy_ms=0.37736 send_ms=4.61594 dropped_raw=9 Mbps=55.4395",
+    "2026-10-30 16:08:51 frames=6480 avg_fps=119.825 captured_fps=119.806 recent_fps=119.959 recent_capture_fps=119.959 repeated_fps=0 encode_ms=6.2176 submit_ms=0.571199 copy_ms=0.37705 send_ms=4.66405 dropped_raw=9 Mbps=55.4905"
+  ],
+  "maximumHost": [
+    "2026-10-30 16:09:06 frames=354 avg_fps=117.852 captured_fps=117.519 recent_fps=117.852 recent_capture_fps=117.519 repeated_fps=0.332916 encode_ms=7.37441 submit_ms=0.651231 copy_ms=0.390297 send_ms=6.25616 dropped_raw=6 Mbps=75.295",
+    "2026-10-30 16:09:09 frames=714 avg_fps=118.808 captured_fps=118.641 recent_fps=119.762 recent_capture_fps=119.762 repeated_fps=0 encode_ms=7.15737 submit_ms=0.540655 copy_ms=0.355334 send_ms=6.32634 dropped_raw=6 Mbps=76.9581",
+    "2026-10-30 16:09:12 frames=1075 avg_fps=119.231 captured_fps=119.12 recent_fps=120.078 recent_capture_fps=120.078 repeated_fps=0 encode_ms=7.57068 submit_ms=0.561703 copy_ms=0.375688 send_ms=6.48455 dropped_raw=6 Mbps=77.6735",
+    "2026-10-30 16:09:15 frames=1435 avg_fps=119.404 captured_fps=119.321 recent_fps=119.923 recent_capture_fps=119.923 repeated_fps=0 encode_ms=8.70449 submit_ms=0.586464 copy_ms=0.390102 send_ms=6.83547 dropped_raw=6 Mbps=79.4557",
+    "2026-10-30 16:09:18 frames=1796 avg_fps=119.585 captured_fps=119.519 recent_fps=120.311 recent_capture_fps=120.311 repeated_fps=0 encode_ms=9.2365 submit_ms=0.588368 copy_ms=0.399549 send_ms=7.05912 dropped_raw=6 Mbps=80.251",
+    "2026-10-30 16:09:21 frames=2155 avg_fps=119.555 captured_fps=119.5 recent_fps=119.405 recent_capture_fps=119.405 repeated_fps=0 encode_ms=8.66093 submit_ms=0.591152 copy_ms=0.399245 send_ms=6.59155 dropped_raw=7 Mbps=80.933",
+    "2026-10-30 16:09:24 frames=2516 avg_fps=119.63 captured_fps=119.582 recent_fps=120.077 recent_capture_fps=120.077 repeated_fps=0 encode_ms=6.48154 submit_ms=0.610077 copy_ms=0.409888 send_ms=5.19314 dropped_raw=7 Mbps=81.296",
+    "2026-10-30 16:09:27 frames=2877 avg_fps=119.697 captured_fps=119.655 recent_fps=120.163 recent_capture_fps=120.163 repeated_fps=0 encode_ms=6.47711 submit_ms=0.59711 copy_ms=0.401984 send_ms=4.87777 dropped_raw=7 Mbps=81.7196",
+    "2026-10-30 16:09:30 frames=3238 avg_fps=119.702 captured_fps=119.665 recent_fps=119.749 recent_capture_fps=119.749 repeated_fps=0 encode_ms=8.13259 submit_ms=0.605868 copy_ms=0.409081 send_ms=6.82005 dropped_raw=7 Mbps=81.8818",
+    "2026-10-30 16:09:34 frames=3599 avg_fps=119.742 captured_fps=119.708 recent_fps=120.094 recent_capture_fps=120.094 repeated_fps=0 encode_ms=8.09121 submit_ms=0.603194 copy_ms=0.415428 send_ms=6.93217 dropped_raw=7 Mbps=82.2036",
+    "2026-10-30 16:09:37 frames=3959 avg_fps=119.738 captured_fps=119.708 recent_fps=119.707 recent_capture_fps=119.707 repeated_fps=0 encode_ms=7.54966 submit_ms=0.608196 copy_ms=0.406365 send_ms=6.56003 dropped_raw=7 Mbps=82.2505",
+    "2026-10-30 16:09:40 frames=4321 avg_fps=119.795 captured_fps=119.767 recent_fps=120.414 recent_capture_fps=120.414 repeated_fps=0 encode_ms=7.3055 submit_ms=0.608531 copy_ms=0.410099 send_ms=6.41649 dropped_raw=7 Mbps=82.4431",
+    "2026-10-30 16:09:43 frames=4680 avg_fps=119.781 captured_fps=119.756 recent_fps=119.62 recent_capture_fps=119.62 repeated_fps=0 encode_ms=7.46822 submit_ms=0.602026 copy_ms=0.410854 send_ms=6.35515 dropped_raw=7 Mbps=82.4339",
+    "2026-10-30 16:09:46 frames=5042 avg_fps=119.837 captured_fps=119.813 recent_fps=120.559 recent_capture_fps=120.559 repeated_fps=0 encode_ms=8.59283 submit_ms=0.597001 copy_ms=0.406021 send_ms=7.146 dropped_raw=7 Mbps=82.6139",
+    "2026-10-30 16:09:49 frames=5401 avg_fps=119.795 captured_fps=119.773 recent_fps=119.209 recent_capture_fps=119.209 repeated_fps=0 encode_ms=9.12797 submit_ms=0.590297 copy_ms=0.398562 send_ms=6.98938 dropped_raw=7 Mbps=82.6158",
+    "2026-10-30 16:09:52 frames=5764 avg_fps=119.859 captured_fps=119.838 recent_fps=120.816 recent_capture_fps=120.816 repeated_fps=0 encode_ms=8.18173 submit_ms=0.58961 copy_ms=0.400707 send_ms=6.95471 dropped_raw=7 Mbps=82.7545",
+    "2026-10-30 16:09:55 frames=6123 avg_fps=119.844 captured_fps=119.825 recent_fps=119.615 recent_capture_fps=119.615 repeated_fps=0 encode_ms=8.49352 submit_ms=0.590497 copy_ms=0.399782 send_ms=6.90411 dropped_raw=7 Mbps=82.7874",
+    "2026-10-30 16:09:58 frames=6484 avg_fps=119.857 captured_fps=119.838 recent_fps=120.071 recent_capture_fps=120.071 repeated_fps=0 encode_ms=7.74273 submit_ms=0.587367 copy_ms=0.398728 send_ms=7.03265 dropped_raw=7 Mbps=82.8937",
+    "2026-10-30 16:10:01 frames=6845 avg_fps=119.874 captured_fps=119.856 recent_fps=120.182 recent_capture_fps=120.182 repeated_fps=0 encode_ms=7.91717 submit_ms=0.590165 copy_ms=0.396647 send_ms=6.89241 dropped_raw=7 Mbps=82.9397",
+    "2026-10-30 16:10:04 frames=7206 avg_fps=119.887 captured_fps=119.87 recent_fps=120.132 recent_capture_fps=120.132 repeated_fps=0 encode_ms=7.97207 submit_ms=0.589609 copy_ms=0.399096 send_ms=6.91884 dropped_raw=7 Mbps=83.0045",
+    "2026-10-30 16:10:07 frames=7565 avg_fps=119.871 captured_fps=119.856 recent_fps=119.562 recent_capture_fps=119.562 repeated_fps=0 encode_ms=8.29905 submit_ms=0.588902 copy_ms=0.399542 send_ms=7.17498 dropped_raw=7 Mbps=83.0436",
+    "2026-10-30 16:10:10 frames=7927 avg_fps=119.896 captured_fps=119.881 recent_fps=120.406 recent_capture_fps=120.406 repeated_fps=0 encode_ms=7.87803 submit_ms=0.587065 copy_ms=0.395195 send_ms=7.07435 dropped_raw=7 Mbps=83.1184",
+    "2026-10-30 16:10:13 frames=8286 avg_fps=119.884 captured_fps=119.869 recent_fps=119.623 recent_capture_fps=119.623 repeated_fps=0 encode_ms=7.04609 submit_ms=0.590546 copy_ms=0.399725 send_ms=6.53385 dropped_raw=7 Mbps=83.1158",
+    "2026-10-30 16:10:16 frames=8647 avg_fps=119.901 captured_fps=119.887 recent_fps=120.292 recent_capture_fps=120.292 repeated_fps=0 encode_ms=7.93944 submit_ms=0.590429 copy_ms=0.397407 send_ms=6.9312 dropped_raw=7 Mbps=83.1358",
+    "2026-10-30 16:10:19 frames=9007 avg_fps=119.89 captured_fps=119.877 recent_fps=119.627 recent_capture_fps=119.627 repeated_fps=0 encode_ms=8.13722 submit_ms=0.603124 copy_ms=0.407949 send_ms=7.10157 dropped_raw=7 Mbps=83.1558"
+  ],
+  "finalHost": [
+    "2026-10-30 16:13:16 frames=20177 avg_fps=119.917 captured_fps=119.911 recent_fps=119.989 recent_capture_fps=119.989 repeated_fps=0 encode_ms=5.9237 submit_ms=0.622036 copy_ms=0.417004 send_ms=4.80723 dropped_raw=7 Mbps=63.6616",
+    "2026-10-30 16:13:19 frames=20538 avg_fps=119.919 captured_fps=119.914 recent_fps=120.044 recent_capture_fps=120.044 repeated_fps=0 encode_ms=5.83722 submit_ms=0.612646 copy_ms=0.408642 send_ms=4.941 dropped_raw=7 Mbps=63.6725",
+    "2026-10-30 16:13:22 frames=20898 avg_fps=119.921 captured_fps=119.915 recent_fps=119.985 recent_capture_fps=119.985 repeated_fps=0 encode_ms=5.93355 submit_ms=0.616735 copy_ms=0.413645 send_ms=4.80227 dropped_raw=7 Mbps=63.6768",
+    "2026-10-30 16:13:25 frames=21258 avg_fps=119.918 captured_fps=119.913 recent_fps=119.785 recent_capture_fps=119.785 repeated_fps=0 encode_ms=5.90917 submit_ms=0.625776 copy_ms=0.423363 send_ms=4.77886 dropped_raw=7 Mbps=63.6746",
+    "2026-10-30 16:13:28 frames=21619 avg_fps=119.923 captured_fps=119.917 recent_fps=120.184 recent_capture_fps=120.184 repeated_fps=0 encode_ms=6.15714 submit_ms=0.613617 copy_ms=0.404112 send_ms=4.84301 dropped_raw=7 Mbps=63.6624",
+    "2026-10-30 16:13:31 frames=21979 avg_fps=119.921 captured_fps=119.916 recent_fps=119.834 recent_capture_fps=119.834 repeated_fps=0 encode_ms=5.66643 submit_ms=0.598537 copy_ms=0.396558 send_ms=4.61926 dropped_raw=7 Mbps=63.6687",
+    "2026-10-30 16:13:34 frames=22340 avg_fps=119.926 captured_fps=119.921 recent_fps=120.209 recent_capture_fps=120.209 repeated_fps=0 encode_ms=5.83638 submit_ms=0.615143 copy_ms=0.411723 send_ms=4.49479 dropped_raw=7 Mbps=63.6627",
+    "2026-10-30 16:13:37 frames=22700 avg_fps=119.926 captured_fps=119.921 recent_fps=119.96 recent_capture_fps=119.96 repeated_fps=0 encode_ms=5.98295 submit_ms=0.59846 copy_ms=0.397417 send_ms=4.86569 dropped_raw=7 Mbps=63.6736",
+    "2026-10-30 16:13:40 frames=23061 avg_fps=119.928 captured_fps=119.923 recent_fps=120.012 recent_capture_fps=120.012 repeated_fps=0 encode_ms=5.87367 submit_ms=0.610655 copy_ms=0.40798 send_ms=4.50484 dropped_raw=7 Mbps=63.6568",
+    "2026-10-30 16:13:43 frames=23421 avg_fps=119.928 captured_fps=119.922 recent_fps=119.912 recent_capture_fps=119.912 repeated_fps=0 encode_ms=5.76337 submit_ms=0.604774 copy_ms=0.402079 send_ms=4.61986 dropped_raw=7 Mbps=63.6593",
+    "2026-10-30 16:13:46 frames=23781 avg_fps=119.926 captured_fps=119.921 recent_fps=119.829 recent_capture_fps=119.829 repeated_fps=0 encode_ms=5.77847 submit_ms=0.612117 copy_ms=0.410794 send_ms=4.32561 dropped_raw=7 Mbps=63.6397",
+    "2026-10-30 16:13:49 frames=24142 avg_fps=119.929 captured_fps=119.924 recent_fps=120.135 recent_capture_fps=120.135 repeated_fps=0 encode_ms=5.9464 submit_ms=0.613954 copy_ms=0.411407 send_ms=4.80224 dropped_raw=7 Mbps=63.6478",
+    "2026-10-30 16:13:52 frames=24503 avg_fps=119.929 captured_fps=119.924 recent_fps=119.902 recent_capture_fps=119.902 repeated_fps=0 encode_ms=5.8745 submit_ms=0.598645 copy_ms=0.393501 send_ms=4.81673 dropped_raw=7 Mbps=63.6428",
+    "2026-10-30 16:13:55 frames=24864 avg_fps=119.932 captured_fps=119.927 recent_fps=120.164 recent_capture_fps=120.164 repeated_fps=0 encode_ms=5.83325 submit_ms=0.600149 copy_ms=0.398434 send_ms=4.71928 dropped_raw=7 Mbps=63.6595"
+  ],
+  "finalSettings": {
+    "Resolution": "native",
+    "Fps": 120,
+    "Quality": "high"
+  },
+  "limits": [
+    "No visual/pixel-level compression comparison or optical panel measurement; reduction of the user-reported trail is unverified.",
+    "Live phase windows differ; workload not held identical. Rolling compositor samples overlap.",
+    "Flat-color encoder probes do not measure worst-case bandwidth or image quality.",
+    "High final sample includes six long rendered-callback intervals and one clock reset; median compositor rate alone is not a guarantee against stalls.",
+    "Lower resolutions and ADB-video transport not retested live; bitrate mapping covered by native tests."
+  ]
+}

@@ -58,7 +58,7 @@ private:
     UINT slotCount_=1;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> latest_;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
-    UINT width_,height_,fps_;
+    UINT width_,height_,fps_,bitrate_;
     int multiPass_=0;
     std::mutex mutex_;
     std::condition_variable ready_;
@@ -134,8 +134,9 @@ private:
         }catch(...){std::lock_guard lock(mutex_);failure_=std::current_exception();ready_.notify_all();}
     }
 public:
-    Encoder(ID3D11Device* device,UINT width,UINT height,UINT fps,bool asynchronous=false,bool fastPreset=false,bool singlePass=false)
-        :asynchronous_(asynchronous),slotCount_(asynchronous?4:1),width_(width),height_(height),fps_(fps){
+    Encoder(ID3D11Device* device,UINT width,UINT height,UINT fps,bool asynchronous=false,bool fastPreset=false,bool singlePass=false,UINT bitrate=0)
+        :asynchronous_(asynchronous),slotCount_(asynchronous?4:1),width_(width),height_(height),fps_(fps),bitrate_(bitrate?bitrate:(width>2000?40000000u:24000000u)){
+        if(bitrate_<8000000u||bitrate_>120000000u)throw std::invalid_argument("Encoder bitrate must be between 8 and 120 Mbps");
         try {
             module_=LoadLibraryW(L"nvEncodeAPI64.dll");if(!module_)throw std::runtime_error("NVENC DLL unavailable");
             auto create=reinterpret_cast<NVENCSTATUS(NVENCAPI*)(NV_ENCODE_API_FUNCTION_LIST*)>(GetProcAddress(module_,"NvEncodeAPICreateInstance"));
@@ -149,7 +150,7 @@ public:
             nvcheck(api_.nvEncGetEncodePresetConfigEx(session_,NV_ENC_CODEC_HEVC_GUID,presetId,NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY,&preset),"HEVC preset");
             auto config=preset.presetCfg;config.profileGUID=NV_ENC_HEVC_PROFILE_MAIN_GUID;config.gopLength=fps*2;config.frameIntervalP=1;
             config.rcParams.rateControlMode=NV_ENC_PARAMS_RC_CBR;
-            config.rcParams.averageBitRate=width>2000?40000000:24000000;config.rcParams.maxBitRate=config.rcParams.averageBitRate;
+            config.rcParams.averageBitRate=bitrate_;config.rcParams.maxBitRate=bitrate_;
             config.rcParams.vbvBufferSize=config.rcParams.averageBitRate/fps;config.rcParams.vbvInitialDelay=config.rcParams.vbvBufferSize;
             config.rcParams.enableLookahead=0;config.rcParams.zeroReorderDelay=1;
             if(fastPreset||singlePass)config.rcParams.multiPass=NV_ENC_MULTI_PASS_DISABLED;
@@ -195,6 +196,7 @@ public:
     ID3D11Texture2D* texture() const{return latest_.Get();}
     UINT capacity() const{return slotCount_;}
     int multiPass() const{return multiPass_;}
+    UINT bitrate() const{return bitrate_;}
     std::vector<unsigned char> configuration(){
         std::vector<unsigned char> data(16384);UINT length=0;NV_ENC_SEQUENCE_PARAM_PAYLOAD payload{};payload.version=NV_ENC_SEQUENCE_PARAM_PAYLOAD_VER;
         payload.spsppsBuffer=data.data();payload.inBufferSize=static_cast<UINT>(data.size());payload.outSPSPPSPayloadSize=&length;
