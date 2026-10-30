@@ -30,3 +30,11 @@ Primary references: [NVIDIA's encoder guide](https://docs.nvidia.com/video-techn
 - The Android APK and display/USB drivers are unchanged. The new host argument is shared by both transports; ADB video and the full resolution/FPS matrix were not rerun. Tests do not establish optical scanout, subjective motion clarity, physical pixel response, or input-to-photon latency.
 
 The packaged Windows UI and native host are refreshed together. Documentation, integrity hashes, and the ZIP are rebuilt from a staging copy while streaming continues. The last source checkpoint remains available in Git; local previous package executables were retained under ignored out/experiments/quality-before.
+
+## USB 3 cable follow-up
+
+After the user replaced the cable, a read-only Windows hub query reported that the Android accessory device is **operating at SuperSpeed**, with SuperSpeedPlus false. This confirms the current negotiated USB 3 link; it does not merely infer speed from the cable label or port capability. Android's UDC speed files and sandbox PnP enumeration denied access, so neither was used as speed evidence. See [Microsoft's operating-speed flag definitions](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/usbioctl/ns-usbioctl-_usb_node_connection_information_ex_v2_flags).
+
+The user-selected Native / 120 FPS / Maximum setting was preserved. Twenty recent host intervals averaged **2.04 ms per frame send**, versus **6.65 ms** in the earlier Maximum-quality sample. The new short compositor sample had approximately 120 presentations/s median and no long intervals in its rolling snapshots. At the corresponding 273.97-second callback observation, one long interval and no clock resets were recorded. The workload and windows differ, and the earlier negotiated link was not independently captured, so this is an observation rather than an isolated cable benchmark or proof that visible trails are resolved. The [cable report](reports/usb-cable-2026-10-30.json) retains the data and caveats.
+
+`out/build/Release/addi-usb-link-speed.exe` queries only hub metadata using GET IOCTLs. It does not open the active WinUSB streaming interface, negotiate AOA, change drivers, or restart the stream. Unknown V2 speed information is reported as Unknown rather than guessed from older fields.
