@@ -26,7 +26,7 @@ Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination (Join-Path $de
 foreach($file in @('PLAN.md','PROGRESS.md')){Copy-Item -LiteralPath (Join-Path $root $file) -Destination $destination}
 $docs=Join-Path $destination 'docs';$reports=Join-Path $docs 'reports'
 New-Item -ItemType Directory -Force $docs,$reports | Out-Null
-foreach($file in @('protocol.md','driver-status.md','testing-summary-2026-10-30.md','120-fps-optimization-2026-10-30.md','usb-accessory-2026-10-30.md','android-profile-fix-2026-10-30.md')){Copy-Item -LiteralPath (Join-Path $root "docs\$file") -Destination $docs}
+foreach($file in @('protocol.md','driver-status.md','testing-summary-2026-10-30.md','120-fps-optimization-2026-10-30.md','usb-accessory-2026-10-30.md','android-profile-fix-2026-10-30.md','ui-refresh-2026-10-30.md','stutter-investigation-2026-10-30.md','presentation-pacing-2026-10-30.md')){Copy-Item -LiteralPath (Join-Path $root "docs\$file") -Destination $docs}
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\app-modes-0.2.0.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\capture-fps-2026-10-30.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\capture-host-samples-2026-10-30.log') -Destination $reports
@@ -34,6 +34,7 @@ Copy-Item -LiteralPath (Join-Path $root 'docs\reports\fps120-optimization-2026-1
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\fps120-host-samples-2026-10-30.log') -Destination $reports
 foreach($file in @('usb-accessory-2026-10-30.json','usb-accessory-host-2026-10-30.log')){Copy-Item -LiteralPath (Join-Path $root "docs\reports\$file") -Destination $reports}
 foreach($file in @('android-profile-fix-2026-10-30.json','android-profile-host-2026-10-30.log','android-profile-connection-events-2026-10-30.log')){Copy-Item -LiteralPath (Join-Path $root "docs\reports\$file") -Destination $reports}
+Copy-Item -LiteralPath (Join-Path $root 'docs\reports\presentation-pacing-2026-10-30.json') -Destination $reports
 $manifest=@{version='0.3.1';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $destination 'manifest.json')
 Compress-Archive -LiteralPath $destination -DestinationPath (Join-Path $root 'out\app\addiDisplay-0.3.1-win-x64.zip') -Force

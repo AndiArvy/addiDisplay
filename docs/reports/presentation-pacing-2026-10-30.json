@@ -1,0 +1,1129 @@
+{
+  "recorded": "2026-10-30T15:54:50.004250+07:00",
+  "apkSha256": "608872747fe7fbe7833fd6b06a88a6310455dfc471fe85a09ffa3fc9440852a5",
+  "installedApkMatches": true,
+  "tests": {
+    "presentationClockChecks": 3615,
+    "productionBuild": "passed",
+    "instrumentationApkBuild": "passed",
+    "instrumentationExecution": "not run"
+  },
+  "phases": {
+    "baseline120": {
+      "samples": [
+        {
+          "recorded": "2026-10-30T15:38:45.447405+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 102.04098550631966,
+          "missedIntervalFraction": 0.176,
+          "maxIntervalMs": 16.666772,
+          "intervalHistogramMs": {
+            "8.33": 103,
+            "16.67": 22
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:38:46.591909+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 101.91796978010224,
+          "missedIntervalFraction": 0.1693548387096774,
+          "maxIntervalMs": 24.999999,
+          "intervalHistogramMs": {
+            "8.33": 103,
+            "16.67": 20,
+            "25.0": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:38:47.727504+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 104.89527448802421,
+          "missedIntervalFraction": 0.144,
+          "maxIntervalMs": 16.66672,
+          "intervalHistogramMs": {
+            "8.33": 107,
+            "16.67": 18
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:38:48.884789+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 105.53207862551432,
+          "missedIntervalFraction": 0.13709677419354838,
+          "maxIntervalMs": 16.666719,
+          "intervalHistogramMs": {
+            "8.33": 107,
+            "16.67": 17
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:38:50.018146+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 94.3397747955462,
+          "missedIntervalFraction": 0.272,
+          "maxIntervalMs": 16.666875,
+          "intervalHistogramMs": {
+            "8.33": 91,
+            "16.67": 34
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:38:51.159879+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 99.20016118042187,
+          "missedIntervalFraction": 0.20967741935483872,
+          "maxIntervalMs": 16.666875,
+          "intervalHistogramMs": {
+            "16.67": 26,
+            "8.33": 98
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:38:52.320855+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 102.04098117477693,
+          "missedIntervalFraction": 0.176,
+          "maxIntervalMs": 16.66672,
+          "intervalHistogramMs": {
+            "8.33": 103,
+            "16.67": 22
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:38:53.465090+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 100.67130136505904,
+          "missedIntervalFraction": 0.192,
+          "maxIntervalMs": 16.666719,
+          "intervalHistogramMs": {
+            "16.67": 24,
+            "8.33": 101
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:38:54.603334+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 106.38315319177549,
+          "missedIntervalFraction": 0.128,
+          "maxIntervalMs": 16.666719,
+          "intervalHistogramMs": {
+            "8.33": 109,
+            "16.67": 16
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:38:55.756524+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 104.7889030674472,
+          "missedIntervalFraction": 0.14516129032258066,
+          "maxIntervalMs": 16.66672,
+          "intervalHistogramMs": {
+            "8.33": 106,
+            "16.67": 18
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:38:56.904000+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 102.04098125807583,
+          "missedIntervalFraction": 0.176,
+          "maxIntervalMs": 16.666719,
+          "intervalHistogramMs": {
+            "8.33": 103,
+            "16.67": 22
+          }
+        }
+      ],
+      "decoder": {
+        "profile": "native120",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 45480,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 45478,
+        "elapsedSeconds": 380.375826053,
+        "averageOutputFps": 119.56069993171248,
+        "note": "Decoder output released for rendering; not a physical scanout measurement."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 102.04098125807583,
+      "medianMissedIntervalFraction": 0.176,
+      "sampleCount": 11,
+      "minPresentationFps": 94.3397747955462,
+      "maxMissedIntervalFraction": 0.272
+    },
+    "initialThreeFrameCap120": {
+      "decoder": {
+        "profile": "native120",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 2520,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 2457,
+        "elapsedSeconds": 21.024267335,
+        "averageOutputFps": 116.86495233580514,
+        "presentation": {
+          "renderedCallbackFrames": 2457,
+          "renderedCallbackFps": 119.95116474920654,
+          "renderedIntervalsOver1_5x": 1,
+          "maxRenderedIntervalMs": 16.666666,
+          "scheduler": "pts-grid-v1",
+          "targetLeadMs": 16.666666,
+          "meanScheduledLeadMs": 24.794757,
+          "maxScheduledLeadMs": 24.997584,
+          "lateDrops": 0,
+          "backlogDrops": 58,
+          "duplicateDrops": 1,
+          "clockResets": 0
+        },
+        "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 120.00019810592705,
+      "medianMissedIntervalFraction": 0.0,
+      "sampleCount": 13,
+      "minPresentationFps": 120.0001920003072,
+      "maxMissedIntervalFraction": 0.0
+    },
+    "tightTwoFrameCap120": {
+      "decoder": {
+        "profile": "native120",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 2520,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 2439,
+        "elapsedSeconds": 20.967396867,
+        "averageOutputFps": 116.32345280966535,
+        "presentation": {
+          "renderedCallbackFrames": 2439,
+          "renderedCallbackFps": 118.44534886736861,
+          "renderedIntervalsOver1_5x": 31,
+          "maxRenderedIntervalMs": 24.999999,
+          "scheduler": "pts-grid-v1",
+          "targetLeadMs": 16.666666,
+          "meanScheduledLeadMs": 16.474214,
+          "maxScheduledLeadMs": 16.663312,
+          "lateDrops": 0,
+          "backlogDrops": 76,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 120.0001860674885,
+      "medianMissedIntervalFraction": 0.0,
+      "sampleCount": 16,
+      "minPresentationFps": 110.29429509111591,
+      "maxMissedIntervalFraction": 0.088
+    },
+    "rejectedBacklogRule90": {
+      "decoder": {
+        "profile": "native90",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 1320,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 891,
+        "elapsedSeconds": 14.616098016,
+        "averageOutputFps": 60.96018232941768,
+        "presentation": {
+          "renderedCallbackFrames": 891,
+          "renderedCallbackFps": 61.28538699387912,
+          "renderedIntervalsOver1_5x": 415,
+          "maxRenderedIntervalMs": 33.333333,
+          "scheduler": "pts-grid-v2",
+          "targetLeadMs": 22.222222,
+          "meanScheduledLeadMs": 21.917182,
+          "maxScheduledLeadMs": 22.21792,
+          "lateDrops": 0,
+          "backlogDrops": 418,
+          "duplicateDrops": 5,
+          "clockResets": 0
+        },
+        "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 60.941204576831105,
+      "medianMissedIntervalFraction": 0.472,
+      "sampleCount": 11,
+      "minPresentationFps": 58.73090271707558,
+      "maxMissedIntervalFraction": 0.5238095238095238
+    },
+    "rejectedBacklogRule120": {
+      "decoder": {
+        "profile": "native120",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 4560,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 4339,
+        "elapsedSeconds": 37.970190662,
+        "averageOutputFps": 114.27385336630417,
+        "presentation": {
+          "renderedCallbackFrames": 4339,
+          "renderedCallbackFps": 114.81253216197636,
+          "renderedIntervalsOver1_5x": 193,
+          "maxRenderedIntervalMs": 41.666665,
+          "scheduler": "pts-grid-v2",
+          "targetLeadMs": 24.999999,
+          "meanScheduledLeadMs": 24.837908,
+          "maxScheduledLeadMs": 24.999518,
+          "lateDrops": 0,
+          "backlogDrops": 217,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 116.25018174989354,
+      "medianMissedIntervalFraction": 0.03225806451612903,
+      "sampleCount": 31,
+      "minPresentationFps": 108.61331208688775,
+      "maxMissedIntervalFraction": 0.10483870967741936
+    },
+    "corrected60": {
+      "samples": [
+        {
+          "recorded": "2026-10-30T15:52:10.477675+07:00",
+          "refreshPeriodMs": 16.666666,
+          "intervalCount": 126,
+          "presentationFps": 60.00009820016072,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 16.666771,
+          "intervalHistogramMs": {
+            "16.67": 126
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:11.662552+07:00",
+          "refreshPeriodMs": 16.666666,
+          "intervalCount": 125,
+          "presentationFps": 60.000094531348935,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 16.666771,
+          "intervalHistogramMs": {
+            "16.67": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:12.828778+07:00",
+          "refreshPeriodMs": 16.666666,
+          "intervalCount": 125,
+          "presentationFps": 60.00009605775379,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 16.666771,
+          "intervalHistogramMs": {
+            "16.67": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:13.987199+07:00",
+          "refreshPeriodMs": 16.666666,
+          "intervalCount": 125,
+          "presentationFps": 60.00009752655852,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 16.66677,
+          "intervalHistogramMs": {
+            "16.67": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:15.137820+07:00",
+          "refreshPeriodMs": 16.666666,
+          "intervalCount": 125,
+          "presentationFps": 60.00009752655852,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 16.666771,
+          "intervalHistogramMs": {
+            "16.67": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:16.307435+07:00",
+          "refreshPeriodMs": 16.666666,
+          "intervalCount": 125,
+          "presentationFps": 60.00009450254885,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 16.666771,
+          "intervalHistogramMs": {
+            "16.67": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:17.480210+07:00",
+          "refreshPeriodMs": 16.666666,
+          "intervalCount": 125,
+          "presentationFps": 60.00009899536334,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 16.66672,
+          "intervalHistogramMs": {
+            "16.67": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:18.636132+07:00",
+          "refreshPeriodMs": 16.666666,
+          "intervalCount": 125,
+          "presentationFps": 60.00009752655852,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 16.666719,
+          "intervalHistogramMs": {
+            "16.67": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:19.805247+07:00",
+          "refreshPeriodMs": 16.666666,
+          "intervalCount": 125,
+          "presentationFps": 60.00009300494417,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 16.66677,
+          "intervalHistogramMs": {
+            "16.67": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:20.972887+07:00",
+          "refreshPeriodMs": 16.666666,
+          "intervalCount": 125,
+          "presentationFps": 60.000097555358614,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 16.66677,
+          "intervalHistogramMs": {
+            "16.67": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:22.145280+07:00",
+          "refreshPeriodMs": 16.666666,
+          "intervalCount": 125,
+          "presentationFps": 60.00009752655852,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 16.66672,
+          "intervalHistogramMs": {
+            "16.67": 125
+          }
+        }
+      ],
+      "decoder": {
+        "profile": "native60",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 960,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 951,
+        "elapsedSeconds": 15.92591489,
+        "averageOutputFps": 59.71399486739314,
+        "presentation": {
+          "renderedCallbackFrames": 951,
+          "renderedCallbackFps": 60.0000024000001,
+          "renderedIntervalsOver1_5x": 0,
+          "maxRenderedIntervalMs": 16.666666,
+          "scheduler": "pts-grid-v2",
+          "targetLeadMs": 33.333332,
+          "meanScheduledLeadMs": 33.147154,
+          "maxScheduledLeadMs": 33.327957,
+          "lateDrops": 0,
+          "backlogDrops": 5,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 60.00009752655852,
+      "medianMissedIntervalFraction": 0.0,
+      "sampleCount": 11,
+      "minPresentationFps": 60.00009300494417,
+      "maxMissedIntervalFraction": 0.0
+    },
+    "corrected90": {
+      "samples": [
+        {
+          "recorded": "2026-10-30T15:52:40.006970+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.96082536391552,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.116043,
+          "intervalHistogramMs": {
+            "11.12": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:41.148133+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.96082549340272,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.116094,
+          "intervalHistogramMs": {
+            "11.12": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:42.305940+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.960822061992,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.381407,
+          "intervalHistogramMs": {
+            "11.12": 123,
+            "11.38": 1,
+            "10.85": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:43.447432+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.96081876006873,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.116042,
+          "intervalHistogramMs": {
+            "11.12": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:44.594685+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.96081876006873,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.116042,
+          "intervalHistogramMs": {
+            "11.12": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:45.739262+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.9608221267356,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.116406,
+          "intervalHistogramMs": {
+            "11.12": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:46.906139+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 124,
+          "presentationFps": 89.96082467262094,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.363021,
+          "intervalHistogramMs": {
+            "11.12": 122,
+            "11.36": 1,
+            "10.87": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:48.056769+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.96082549340272,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.363021,
+          "intervalHistogramMs": {
+            "11.12": 122,
+            "11.36": 1,
+            "10.87": 1,
+            "11.11": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:49.217886+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.9608221267356,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.119895,
+          "intervalHistogramMs": {
+            "11.12": 124,
+            "11.11": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:50.373076+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.96082549340272,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.116094,
+          "intervalHistogramMs": {
+            "11.12": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:51.538189+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.96082886007011,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.116042,
+          "intervalHistogramMs": {
+            "11.12": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:52.695915+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.96082886007011,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.116042,
+          "intervalHistogramMs": {
+            "11.12": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:52:53.853145+07:00",
+          "refreshPeriodMs": 11.111111,
+          "intervalCount": 125,
+          "presentationFps": 89.96082879532649,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 11.420834,
+          "intervalHistogramMs": {
+            "11.12": 123,
+            "11.42": 1,
+            "10.81": 1
+          }
+        }
+      ],
+      "decoder": {
+        "profile": "native90",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 1560,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 1548,
+        "elapsedSeconds": 17.283123899,
+        "averageOutputFps": 89.56714127875732,
+        "presentation": {
+          "renderedCallbackFrames": 1548,
+          "renderedCallbackFps": 90.0000009,
+          "renderedIntervalsOver1_5x": 0,
+          "maxRenderedIntervalMs": 11.111111,
+          "scheduler": "pts-grid-v2",
+          "targetLeadMs": 22.222222,
+          "meanScheduledLeadMs": 21.935788,
+          "maxScheduledLeadMs": 22.219191,
+          "lateDrops": 0,
+          "backlogDrops": 7,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 89.96082536391552,
+      "medianMissedIntervalFraction": 0.0,
+      "sampleCount": 13,
+      "minPresentationFps": 89.96081876006873,
+      "maxMissedIntervalFraction": 0.0
+    },
+    "corrected120": {
+      "samples": [
+        {
+          "recorded": "2026-10-30T15:53:06.806772+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018600988834,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333437,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:07.968301+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018600988834,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:09.106859+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019799072668,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333437,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:10.268030+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.576511,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.58": 1,
+            "8.09": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:11.412337+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:12.555121+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333437,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:13.694560+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.952292,
+          "intervalHistogramMs": {
+            "8.33": 118,
+            "8.56": 1,
+            "8.11": 1,
+            "8.95": 1,
+            "7.71": 1,
+            "8.73": 1,
+            "7.94": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:14.835380+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333437,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:15.979287+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019362611887,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333593,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:17.147117+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00018747126062,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:18.288596+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018600988834,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.564844,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.56": 1,
+            "8.1": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:19.435613+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.671459,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.67": 1,
+            "8.0": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:20.573084+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333386,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:21.732157+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.0001799042697,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.548803,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.55": 1,
+            "8.12": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:22.889818+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.645365,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.65": 1,
+            "8.02": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:24.045622+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019966484835,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.853542,
+          "intervalHistogramMs": {
+            "8.33": 120,
+            "8.59": 1,
+            "8.08": 1,
+            "8.85": 1,
+            "7.81": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:25.187267+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019350998947,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.33375,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:26.349559+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00018747126062,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.866875,
+          "intervalHistogramMs": {
+            "8.33": 122,
+            "8.87": 1,
+            "7.8": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:27.504481+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00020570357843,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.945469,
+          "intervalHistogramMs": {
+            "8.33": 122,
+            "8.95": 1,
+            "7.72": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:28.673482+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019799072668,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.791667,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.79": 1,
+            "7.88": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:29.821032+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:30.977339+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019350998947,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333386,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:32.128398+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.879011,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.88": 1,
+            "7.79": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:33.272045+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019810592705,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.814949,
+          "intervalHistogramMs": {
+            "8.33": 121,
+            "8.81": 1,
+            "7.85": 1,
+            "8.42": 1,
+            "8.25": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:34.432024+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 124,
+          "presentationFps": 120.00019350998947,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 124
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:35.580221+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.0001920003072,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333386,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:36.730147+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018001947005,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333489,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:37.879611+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018600988834,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333489,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:39.023473+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019799072668,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.613855,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.61": 1,
+            "8.05": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:40.193246+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019799072668,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333697,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:41.329475+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019211550757,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.566251,
+          "intervalHistogramMs": {
+            "8.33": 123,
+            "8.57": 1,
+            "8.1": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:42.471548+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00019799072668,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333438,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:43.626422+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.0001920003072,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.333958,
+          "intervalHistogramMs": {
+            "8.33": 125
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:44.779065+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.0001920003072,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.679271,
+          "intervalHistogramMs": {
+            "8.33": 121,
+            "8.68": 1,
+            "7.99": 1,
+            "8.52": 1,
+            "8.14": 1
+          }
+        },
+        {
+          "recorded": "2026-10-30T15:53:45.921950+07:00",
+          "refreshPeriodMs": 8.333333,
+          "intervalCount": 125,
+          "presentationFps": 120.00018612508867,
+          "missedIntervalFraction": 0.0,
+          "maxIntervalMs": 8.772188,
+          "intervalHistogramMs": {
+            "8.33": 119,
+            "8.61": 2,
+            "8.06": 2,
+            "8.77": 1,
+            "7.89": 1
+          }
+        }
+      ],
+      "decoder": {
+        "profile": "native120",
+        "codec": "c2.qti.hevc.decoder.low_latency",
+        "received": 5160,
+        "transport": "usb-accessory",
+        "outputBuffersReleased": 5137,
+        "elapsedSeconds": 42.966336807,
+        "averageOutputFps": 119.55871460661942,
+        "presentation": {
+          "renderedCallbackFrames": 5137,
+          "renderedCallbackFps": 120.0000048000002,
+          "renderedIntervalsOver1_5x": 0,
+          "maxRenderedIntervalMs": 8.333333,
+          "scheduler": "pts-grid-v2",
+          "targetLeadMs": 24.999999,
+          "meanScheduledLeadMs": 24.734457,
+          "maxScheduledLeadMs": 24.999073,
+          "lateDrops": 0,
+          "backlogDrops": 18,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+      },
+      "note": "Read-only compositor/fence observations, not optical scanout or distinct-image counts. Rolling snapshots may overlap.",
+      "medianPresentationFps": 120.00019350998947,
+      "medianMissedIntervalFraction": 0.0,
+      "sampleCount": 35,
+      "minPresentationFps": 120.0001799042697,
+      "maxMissedIntervalFraction": 0.0
+    }
+  },
+  "limits": [
+    "Compositor/fence timestamps and decoded output callbacks, not optical scanout or distinct images.",
+    "Rolling samples can overlap; warmup and mode switches are included.",
+    "No controlled identical-animation A/B test or input-to-photon latency measurement.",
+    "Final native120 remains streaming."
+  ],
+  "extendedNative120": {
+    "profile": "native120",
+    "codec": "c2.qti.hevc.decoder.low_latency",
+    "received": 33480,
+    "transport": "usb-accessory",
+    "outputBuffersReleased": 33454,
+    "elapsedSeconds": 278.970880415,
+    "averageOutputFps": 119.91932616850002,
+    "presentation": {
+      "renderedCallbackFrames": 33454,
+      "renderedCallbackFps": 119.98924439784811,
+      "renderedIntervalsOver1_5x": 3,
+      "maxRenderedIntervalMs": 16.666666,
+      "scheduler": "pts-grid-v2",
+      "targetLeadMs": 24.999999,
+      "meanScheduledLeadMs": 24.769734,
+      "maxScheduledLeadMs": 24.99953,
+      "lateDrops": 0,
+      "backlogDrops": 18,
+      "duplicateDrops": 3,
+      "clockResets": 0
+    },
+    "note": "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+  }
+}
