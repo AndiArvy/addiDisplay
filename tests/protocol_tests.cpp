@@ -1,4 +1,5 @@
 #include "protocol.hpp"
+#include "modes.hpp"
 #include <iostream>
 #include <string>
 #include <limits>
@@ -8,6 +9,17 @@ void check(bool ok) { ++checks; if(!ok) throw std::runtime_error("check "+std::t
 void rejects(const std::function<void()>& fn) { bool rejected=false; try{fn();}catch(const std::invalid_argument&){rejected=true;} check(rejected); }
 int main() {
     try {
+        std::array<std::uint8_t,16> modeRequest{};
+        addi::put(modeRequest,0,3200,4);addi::put(modeRequest,4,2136,4);
+        for(unsigned scale:{1u,2u,4u})for(unsigned fps:{60u,90u,120u}){
+            addi::put(modeRequest,8,scale,4);addi::put(modeRequest,12,fps,4);
+            auto mode=addi::requestedMode(modeRequest);check(mode.width==(3200/scale)&&mode.height==((2136/scale)&~1u)&&mode.fps==fps);
+        }
+        addi::put(modeRequest,0,2560,4);addi::put(modeRequest,4,1600,4);check(addi::requestedMode(modeRequest).height==400);
+        addi::put(modeRequest,8,0,4);rejects([&]{addi::requestedMode(modeRequest);});addi::put(modeRequest,8,1,4);
+        addi::put(modeRequest,12,144,4);rejects([&]{addi::requestedMode(modeRequest);});addi::put(modeRequest,12,120,4);
+        addi::put(modeRequest,0,0xffffffff,4);rejects([&]{addi::requestedMode(modeRequest);});
+        rejects([&]{addi::requestedMode(std::span(modeRequest).first(12));});
         addi::Header h{addi::Type::touch,12,0x1122334455667788,1,3,123456};
         auto bytes=addi::encode(h);
         check(bytes[0]=='A'&&bytes[1]=='D'&&bytes[2]=='I'&&bytes[3]=='1');

@@ -6,7 +6,9 @@
 #include <wrl/client.h>
 #include <new>
 #include <cstdio>
+#include <initializer_list>
 #include "../drivers/identity.h"
+#include "../drivers/display-interface.h"
 using Microsoft::WRL::ComPtr;
 
 namespace {
@@ -21,10 +23,7 @@ void logStage(const wchar_t* stage, NTSTATUS status=STATUS_SUCCESS) {
 }
 
 struct Mode { UINT width,height,hz; };
-// First supported profiles: native 60 fps and half-dimensions 120 fps.
-// Runtime transport/decoder negotiation is still required before streaming.
-constexpr Mode modes[]={{3200,2136,60},{1600,1068,120},{1600,1068,60}};
-constexpr UINT modeCount=ARRAYSIZE(modes);
+constexpr UINT modeCount=9;
 const GUID containerId=ADDI_CONTAINER_GUID_INIT;
 
 DISPLAYCONFIG_VIDEO_SIGNAL_INFO signal(Mode m, bool monitorMode) {
@@ -71,7 +70,7 @@ class FrameConsumer {
             }
             if(FAILED(status))break;
             ComPtr<IDXGIResource> surface;surface.Attach(buffer.MetaData.pSurface);
-            // Phase 1: consume frames to prove monitor lifecycle. GPU frame bridge is not implemented yet.
+            // WGC captures this desktop in the user session; keep the IddCx swapchain advancing.
             surface.Reset();
             if(FAILED(IddCxSwapChainFinishedProcessingFrame(chain_)))break;
         }
@@ -89,9 +88,11 @@ public:
         if(stop_)CloseHandle(stop_);
     }
 };
-struct MonitorContext { FrameConsumer* consumer; };
+struct MonitorContext { FrameConsumer* consumer; Mode modes[modeCount]; };
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(MonitorContext,monitorContext);
-struct DeviceContext { IDDCX_ADAPTER adapter; };
+struct DeviceContext { IDDCX_ADAPTER adapter; IDDCX_MONITOR monitor; WDFWAITLOCK lock; UINT width,height; volatile LONG ready; };
+struct AdapterContext { DeviceContext* owner; };
+WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(AdapterContext,adapterContext);
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(DeviceContext,deviceContext);
 }
 
@@ -105,6 +106,8 @@ EVT_IDD_CX_MONITOR_QUERY_TARGET_MODES TargetModes;
 EVT_IDD_CX_MONITOR_ASSIGN_SWAPCHAIN AssignChain;
 EVT_IDD_CX_MONITOR_UNASSIGN_SWAPCHAIN UnassignChain;
 EVT_WDF_OBJECT_CONTEXT_CLEANUP CleanupMonitor;
+EVT_IDD_CX_DEVICE_IO_CONTROL DeviceControl;
+NTSTATUS CreateMonitor(DeviceContext* context,UINT width,UINT height);
 extern "C" DRIVER_INITIALIZE DriverEntry;
 
 extern "C" BOOL WINAPI DllMain(HINSTANCE,UINT,LPVOID){return TRUE;}
@@ -121,6 +124,7 @@ NTSTATUS AddDevice(WDFDRIVER,PWDFDEVICE_INIT init){
     WDF_PNPPOWER_EVENT_CALLBACKS power;WDF_PNPPOWER_EVENT_CALLBACKS_INIT(&power);power.EvtDeviceD0Entry=EnterD0;
     WdfDeviceInitSetPnpPowerEventCallbacks(init,&power);
     IDD_CX_CLIENT_CONFIG config;IDD_CX_CLIENT_CONFIG_INIT(&config);
+    config.EvtIddCxDeviceIoControl=DeviceControl;
     config.EvtIddCxAdapterInitFinished=AdapterReady;
     config.EvtIddCxAdapterCommitModes=CommitModes;
     config.EvtIddCxParseMonitorDescription=ParseDescription;
@@ -132,6 +136,10 @@ NTSTATUS AddDevice(WDFDRIVER,PWDFDEVICE_INIT init){
     WDF_OBJECT_ATTRIBUTES attrs;WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attrs,DeviceContext);
     WDFDEVICE device;status=WdfDeviceCreate(&init,&attrs,&device);
     if(!NT_SUCCESS(status))return status;
+    WDF_OBJECT_ATTRIBUTES lockAttrs;WDF_OBJECT_ATTRIBUTES_INIT(&lockAttrs);lockAttrs.ParentObject=device;
+    status=WdfWaitLockCreate(&lockAttrs,&deviceContext(device)->lock);if(!NT_SUCCESS(status))return status;
+    const GUID interfaceId=ADDI_DISPLAY_INTERFACE_GUID_INIT;
+    status=WdfDeviceCreateDeviceInterface(device,&interfaceId,nullptr);if(!NT_SUCCESS(status))return status;
     status=IddCxDeviceInitialize(device);logStage(L"IddCxDeviceInitialize",status);return status;
 }
 _Use_decl_annotations_
@@ -140,55 +148,66 @@ NTSTATUS EnterD0(WDFDEVICE device,WDF_POWER_DEVICE_STATE){
     IDDCX_ADAPTER_CAPS caps{};caps.Size=sizeof(caps);caps.MaxMonitorsSupported=1;
     auto& info=caps.EndPointDiagnostics;info.Size=sizeof(info);
     info.GammaSupport=IDDCX_FEATURE_IMPLEMENTATION_NONE;info.TransmissionType=IDDCX_TRANSMISSION_TYPE_WIRED_OTHER;
-    info.pEndPointFriendlyName=L"addiDisplay";info.pEndPointManufacturerName=L"addiDisplay";info.pEndPointModelName=L"POCO Pad X1 USB";
+    info.pEndPointFriendlyName=L"addiDisplay";info.pEndPointManufacturerName=L"addiDisplay";info.pEndPointModelName=L"Android USB display";
     IDDCX_ENDPOINT_VERSION version{};version.Size=sizeof(version);version.MajorVer=1;
     info.pFirmwareVersion=&version;info.pHardwareVersion=&version;
-    WDF_OBJECT_ATTRIBUTES attrs;WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
+    WDF_OBJECT_ATTRIBUTES attrs;WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attrs,AdapterContext);
     IDARG_IN_ADAPTER_INIT input{};input.WdfDevice=device;input.pCaps=&caps;input.ObjectAttributes=&attrs;
     IDARG_OUT_ADAPTER_INIT output{};
     auto status=IddCxAdapterInitAsync(&input,&output);logStage(L"IddCxAdapterInitAsync",status);
-    if(NT_SUCCESS(status))deviceContext(device)->adapter=output.AdapterObject;
+    if(NT_SUCCESS(status)){deviceContext(device)->adapter=output.AdapterObject;adapterContext(output.AdapterObject)->owner=deviceContext(device);}
     return status;
 }
 _Use_decl_annotations_
 NTSTATUS AdapterReady(IDDCX_ADAPTER adapter,const IDARG_IN_ADAPTER_INIT_FINISHED* result){
     logStage(L"AdapterReady",result->AdapterInitStatus);
     if(!NT_SUCCESS(result->AdapterInitStatus))return result->AdapterInitStatus;
+    InterlockedExchange(&adapterContext(adapter)->owner->ready,1);
+    return STATUS_SUCCESS;
+}
+NTSTATUS CreateMonitor(DeviceContext* context,UINT width,UINT height){
     IDDCX_MONITOR_INFO info{};info.Size=sizeof(info);info.MonitorType=DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_WIRED;
     info.MonitorContainerId=containerId;info.MonitorDescription.Size=sizeof(info.MonitorDescription);
     info.MonitorDescription.Type=IDDCX_MONITOR_DESCRIPTION_TYPE_EDID;
     WDF_OBJECT_ATTRIBUTES attrs;WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attrs,MonitorContext);
     attrs.EvtCleanupCallback=CleanupMonitor;
     IDARG_IN_MONITORCREATE input{};input.pMonitorInfo=&info;input.ObjectAttributes=&attrs;
-    IDARG_OUT_MONITORCREATE output{};auto status=IddCxMonitorCreate(adapter,&input,&output);
+    IDARG_OUT_MONITORCREATE output{};auto status=IddCxMonitorCreate(context->adapter,&input,&output);
     if(!NT_SUCCESS(status))return status;
+    auto* monitor=monitorContext(output.MonitorObject);
+    UINT index=0;for(UINT divisor:{1u,2u,4u})for(UINT fps:{60u,90u,120u}){
+        monitor->modes[index++]={(width/divisor)&~1u,(height/divisor)&~1u,fps};
+    }
     logStage(L"IddCxMonitorCreate",status);
     IDARG_OUT_MONITORARRIVAL arrival{};status=IddCxMonitorArrival(output.MonitorObject,&arrival);
-    logStage(L"IddCxMonitorArrival",status);return status;
+    logStage(L"IddCxMonitorArrival",status);
+    if(NT_SUCCESS(status)){context->monitor=output.MonitorObject;context->width=width;context->height=height;}
+    else WdfObjectDelete(output.MonitorObject);
+    return status;
 }
 _Use_decl_annotations_
 NTSTATUS CommitModes(IDDCX_ADAPTER,const IDARG_IN_COMMITMODES*){return STATUS_SUCCESS;}
 _Use_decl_annotations_
 NTSTATUS ParseDescription(const IDARG_IN_PARSEMONITORDESCRIPTION*,IDARG_OUT_PARSEMONITORDESCRIPTION*){return STATUS_NOT_IMPLEMENTED;}
 _Use_decl_annotations_
-NTSTATUS DefaultModes(IDDCX_MONITOR,const IDARG_IN_GETDEFAULTDESCRIPTIONMODES* input,IDARG_OUT_GETDEFAULTDESCRIPTIONMODES* output){
+NTSTATUS DefaultModes(IDDCX_MONITOR monitor,const IDARG_IN_GETDEFAULTDESCRIPTIONMODES* input,IDARG_OUT_GETDEFAULTDESCRIPTIONMODES* output){
     logStage(L"DefaultModes");
     output->DefaultMonitorModeBufferOutputCount=modeCount;output->PreferredMonitorModeIdx=0;
     if(input->DefaultMonitorModeBufferInputCount==0)return STATUS_SUCCESS;
     if(input->DefaultMonitorModeBufferInputCount<modeCount)return STATUS_BUFFER_TOO_SMALL;
     for(UINT i=0;i<modeCount;++i){
         auto& m=input->pDefaultMonitorModes[i];m={};m.Size=sizeof(m);m.Origin=IDDCX_MONITOR_MODE_ORIGIN_DRIVER;
-        m.MonitorVideoSignalInfo=signal(modes[i],true);
+        m.MonitorVideoSignalInfo=signal(monitorContext(monitor)->modes[i],true);
     }
     return STATUS_SUCCESS;
 }
 _Use_decl_annotations_
-NTSTATUS TargetModes(IDDCX_MONITOR,const IDARG_IN_QUERYTARGETMODES* input,IDARG_OUT_QUERYTARGETMODES* output){
+NTSTATUS TargetModes(IDDCX_MONITOR monitor,const IDARG_IN_QUERYTARGETMODES* input,IDARG_OUT_QUERYTARGETMODES* output){
     output->TargetModeBufferOutputCount=modeCount;
     if(input->TargetModeBufferInputCount==0)return STATUS_SUCCESS;
     if(input->TargetModeBufferInputCount<modeCount)return STATUS_BUFFER_TOO_SMALL;
     for(UINT i=0;i<modeCount;++i){
-        auto& m=input->pTargetModes[i];m={};m.Size=sizeof(m);m.TargetVideoSignalInfo.targetVideoSignalInfo=signal(modes[i],false);
+        auto& m=input->pTargetModes[i];m={};m.Size=sizeof(m);m.TargetVideoSignalInfo.targetVideoSignalInfo=signal(monitorContext(monitor)->modes[i],false);
     }
     return STATUS_SUCCESS;
 }
@@ -207,3 +226,27 @@ NTSTATUS UnassignChain(IDDCX_MONITOR monitor){
 }
 _Use_decl_annotations_
 void CleanupMonitor(WDFOBJECT monitor){auto* c=monitorContext(monitor);delete c->consumer;c->consumer=nullptr;}
+
+_Use_decl_annotations_
+void DeviceControl(WDFDEVICE device,WDFREQUEST request,size_t,size_t length,ULONG code){
+    if(code!=IOCTL_ADDI_DISPLAY_CONFIGURE){WdfRequestComplete(request,STATUS_INVALID_DEVICE_REQUEST);return;}
+    if(length!=sizeof(AddiDisplayConfiguration)){WdfRequestComplete(request,STATUS_INVALID_BUFFER_SIZE);return;}
+    AddiDisplayConfiguration* data=nullptr;
+    auto status=WdfRequestRetrieveInputBuffer(request,sizeof(*data),reinterpret_cast<void**>(&data),nullptr);
+    if(!NT_SUCCESS(status)){WdfRequestComplete(request,status);return;}
+    if(data->size!=sizeof(*data)||data->version!=1||data->nativeWidth<256||data->nativeHeight<256||
+       data->nativeWidth>8192||data->nativeHeight>8192||(data->nativeWidth&1)||(data->nativeHeight&1)){
+        WdfRequestComplete(request,STATUS_INVALID_PARAMETER);return;
+    }
+    auto* context=deviceContext(device);
+    WdfWaitLockAcquire(context->lock,nullptr);
+    if(!InterlockedCompareExchange(&context->ready,0,0))status=STATUS_DEVICE_NOT_READY;
+    else if(context->monitor&&context->width==data->nativeWidth&&context->height==data->nativeHeight)status=STATUS_SUCCESS;
+    else {
+        if(context->monitor){
+            IddCxMonitorDeparture(context->monitor);context->monitor=nullptr;
+        }
+        status=CreateMonitor(context,data->nativeWidth,data->nativeHeight);
+    }
+    WdfWaitLockRelease(context->lock);WdfRequestComplete(request,status);
+}

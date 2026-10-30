@@ -12,10 +12,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object CapabilityProbe {
-    const val WIDTH = 3200
-    const val HEIGHT = 2136
 
     fun collect(context: Context, surface: Surface, profile: StreamProfile): JSONObject {
+        val (WIDTH,HEIGHT)=StreamProfile.nativeSize(context)
         val display = context.getSystemService(DisplayManager::class.java).getDisplay(0)
         val report = JSONObject().put("schema", 1)
             .put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL)
@@ -50,7 +49,7 @@ object CapabilityProbe {
                             .put("sizeAndRateSupported", video.areSizeAndRateSupported(WIDTH, HEIGHT, rate.toDouble())))
                     }
                     val profileSupport = JSONArray()
-                    for (preset in StreamProfile.presets) profileSupport.put(JSONObject()
+                    for (preset in StreamProfile.presets(context)) profileSupport.put(JSONObject()
                         .put("id", preset.id).put("width", preset.width).put("height", preset.height).put("fps", preset.fps)
                         .put("supported", video.areSizeAndRateSupported(preset.width, preset.height, preset.fps.toDouble())))
                     item.put("profiles", profileSupport)

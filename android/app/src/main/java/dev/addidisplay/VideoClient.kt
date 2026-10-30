@@ -15,7 +15,7 @@ import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicLong
 
 class VideoClient(private val surface: Surface, private val profile: StreamProfile, private val token: String,
-                  private val files: File, private val status: (String, Boolean) -> Unit) {
+                  private val files: File, private val status: (String, Boolean) -> Unit, private val onFps: (Double) -> Unit) {
     @Volatile private var running = true
     @Volatile private var socket: Socket? = null
     private val thread = Thread({ receive() }, "addi-video-receive")
@@ -35,9 +35,9 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
     }
     private fun hello(): ByteArray {
         require(token.length == 32 && token.all { it in "0123456789abcdefABCDEF" }) { "Start the connection from Windows first" }
-        val b = ByteBuffer.allocate(73).order(ByteOrder.LITTLE_ENDIAN)
-        b.putInt(0x31494441).putShort(1).putShort(1).putInt(33).putInt(0).putLong(0).putInt(1).putInt(1).putLong(0)
-        b.put(token.toByteArray(Charsets.US_ASCII)).put(if (profile.id == "native60") 1.toByte() else 2.toByte())
+        val b = ByteBuffer.allocate(88).order(ByteOrder.LITTLE_ENDIAN)
+        b.putInt(0x31494441).putShort(1).putShort(1).putInt(48).putInt(0).putLong(0).putInt(1).putInt(1).putLong(0)
+        b.put(token.toByteArray(Charsets.US_ASCII)).putInt(profile.nativeWidth).putInt(profile.nativeHeight).putInt(profile.divisor).putInt(profile.fps)
         return b.array()
     }
     private fun receive() {
@@ -68,21 +68,33 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                 !info.isEncoder && !info.isAlias && info.isHardwareAccelerated && info.supportedTypes.contains("video/hevc") &&
                     info.getCapabilitiesForType("video/hevc").let { caps ->
                         !caps.isFeatureRequired(MediaCodecInfo.CodecCapabilities.FEATURE_SecurePlayback) &&
-                        !caps.isFeatureRequired(MediaCodecInfo.CodecCapabilities.FEATURE_TunneledPlayback) &&
-                        caps.videoCapabilities.areSizeAndRateSupported(width,height,fps.toDouble())
+                        !caps.isFeatureRequired(MediaCodecInfo.CodecCapabilities.FEATURE_TunneledPlayback)
                     }
             }.sortedByDescending { it.getCapabilitiesForType("video/hevc").isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency) }
-            val chosen = candidates.firstOrNull() ?: error("No hardware HEVC decoder supports this mode")
-            codecName = chosen.name
-            val format = MediaFormat.createVideoFormat("video/hevc",width,height)
-            format.setInteger(MediaFormat.KEY_FRAME_RATE,fps)
-            format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,4*1024*1024)
-            format.setInteger(MediaFormat.KEY_PRIORITY,0)
-            if (chosen.getCapabilitiesForType("video/hevc").isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency))
-                format.setInteger(MediaFormat.KEY_LOW_LATENCY,1)
-            format.setByteBuffer("csd-0",ByteBuffer.wrap(csd))
-            val decoder = MediaCodec.createByCodecName(codecName); codec = decoder
-            decoder.configure(format,surface,null,0); decoder.start()
+            require(candidates.isNotEmpty()) { "No hardware HEVC decoder found" }
+            var selectedDecoder:MediaCodec?=null
+            val failures=mutableListOf<String>()
+            // Advertised size/rate support is advisory. Always attempt the requested target.
+            for(chosen in candidates){
+                for(includeRateHint in listOf(true,false)){
+                    var attempt:MediaCodec?=null
+                    try {
+                        val format=MediaFormat.createVideoFormat("video/hevc",width,height)
+                        if(includeRateHint)format.setInteger(MediaFormat.KEY_FRAME_RATE,fps)
+                        format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,4*1024*1024)
+                        format.setInteger(MediaFormat.KEY_PRIORITY,0)
+                        if(chosen.getCapabilitiesForType("video/hevc").isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency))
+                            format.setInteger(MediaFormat.KEY_LOW_LATENCY,1)
+                        format.setByteBuffer("csd-0",ByteBuffer.wrap(csd))
+                        attempt=MediaCodec.createByCodecName(chosen.name)
+                        attempt.configure(format,surface,null,0);attempt.start()
+                        selectedDecoder=attempt;codecName=chosen.name;break
+                    }catch(e:Exception){failures.add("${chosen.name}: ${e.message}");try{attempt?.release()}catch(_:Exception){}}
+                }
+                if(selectedDecoder!=null)break
+            }
+            val decoder=selectedDecoder ?: error("Decoder could not start this target. Try a lower setting. " + failures.lastOrNull())
+            codec=decoder
             start = System.nanoTime()
             drain = Thread({
                 try {
@@ -95,6 +107,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
             },"addi-video-output").also { it.start() }
             status("Connected: ${profile.label}",true)
             var sequence = config.sequence
+            var lastStats=System.nanoTime();var lastDecoded=0L
             while (running) {
                 val packet = read(input)
                 if(packet.type == 10) error("Windows: " + packet.payload.toString(Charsets.UTF_8).take(1024))
@@ -110,6 +123,10 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                 buffer.clear(); buffer.put(packet.payload)
                 decoder.queueInputBuffer(index,0,packet.payload.size,packet.pts,0)
                 received++
+                val now=System.nanoTime()
+                if(now-lastStats>=1_000_000_000L){
+                    val count=decoded.get();onFps((count-lastDecoded)/((now-lastStats)/1e9));lastDecoded=count;lastStats=now
+                }
                 if (received % 120L == 0L) {
                     val elapsed = (System.nanoTime()-start)/1e9
                     val report = JSONObject().put("profile",profile.id).put("codec",codecName).put("received",received)

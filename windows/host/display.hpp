@@ -1,15 +1,38 @@
 #pragma once
 #include <windows.h>
+#include <winioctl.h>
 #include <cfgmgr32.h>
 #include <initguid.h>
 #include <devpkey.h>
 #include "../drivers/identity.h"
+#include "../drivers/display-interface.h"
+#include <thread>
+#include <chrono>
 #include <vector>
 #include <string>
 #include <stdexcept>
 #include <algorithm>
 
 namespace addi {
+inline void configureDriver(UINT nativeWidth,UINT nativeHeight){
+    GUID interfaceId=ADDI_DISPLAY_INTERFACE_GUID_INIT;
+    ULONG length=0;
+    if(CM_Get_Device_Interface_List_SizeW(&length,&interfaceId,nullptr,CM_GET_DEVICE_INTERFACE_LIST_PRESENT)!=CR_SUCCESS)
+        throw std::runtime_error("Display driver unavailable. Install it from the Windows app.");
+    std::vector<wchar_t> paths(length);
+    if(CM_Get_Device_Interface_ListW(&interfaceId,nullptr,paths.data(),length,CM_GET_DEVICE_INTERFACE_LIST_PRESENT)!=CR_SUCCESS||paths.empty()||!paths[0])
+        throw std::runtime_error("Update the display driver from the Windows app.");
+    HANDLE device=CreateFileW(paths.data(),GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,0,nullptr);
+    if(device==INVALID_HANDLE_VALUE)throw std::runtime_error("Cannot open display control: "+std::to_string(GetLastError()));
+    AddiDisplayConfiguration config{sizeof(config),1,nativeWidth,nativeHeight};DWORD returned=0,error=0;
+    for(int retry=0;retry<25;++retry){
+        if(DeviceIoControl(device,IOCTL_ADDI_DISPLAY_CONFIGURE,&config,sizeof(config),nullptr,0,&returned,nullptr)){error=0;break;}
+        error=GetLastError();if(error!=ERROR_NOT_READY)break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    CloseHandle(device);
+    if(error)throw std::runtime_error("Display configuration rejected: "+std::to_string(error));
+}
 struct Topology {
     std::vector<DISPLAYCONFIG_PATH_INFO> paths;
     std::vector<DISPLAYCONFIG_MODE_INFO> modes;
@@ -96,7 +119,13 @@ inline std::wstring extendMonitor(UINT width,UINT height,UINT fps,LONG right){
     auto result=t.apply();
     if(result)throw std::runtime_error("Could not extend addiDisplay topology: "+std::to_string(result));
     auto active=Topology::query(QDC_ONLY_ACTIVE_PATHS);
-    for(const auto& p:active.paths)if(Topology::ownTarget(p))return Topology::sourceName(p);
+    for(const auto& p:active.paths)if(Topology::ownTarget(p)){
+        if(p.sourceInfo.modeInfoIdx>=active.modes.size())throw std::runtime_error("Display source mode missing");
+        auto actual=active.modes[p.sourceInfo.modeInfoIdx].sourceMode;
+        if(actual.width!=width||actual.height!=height||p.targetInfo.refreshRate.Numerator!=fps*p.targetInfo.refreshRate.Denominator)
+            throw std::runtime_error("Windows did not apply the requested resolution/refresh rate");
+        return Topology::sourceName(p);
+    }
     throw std::runtime_error("Extended monitor path did not become active");
 }
 inline void detachMonitor() noexcept {
