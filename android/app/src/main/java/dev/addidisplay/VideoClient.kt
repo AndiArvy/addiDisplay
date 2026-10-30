@@ -4,6 +4,9 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
 import android.view.Surface
 import org.json.JSONObject
 import java.io.DataInputStream
@@ -13,6 +16,7 @@ import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.LockSupport
 
 class VideoClient(private val surface: Surface, private val profile: StreamProfile, private val token: String,
                   private val files: File, private val status: (String, Boolean) -> Unit, private val onFps: (Double) -> Unit,
@@ -34,7 +38,13 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
     private fun receive() {
         var codec: MediaCodec? = null
         var drain: Thread? = null
+        var renderCallbacks:HandlerThread? = null
         val decoded = AtomicLong(0)
+        val latestQueuedPts=AtomicLong(0)
+        val scheduleLeadTotal=AtomicLong(0)
+        val scheduleLeadMax=AtomicLong(0)
+        val presentation=PresentationClock(profile.fps)
+        val rendered=RenderTiming(presentation.periodNs)
         var received = 0L
         var start = System.nanoTime()
         var codecName = ""
@@ -89,13 +99,31 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
             }
             val decoder=selectedDecoder ?: error("Decoder could not start this target. Try a lower setting. " + failures.lastOrNull())
             codec=decoder
+            renderCallbacks=HandlerThread("addi-render-timing",Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
+            decoder.setOnFrameRenderedListener({_,_,nanoTime->rendered.record(nanoTime)},Handler(renderCallbacks.looper))
             start = System.nanoTime()
             drain = Thread({
                 try {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY)
                     val info = MediaCodec.BufferInfo()
                     while (running) {
                         val index = decoder.dequeueOutputBuffer(info,10000)
-                        if (index >= 0) { decoder.releaseOutputBuffer(index,true); decoded.incrementAndGet() }
+                        if (index >= 0) {
+                            val target=presentation.schedule(info.presentationTimeUs,System.nanoTime(),latestQueuedPts.get())
+                            if(target==PresentationClock.DROP){decoder.releaseOutputBuffer(index,false);continue}
+                            // Bound scheduled lead to the clock's two/three-frame budget. Never wait on
+                            // the UI thread or retain an unbounded queue of decoded images.
+                            while(running){
+                                val wait=target-System.nanoTime()-presentation.leadNs
+                                if(wait<=0)break
+                                LockSupport.parkNanos(minOf(wait,2_000_000L))
+                            }
+                            if(!running){decoder.releaseOutputBuffer(index,false);break}
+                            val lead=maxOf(0L,target-System.nanoTime())
+                            scheduleLeadTotal.addAndGet(lead);scheduleLeadMax.accumulateAndGet(lead,::maxOf)
+                            decoder.releaseOutputBuffer(index,target)
+                            decoded.incrementAndGet()
+                        }
                     }
                 } catch (e: Exception) { if (running) { drainFailure.set(e); try { socket?.close() } catch (_: Exception) {} } }
             },"addi-video-output").also { it.start() }
@@ -117,6 +145,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                 require(buffer.capacity() >= packet.payload.size) { "Frame larger than decoder input buffer" }
                 buffer.clear(); buffer.put(packet.payload)
                 decoder.queueInputBuffer(index,0,packet.payload.size,packet.pts,0)
+                latestQueuedPts.set(packet.pts)
                 received++
                 val now=System.nanoTime()
                 if(now-lastStats>=1_000_000_000L){
@@ -127,7 +156,13 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                     val report = JSONObject().put("profile",profile.id).put("codec",codecName).put("received",received)
                         .put("transport",connection.name)
                         .put("outputBuffersReleased",decoded.get()).put("elapsedSeconds",elapsed).put("averageOutputFps",decoded.get()/elapsed)
-                        .put("note","Decoder output released for rendering; not a physical scanout measurement.")
+                        .put("presentation",rendered.snapshot()
+                            .put("scheduler","pts-grid-v2").put("targetLeadMs",presentation.leadNs/1e6)
+                            .put("meanScheduledLeadMs",scheduleLeadTotal.get()/maxOf(1L,decoded.get())/1e6)
+                            .put("maxScheduledLeadMs",scheduleLeadMax.get()/1e6)
+                            .put("lateDrops",presentation.lateDrops).put("backlogDrops",presentation.backlogDrops)
+                            .put("duplicateDrops",presentation.duplicateDrops).put("clockResets",presentation.resets))
+                        .put("note","Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements.")
                     File(files,"stream-stats.json").writeText(report.toString(2))
                 }
             }
@@ -139,6 +174,8 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
             drain?.join(2000)
             try { codec?.stop() } catch (_: Exception) {}
             try { codec?.release() } catch (_: Exception) {}
+            renderCallbacks?.quitSafely()
+            renderCallbacks?.join(2000)
             val elapsed=(System.nanoTime()-start)/1e9
             File(files,"stream-result.json").writeText(JSONObject().put("profile",profile.id).put("codec",codecName)
                 .put("transport",usbConnection?.name ?: "adb")
