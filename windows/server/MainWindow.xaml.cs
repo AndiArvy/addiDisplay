@@ -156,4 +156,3 @@ public partial class MainWindow : Window {
         busy=true;UpdateButtons();try{await StopCoreAsync();closing=true;Close();}catch(Exception error){SessionLog.Write("Closing: "+error.Message);Status.Text="Could not stop the server: "+error.Message;busy=false;UpdateButtons();}
     }
 }
-
