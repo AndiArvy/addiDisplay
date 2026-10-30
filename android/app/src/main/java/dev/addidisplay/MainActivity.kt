@@ -141,7 +141,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             old?.awaitStop();if(generation.get()!=request||!surface.isValid)return@execute
             val connection=VideoClient(surface,selected,token,filesDir,
                 {message,active->runOnUiThread {if(!isDestroyed&&generation.get()==request){connected=active;status.text=message;panel.visibility=if(active)View.GONE else View.VISIBLE;updateControls();hideSystemBars()}}},
-                {fps->runOnUiThread {if(!isDestroyed&&generation.get()==request)overlay.text="%.1f decoded fps  ·  %d × %d".format(fps,selected.width,selected.height)}})
+                {fps->runOnUiThread {if(!isDestroyed&&generation.get()==request)overlay.text="%.0f FPS  ·  %d × %d".format(fps,selected.width,selected.height)}})
             client=connection;if(generation.get()==request)connection.start() else connection.stop()
         }
     }
