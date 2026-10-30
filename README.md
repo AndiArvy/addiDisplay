@@ -8,6 +8,8 @@ Windows and Android apps 0.3.1 support direct Android Open Accessory/WinUSB stre
 
 ## Use
 
+The Android receiver now schedules frames on the tablet clock to reduce uneven presentation. Final native120 compositor samples reached approximately 120 updates/s with no long intervals in the collected snapshots, compared with approximately 102 updates/s before the change. Scheduling adds about 25 ms of lead after decoding at 120 FPS; end-to-end input latency and optical scanout were not measured. See the [presentation pacing results](docs/presentation-pacing-2026-10-30.md), including failed trials and 60/90 FPS checks.
+
 1. In **Settings**, choose a connection method. **USB accessory · direct** uses the accessory server described below. **ADB · developer connection** requires USB debugging and authorization of this PC on Android.
 2. Open `addiDisplay.exe`. On first setup or after a driver update, choose **Settings > Install or repair driver** and approve Windows' administrator prompt.
 3. Select your tablet. Choose **Native**, **Half**, or **Quarter** resolution and **60**, **90**, or **120 fps**, then click **Start streaming**. In ADB mode the Windows app installs the bundled Android APK if needed and opens it automatically. In direct mode install the APK once, then allow Android's accessory prompt.

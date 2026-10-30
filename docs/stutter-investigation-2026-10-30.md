@@ -1,5 +1,7 @@
 # Native120 stutter investigation
 
+Follow-up: [presentation pacing implementation and device results](presentation-pacing-2026-10-30.md) records the subsequent fix attempt, rejected trials, and final measurements. The findings below describe the original unpaced build.
+
 The user reports that movement on a 90 FPS screen looks smoother than addiDisplay at 120 FPS. Read-only inspection of the active USB accessory session found uneven Android surface presentation despite approximately 120 FPS host throughput. This is evidence of a presentation-cadence problem, not proof of a single underlying cause.
 
 ## Observations
