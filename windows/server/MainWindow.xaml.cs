@@ -127,6 +127,7 @@ public partial class MainWindow : Window {
         if(error){Badge.Text="NEEDS ATTENTION";Status.Text=line.Replace("Session: ","");return;}
         if(line.StartsWith("Connected: ")){Badge.Text="STREAMING";ActiveTarget.Text=line[11..].Replace(" HEVC","");Status.Text="Your tablet is an extended Windows display. Drag a window onto it.";}
         var fps=Regex.Match(line,@"avg_fps=([\d.]+)");if(fps.Success&&double.TryParse(fps.Groups[1].Value,CultureInfo.InvariantCulture,out double value))ActualFps.Text=$"{value:F1} fps";
+        var capture=Regex.Match(line,@"captured_fps=([\d.]+)");if(capture.Success&&double.TryParse(capture.Groups[1].Value,CultureInfo.InvariantCulture,out double fresh))CapturedFps.Text=$"Capture: {fresh:F1} fps (before repeats)";
     }
     private async void Stop_Click(object sender,RoutedEventArgs e){if(busy)return;busy=true;UpdateButtons();try{await StopCoreAsync();Status.Text="Display stopped. You can reconnect whenever you're ready.";Badge.Text="READY";}catch(Exception error){Status.Text=error.Message;}finally{busy=false;UpdateButtons();}}
     private async Task StopCoreAsync(){
@@ -136,7 +137,7 @@ public partial class MainWindow : Window {
             host=null;running.Dispose();
         }
         if(activeSerial is string serial){activeSerial=null;try{await Adb(serial,"shell","am","force-stop","dev.addidisplay");await Adb(serial,"reverse","--remove","tcp:27183");}catch(Exception e){SessionLog.Write("USB cleanup: "+e.Message);}}
-        ActualFps.Text="— fps";ActiveTarget.Text="Not connected";
+        ActualFps.Text="— fps";ActiveTarget.Text="Not connected";CapturedFps.Text="Capture: waiting";
     }
     private async void InstallDriver_Click(object sender,RoutedEventArgs e){
         if(busy)return;busy=true;UpdateButtons();
