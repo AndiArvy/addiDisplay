@@ -1,5 +1,6 @@
 #include "protocol.hpp"
 #include "modes.hpp"
+#include "quality.hpp"
 #include <iostream>
 #include <string>
 #include <limits>
@@ -9,6 +10,15 @@ void check(bool ok) { ++checks; if(!ok) throw std::runtime_error("check "+std::t
 void rejects(const std::function<void()>& fn) { bool rejected=false; try{fn();}catch(const std::invalid_argument&){rejected=true;} check(rejected); }
 int main() {
     try {
+        check(addi::qualityBitrate("balanced",3200)==40000000u);
+        check(addi::qualityBitrate("high",3200)==80000000u);
+        check(addi::qualityBitrate("maximum",3200)==120000000u);
+        check(addi::qualityBitrate("balanced",1600)==24000000u);
+        check(addi::qualityBitrate("high",1600)==48000000u);
+        check(addi::qualityBitrate("maximum",800)==72000000u);
+        check(addi::qualityBitrate("balanced",2000)==24000000u);
+        check(addi::qualityBitrate("balanced",2002)==40000000u);
+        rejects([]{addi::qualityBitrate("unknown",3200);});
         std::array<std::uint8_t,16> modeRequest{};
         addi::put(modeRequest,0,3200,4);addi::put(modeRequest,4,2136,4);
         for(unsigned scale:{1u,2u,4u})for(unsigned fps:{60u,90u,120u}){
