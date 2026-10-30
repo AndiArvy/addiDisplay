@@ -15,24 +15,15 @@ import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicLong
 
 class VideoClient(private val surface: Surface, private val profile: StreamProfile, private val token: String,
-                  private val files: File, private val status: (String, Boolean) -> Unit, private val onFps: (Double) -> Unit) {
+                  private val files: File, private val status: (String, Boolean) -> Unit, private val onFps: (Double) -> Unit,
+                  private val usbConnection:StreamConnection?=null) {
     @Volatile private var running = true
     @Volatile private var socket: Socket? = null
+    @Volatile private var activeConnection:StreamConnection?=null
     private val thread = Thread({ receive() }, "addi-video-receive")
     fun start() = thread.start()
-    fun stop() { running = false; try { socket?.close() } catch (_: Exception) {} }
-    fun awaitStop() { if(thread.isAlive) thread.join(3000) }
-    private data class Packet(val type: Int, val session: Long, val sequence: Long, val generation: Int, val pts: Long, val payload: ByteArray)
-    private fun read(input: DataInputStream): Packet {
-        val header = ByteArray(40); input.readFully(header)
-        val b = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-        require(b.int == 0x31494441 && b.short.toInt() == 1) { "Invalid stream header" }
-        val type = b.short.toInt(); val size = b.int; val flags = b.int
-        val session = b.long; val sequence = b.int.toLong() and 0xffffffffL; val generation = b.int; val pts = b.long
-        require(type in 1..10 && size in 0..(16*1024*1024) && flags == 0) { "Invalid stream length/type" }
-        val payload = ByteArray(size); input.readFully(payload)
-        return Packet(type, session, sequence, generation, pts, payload)
-    }
+    fun stop() { running = false; try { (activeConnection?:usbConnection)?.close();socket?.close() } catch (_: Exception) {} }
+    fun awaitStop() { if(thread.isAlive) thread.join(5000);check(!thread.isAlive){"Previous USB stream is still stopping. Reconnect the cable."} }
     private fun hello(): ByteArray {
         require(token.length == 32 && token.all { it in "0123456789abcdefABCDEF" }) { "Start the connection from Windows first" }
         val b = ByteBuffer.allocate(88).order(ByteOrder.LITTLE_ENDIAN)
@@ -50,13 +41,16 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
         var failureMessage = ""
         val drainFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
         try {
+            if(!running)return
             File(files,"stream-stats.json").delete()
-            val connection = Socket(); socket = connection
-            connection.tcpNoDelay = true; connection.soTimeout = 10000
-            connection.connect(InetSocketAddress("127.0.0.1", 27183), 5000)
-            connection.getOutputStream().write(hello())
-            val input = DataInputStream(connection.getInputStream())
-            val config = read(input)
+            val connection=usbConnection ?: Socket().let { tcp->
+                socket=tcp;tcp.tcpNoDelay=true;tcp.soTimeout=10000;tcp.connect(InetSocketAddress("127.0.0.1",27183),5000)
+                StreamConnection(DataInputStream(tcp.getInputStream()),tcp.getOutputStream(),"adb"){tcp.close()}
+            }
+            activeConnection=connection
+            connection.output.write(hello());connection.output.flush()
+            val input=connection.input
+            val config = StreamWire.read(input)
             if(config.type == 10) error("Windows: " + config.payload.toString(Charsets.UTF_8).take(1024))
             require(config.type == 6 && config.session != 0L && config.payload.size >= 20) { "Missing video configuration" }
             val b = ByteBuffer.wrap(config.payload).order(ByteOrder.LITTLE_ENDIAN)
@@ -105,11 +99,12 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                     }
                 } catch (e: Exception) { if (running) { drainFailure.set(e); try { socket?.close() } catch (_: Exception) {} } }
             },"addi-video-output").also { it.start() }
-            status("Connected: ${profile.label}",true)
+            status("Connected via ${if(connection.name=="usb-accessory")"USB accessory" else "ADB"}: ${profile.label}",true)
             var sequence = config.sequence
             var lastStats=System.nanoTime();var lastDecoded=0L
             while (running) {
-                val packet = read(input)
+                val packet = StreamWire.read(input)
+                if(packet.type==11){status("Windows stopped the USB display.",false);break}
                 if(packet.type == 10) error("Windows: " + packet.payload.toString(Charsets.UTF_8).take(1024))
                 require(packet.session == config.session && packet.generation == config.generation && packet.sequence > sequence) { "Stale stream packet" }
                 sequence = packet.sequence
@@ -130,6 +125,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                 if (received % 120L == 0L) {
                     val elapsed = (System.nanoTime()-start)/1e9
                     val report = JSONObject().put("profile",profile.id).put("codec",codecName).put("received",received)
+                        .put("transport",connection.name)
                         .put("outputBuffersReleased",decoded.get()).put("elapsedSeconds",elapsed).put("averageOutputFps",decoded.get()/elapsed)
                         .put("note","Decoder output released for rendering; not a physical scanout measurement.")
                     File(files,"stream-stats.json").writeText(report.toString(2))
@@ -138,12 +134,14 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
         } catch (e: Exception) { if (running) { failureMessage = if(e is java.io.EOFException) "Windows closed the connection. Reconnect or restart the Windows host." else (e.message ?: e.toString()); status("Connection stopped: $failureMessage",false) } }
         finally {
             running = false
+            try { activeConnection?.close() } catch (_: Exception) {}
             try { socket?.close() } catch (_: Exception) {}
             drain?.join(2000)
             try { codec?.stop() } catch (_: Exception) {}
             try { codec?.release() } catch (_: Exception) {}
             val elapsed=(System.nanoTime()-start)/1e9
             File(files,"stream-result.json").writeText(JSONObject().put("profile",profile.id).put("codec",codecName)
+                .put("transport",usbConnection?.name ?: "adb")
                 .put("received",received).put("outputBuffersReleased",decoded.get()).put("elapsedSeconds",elapsed)
                 .put("averageOutputFps",if(elapsed>0)decoded.get()/elapsed else 0).put("error",failureMessage).toString(2))
         }

@@ -1,0 +1,112 @@
+﻿2026-10-30 14:47:44 Requested USB accessory native @ 120
+2026-10-30 14:47:45 Connected: 3200x2136 @ 120 HEVC
+2026-10-30 14:47:48 frames=334 avg_fps=111.313 captured_fps=110.98 recent_fps=111.313 recent_capture_fps=110.98 repeated_fps=0.333272 encode_ms=7.10931 submit_ms=0.626926 copy_ms=0.384949 send_ms=3.12004 dropped_raw=23 Mbps=29.3324
+2026-10-30 14:47:51 frames=694 avg_fps=115.654 captured_fps=114.654 recent_fps=119.997 recent_capture_fps=118.33 repeated_fps=1.66662 encode_ms=5.22304 submit_ms=0.625171 copy_ms=0.398046 send_ms=2.30767 dropped_raw=23 Mbps=30.6147
+2026-10-30 14:47:54 frames=1052 avg_fps=116.834 captured_fps=116.167 recent_fps=119.189 recent_capture_fps=119.189 repeated_fps=0 encode_ms=5.69479 submit_ms=0.64707 copy_ms=0.418002 send_ms=2.33972 dropped_raw=23 Mbps=31.0245
+2026-10-30 14:47:57 frames=1415 avg_fps=117.774 captured_fps=117.275 recent_fps=120.589 recent_capture_fps=120.589 repeated_fps=0 encode_ms=6.10781 submit_ms=0.621114 copy_ms=0.401984 send_ms=3.02486 dropped_raw=23 Mbps=31.3027
+2026-10-30 14:47:58 Capture startup retry=1 hresult=0x80070057
+2026-10-30 14:47:58 Capture startup retry=2 hresult=0x80070057
+2026-10-30 14:47:58 Capture startup retry=3 hresult=0x80070057
+2026-10-30 14:47:58 Capture startup retry=4 hresult=0x80070057
+2026-10-30 14:47:58 Capture startup retry=5 hresult=0x80070057
+2026-10-30 14:47:59 Connected: 3200x2136 @ 60 HEVC
+2026-10-30 14:48:02 frames=181 avg_fps=60.1107 captured_fps=60.1107 recent_fps=60.1107 recent_capture_fps=60.1107 repeated_fps=0 encode_ms=11.0501 submit_ms=0.79273 copy_ms=0.487252 send_ms=2.60758 dropped_raw=0 Mbps=14.6965
+2026-10-30 14:48:05 frames=361 avg_fps=60.0213 captured_fps=60.0213 recent_fps=59.9316 recent_capture_fps=59.9316 repeated_fps=0 encode_ms=10.2737 submit_ms=0.648744 copy_ms=0.354943 send_ms=2.91633 dropped_raw=0 Mbps=15.9224
+2026-10-30 14:48:07 Capture startup retry=1 hresult=0x80070057
+2026-10-30 14:48:07 Capture startup retry=2 hresult=0x80070057
+2026-10-30 14:48:07 Capture startup retry=3 hresult=0x80070057
+2026-10-30 14:48:07 Capture startup retry=4 hresult=0x80070057
+2026-10-30 14:48:07 Connected: 3200x2136 @ 60 HEVC
+2026-10-30 14:48:10 frames=181 avg_fps=60.113 captured_fps=60.113 recent_fps=60.113 recent_capture_fps=60.113 repeated_fps=0 encode_ms=10.0375 submit_ms=0.742291 copy_ms=0.40474 send_ms=2.98938 dropped_raw=0 Mbps=15.3805
+2026-10-30 14:48:13 frames=361 avg_fps=60.0166 captured_fps=60.0166 recent_fps=59.92 recent_capture_fps=59.92 repeated_fps=0 encode_ms=8.89784 submit_ms=0.665801 copy_ms=0.359716 send_ms=2.00195 dropped_raw=0 Mbps=12.9846
+2026-10-30 14:48:14 Capture startup retry=1 hresult=0x80070057
+2026-10-30 14:48:14 Capture startup retry=2 hresult=0x80070057
+2026-10-30 14:48:15 Capture startup retry=3 hresult=0x80070057
+2026-10-30 14:48:15 Capture startup retry=4 hresult=0x80070057
+2026-10-30 14:48:15 Capture startup retry=5 hresult=0x80070057
+2026-10-30 14:48:15 Connected: 3200x2136 @ 120 HEVC
+2026-10-30 14:48:18 frames=357 avg_fps=118.745 captured_fps=118.412 recent_fps=118.745 recent_capture_fps=118.412 repeated_fps=0.332619 encode_ms=4.99155 submit_ms=0.633687 copy_ms=0.387027 send_ms=2.86602 dropped_raw=4 Mbps=33.5004
+2026-10-30 14:48:21 frames=718 avg_fps=119.27 captured_fps=119.104 recent_fps=119.794 recent_capture_fps=119.794 repeated_fps=0 encode_ms=4.69917 submit_ms=0.588831 copy_ms=0.370194 send_ms=2.20165 dropped_raw=4 Mbps=32.7602
+2026-10-30 14:48:24 frames=1079 avg_fps=119.572 captured_fps=119.461 recent_fps=120.176 recent_capture_fps=120.176 repeated_fps=0 encode_ms=5.2543 submit_ms=0.608732 copy_ms=0.395484 send_ms=2.28819 dropped_raw=4 Mbps=32.5423
+2026-10-30 14:48:27 frames=1440 avg_fps=119.675 captured_fps=119.591 recent_fps=119.983 recent_capture_fps=119.983 repeated_fps=0 encode_ms=5.39751 submit_ms=0.602987 copy_ms=0.394454 send_ms=2.30104 dropped_raw=4 Mbps=32.3611
+2026-10-30 14:48:30 frames=1801 avg_fps=119.747 captured_fps=119.681 recent_fps=120.039 recent_capture_fps=120.039 repeated_fps=0 encode_ms=5.40307 submit_ms=0.615177 copy_ms=0.397077 send_ms=2.25669 dropped_raw=4 Mbps=32.3049
+2026-10-30 14:48:33 frames=2161 avg_fps=119.752 captured_fps=119.696 recent_fps=119.772 recent_capture_fps=119.772 repeated_fps=0 encode_ms=5.27456 submit_ms=0.60456 copy_ms=0.391158 send_ms=2.18882 dropped_raw=4 Mbps=32.2344
+2026-10-30 14:48:36 frames=2521 avg_fps=119.776 captured_fps=119.729 recent_fps=119.926 recent_capture_fps=119.926 repeated_fps=0 encode_ms=5.34549 submit_ms=0.60742 copy_ms=0.392422 send_ms=2.17521 dropped_raw=4 Mbps=32.1925
+2026-10-30 14:48:39 frames=2882 avg_fps=119.806 captured_fps=119.764 recent_fps=120.011 recent_capture_fps=120.011 repeated_fps=0 encode_ms=5.36135 submit_ms=0.611632 copy_ms=0.394605 send_ms=2.22321 dropped_raw=4 Mbps=32.1455
+2026-10-30 14:48:42 frames=3243 avg_fps=119.852 captured_fps=119.815 recent_fps=120.223 recent_capture_fps=120.223 repeated_fps=0 encode_ms=5.45302 submit_ms=0.598008 copy_ms=0.389894 send_ms=2.27057 dropped_raw=4 Mbps=32.1351
+2026-10-30 14:48:45 frames=3604 avg_fps=119.854 captured_fps=119.82 recent_fps=119.867 recent_capture_fps=119.867 repeated_fps=0 encode_ms=5.33717 submit_ms=0.600082 copy_ms=0.389914 send_ms=2.20958 dropped_raw=4 Mbps=32.1236
+2026-10-30 14:48:48 frames=3965 avg_fps=119.885 captured_fps=119.854 recent_fps=120.196 recent_capture_fps=120.196 repeated_fps=0 encode_ms=5.25589 submit_ms=0.600244 copy_ms=0.38974 send_ms=2.11102 dropped_raw=4 Mbps=32.0959
+2026-10-30 14:48:51 frames=4326 avg_fps=119.896 captured_fps=119.869 recent_fps=120.027 recent_capture_fps=120.027 repeated_fps=0 encode_ms=5.39885 submit_ms=0.596458 copy_ms=0.388609 send_ms=2.09595 dropped_raw=4 Mbps=32.0799
+2026-10-30 14:48:54 frames=4686 avg_fps=119.901 captured_fps=119.875 recent_fps=119.95 recent_capture_fps=119.95 repeated_fps=0 encode_ms=5.4101 submit_ms=0.593998 copy_ms=0.385022 send_ms=2.10422 dropped_raw=4 Mbps=32.0507
+2026-10-30 14:48:57 frames=5047 avg_fps=119.911 captured_fps=119.887 recent_fps=120.04 recent_capture_fps=120.04 repeated_fps=0 encode_ms=5.31331 submit_ms=0.602407 copy_ms=0.394166 send_ms=2.19525 dropped_raw=4 Mbps=32.0546
+2026-10-30 14:49:00 frames=5407 avg_fps=119.912 captured_fps=119.89 recent_fps=119.938 recent_capture_fps=119.938 repeated_fps=0 encode_ms=5.40446 submit_ms=0.598659 copy_ms=0.389806 send_ms=2.26928 dropped_raw=4 Mbps=32.0416
+2026-10-30 14:49:03 frames=5768 avg_fps=119.922 captured_fps=119.901 recent_fps=120.064 recent_capture_fps=120.064 repeated_fps=0 encode_ms=5.3782 submit_ms=0.605418 copy_ms=0.394396 send_ms=2.05297 dropped_raw=4 Mbps=32.0328
+2026-10-30 14:49:06 frames=6128 avg_fps=119.911 captured_fps=119.891 recent_fps=119.737 recent_capture_fps=119.737 repeated_fps=0 encode_ms=5.35326 submit_ms=0.604483 copy_ms=0.3913 send_ms=2.11522 dropped_raw=4 Mbps=32.0139
+2026-10-30 14:49:09 frames=6489 avg_fps=119.931 captured_fps=119.913 recent_fps=120.277 recent_capture_fps=120.277 repeated_fps=0 encode_ms=5.28421 submit_ms=0.60284 copy_ms=0.391253 send_ms=2.06778 dropped_raw=4 Mbps=32.0154
+2026-10-30 14:49:12 frames=6849 avg_fps=119.933 captured_fps=119.916 recent_fps=119.972 recent_capture_fps=119.972 repeated_fps=0 encode_ms=5.40192 submit_ms=0.601446 copy_ms=0.389505 send_ms=2.21565 dropped_raw=4 Mbps=32.0203
+2026-10-30 14:49:15 frames=7210 avg_fps=119.937 captured_fps=119.921 recent_fps=120.015 recent_capture_fps=120.015 repeated_fps=0 encode_ms=5.3802 submit_ms=0.607429 copy_ms=0.397158 send_ms=2.23013 dropped_raw=4 Mbps=32.0092
+2026-10-30 14:49:18 frames=7570 avg_fps=119.94 captured_fps=119.924 recent_fps=119.983 recent_capture_fps=119.983 repeated_fps=0 encode_ms=5.29163 submit_ms=0.593386 copy_ms=0.388409 send_ms=2.12663 dropped_raw=4 Mbps=32.0004
+2026-10-30 14:49:21 frames=7930 avg_fps=119.936 captured_fps=119.921 recent_fps=119.86 recent_capture_fps=119.86 repeated_fps=0 encode_ms=5.35473 submit_ms=0.605184 copy_ms=0.393306 send_ms=2.15065 dropped_raw=4 Mbps=31.9991
+2026-10-30 14:49:24 frames=8291 avg_fps=119.945 captured_fps=119.93 recent_fps=120.138 recent_capture_fps=120.138 repeated_fps=0 encode_ms=5.29247 submit_ms=0.614176 copy_ms=0.401944 send_ms=2.13037 dropped_raw=4 Mbps=32.002
+2026-10-30 14:49:27 frames=8652 avg_fps=119.94 captured_fps=119.926 recent_fps=119.831 recent_capture_fps=119.831 repeated_fps=0 encode_ms=5.38281 submit_ms=0.607208 copy_ms=0.395782 send_ms=2.06936 dropped_raw=4 Mbps=31.9912
+2026-10-30 14:49:30 frames=9013 avg_fps=119.949 captured_fps=119.936 recent_fps=120.177 recent_capture_fps=120.177 repeated_fps=0 encode_ms=5.41788 submit_ms=0.59861 copy_ms=0.387916 send_ms=2.4314 dropped_raw=4 Mbps=31.9968
+2026-10-30 14:49:33 frames=9374 avg_fps=119.952 captured_fps=119.939 recent_fps=120.015 recent_capture_fps=120.015 repeated_fps=0 encode_ms=5.41468 submit_ms=0.611511 copy_ms=0.396498 send_ms=2.1103 dropped_raw=4 Mbps=31.9897
+2026-10-30 14:49:36 frames=9734 avg_fps=119.953 captured_fps=119.941 recent_fps=119.992 recent_capture_fps=119.992 repeated_fps=0 encode_ms=5.34944 submit_ms=0.613514 copy_ms=0.398271 send_ms=2.12665 dropped_raw=4 Mbps=31.9898
+2026-10-30 14:49:39 frames=10095 avg_fps=119.955 captured_fps=119.931 recent_fps=119.994 recent_capture_fps=119.662 repeated_fps=0.332393 encode_ms=5.34051 submit_ms=0.600513 copy_ms=0.395251 send_ms=2.06907 dropped_raw=4 Mbps=31.9767
+2026-10-30 14:49:42 frames=10455 avg_fps=119.953 captured_fps=119.93 recent_fps=119.898 recent_capture_fps=119.898 repeated_fps=0 encode_ms=5.33412 submit_ms=0.602554 copy_ms=0.392728 send_ms=2.14678 dropped_raw=4 Mbps=31.9786
+2026-10-30 14:49:45 frames=10816 avg_fps=119.953 captured_fps=119.931 recent_fps=119.945 recent_capture_fps=119.945 repeated_fps=0 encode_ms=5.47727 submit_ms=0.601672 copy_ms=0.393926 send_ms=2.4626 dropped_raw=4 Mbps=31.976
+2026-10-30 14:49:48 frames=11176 avg_fps=119.952 captured_fps=119.931 recent_fps=119.935 recent_capture_fps=119.935 repeated_fps=0 encode_ms=5.34358 submit_ms=0.600073 copy_ms=0.39095 send_ms=2.36521 dropped_raw=4 Mbps=31.9772
+2026-10-30 14:49:51 frames=11537 avg_fps=119.961 captured_fps=119.94 recent_fps=120.228 recent_capture_fps=120.228 repeated_fps=0 encode_ms=5.29418 submit_ms=0.602284 copy_ms=0.389153 send_ms=2.34294 dropped_raw=4 Mbps=31.9736
+2026-10-30 14:49:54 frames=11897 avg_fps=119.962 captured_fps=119.942 recent_fps=119.997 recent_capture_fps=119.997 repeated_fps=0 encode_ms=5.351 submit_ms=0.596699 copy_ms=0.389276 send_ms=2.13237 dropped_raw=4 Mbps=31.9721
+2026-10-30 14:49:57 frames=12257 avg_fps=119.96 captured_fps=119.94 recent_fps=119.887 recent_capture_fps=119.887 repeated_fps=0 encode_ms=5.38311 submit_ms=0.604119 copy_ms=0.391614 send_ms=2.07743 dropped_raw=4 Mbps=31.966
+2026-10-30 14:50:00 frames=12618 avg_fps=119.964 captured_fps=119.945 recent_fps=120.118 recent_capture_fps=120.118 repeated_fps=0 encode_ms=5.34876 submit_ms=0.604716 copy_ms=0.392877 send_ms=2.14089 dropped_raw=4 Mbps=31.9692
+2026-10-30 14:50:03 frames=12978 avg_fps=119.959 captured_fps=119.94 recent_fps=119.765 recent_capture_fps=119.765 repeated_fps=0 encode_ms=5.2946 submit_ms=0.604143 copy_ms=0.394007 send_ms=2.03269 dropped_raw=4 Mbps=31.9608
+2026-10-30 14:50:06 frames=13339 avg_fps=119.966 captured_fps=119.948 recent_fps=120.241 recent_capture_fps=120.241 repeated_fps=0 encode_ms=5.33726 submit_ms=0.603578 copy_ms=0.394673 send_ms=2.03896 dropped_raw=4 Mbps=31.9615
+2026-10-30 14:50:09 frames=13699 avg_fps=119.967 captured_fps=119.949 recent_fps=119.983 recent_capture_fps=119.983 repeated_fps=0 encode_ms=5.5025 submit_ms=0.606922 copy_ms=0.397136 send_ms=2.33016 dropped_raw=4 Mbps=31.9582
+2026-10-30 14:50:12 Capture startup retry=1 hresult=0x80070057
+2026-10-30 14:50:12 Capture startup retry=2 hresult=0x80070057
+2026-10-30 14:50:13 Capture startup retry=3 hresult=0x80070057
+2026-10-30 14:50:13 Capture startup retry=4 hresult=0x80070057
+2026-10-30 14:50:13 Capture startup retry=5 hresult=0x80070057
+2026-10-30 14:50:13 Connected: 1600x1068 @ 90 HEVC
+2026-10-30 14:50:16 frames=266 avg_fps=88.5491 captured_fps=88.2163 recent_fps=88.5491 recent_capture_fps=88.2163 repeated_fps=0.332892 encode_ms=4.78173 submit_ms=0.703898 copy_ms=0.324268 send_ms=2.37217 dropped_raw=5 Mbps=13.5622
+2026-10-30 14:50:19 frames=536 avg_fps=89.2408 captured_fps=89.0743 recent_fps=89.9328 recent_capture_fps=89.9328 repeated_fps=0 encode_ms=5.53585 submit_ms=0.601261 copy_ms=0.316577 send_ms=1.82404 dropped_raw=5 Mbps=12.9471
+2026-10-30 14:50:21 Capture startup retry=1 hresult=0x80070057
+2026-10-30 14:50:21 Capture startup retry=2 hresult=0x80070057
+2026-10-30 14:50:21 Capture startup retry=3 hresult=0x80070057
+2026-10-30 14:50:21 Capture startup retry=4 hresult=0x80070057
+2026-10-30 14:50:21 Connected: 3200x2136 @ 120 HEVC
+2026-10-30 14:50:24 frames=356 avg_fps=118.331 captured_fps=117.999 recent_fps=118.331 recent_capture_fps=117.999 repeated_fps=0.33239 encode_ms=5.71385 submit_ms=0.710362 copy_ms=0.446026 send_ms=2.41872 dropped_raw=5 Mbps=31.9366
+2026-10-30 14:50:27 frames=716 avg_fps=119.098 captured_fps=118.765 recent_fps=119.866 recent_capture_fps=119.533 repeated_fps=0.33296 encode_ms=5.95432 submit_ms=0.615032 copy_ms=0.422662 send_ms=2.18444 dropped_raw=5 Mbps=31.9426
+2026-10-30 14:50:30 frames=1077 avg_fps=119.386 captured_fps=119.164 recent_fps=119.962 recent_capture_fps=119.962 repeated_fps=0 encode_ms=6.44704 submit_ms=0.624568 copy_ms=0.435776 send_ms=2.44534 dropped_raw=5 Mbps=32.0857
+2026-10-30 14:50:33 frames=1438 avg_fps=119.607 captured_fps=119.108 recent_fps=120.273 recent_capture_fps=118.941 repeated_fps=1.33267 encode_ms=6.41939 submit_ms=0.675072 copy_ms=0.474777 send_ms=2.58058 dropped_raw=5 Mbps=33.0442
+2026-10-30 14:50:36 frames=1798 avg_fps=119.681 captured_fps=119.282 recent_fps=119.977 recent_capture_fps=119.977 repeated_fps=0 encode_ms=6.03093 submit_ms=0.611118 copy_ms=0.417324 send_ms=2.56641 dropped_raw=5 Mbps=33.7855
+2026-10-30 14:50:39 frames=2158 avg_fps=119.731 captured_fps=119.399 recent_fps=119.983 recent_capture_fps=119.983 repeated_fps=0 encode_ms=6.36111 submit_ms=0.624619 copy_ms=0.430611 send_ms=2.45207 dropped_raw=5 Mbps=33.9142
+2026-10-30 14:50:43 Session: USB accessory write: Windows error 121
+2026-10-30 14:53:13 Capture startup retry=1 hresult=0x80070057
+2026-10-30 14:53:14 Connected: 3200x2136 @ 120 HEVC
+2026-10-30 14:53:17 frames=285 avg_fps=94.9506 captured_fps=55.6377 recent_fps=94.9506 recent_capture_fps=55.6377 repeated_fps=39.3129 encode_ms=5.10984 submit_ms=0.700595 copy_ms=0.380622 send_ms=2.03129 dropped_raw=0 Mbps=14.6456
+2026-10-30 14:53:20 frames=646 avg_fps=107.468 captured_fps=87.8374 recent_fps=119.952 recent_capture_fps=119.952 repeated_fps=0 encode_ms=5.1606 submit_ms=0.604922 copy_ms=0.391259 send_ms=2.11597 dropped_raw=0 Mbps=23.3594
+2026-10-30 14:53:23 frames=1007 avg_fps=111.662 captured_fps=98.5772 recent_fps=120.045 recent_capture_fps=120.045 repeated_fps=0 encode_ms=5.40978 submit_ms=0.606891 copy_ms=0.396084 send_ms=1.99628 dropped_raw=0 Mbps=26.2591
+2026-10-30 14:53:26 frames=1368 avg_fps=113.756 captured_fps=103.944 recent_fps=120.037 recent_capture_fps=120.037 repeated_fps=0 encode_ms=5.41888 submit_ms=0.606564 copy_ms=0.394799 send_ms=1.98644 dropped_raw=0 Mbps=27.7745
+2026-10-30 14:53:29 frames=1728 avg_fps=114.999 captured_fps=107.146 recent_fps=119.98 recent_capture_fps=119.98 repeated_fps=0 encode_ms=5.34537 submit_ms=0.613493 copy_ms=0.398299 send_ms=2.06189 dropped_raw=0 Mbps=28.6383
+2026-10-30 14:53:32 frames=2088 avg_fps=115.802 captured_fps=109.258 recent_fps=119.821 recent_capture_fps=119.821 repeated_fps=0 encode_ms=5.3922 submit_ms=0.616983 copy_ms=0.400333 send_ms=2.1642 dropped_raw=0 Mbps=29.2223
+2026-10-30 14:53:35 frames=2449 avg_fps=116.43 captured_fps=110.82 recent_fps=120.195 recent_capture_fps=120.195 repeated_fps=0 encode_ms=5.48383 submit_ms=0.614805 copy_ms=0.401432 send_ms=2.27325 dropped_raw=0 Mbps=29.6536
+2026-10-30 14:53:38 frames=2810 avg_fps=116.875 captured_fps=111.967 recent_fps=119.99 recent_capture_fps=119.99 repeated_fps=0 encode_ms=5.39866 submit_ms=0.608584 copy_ms=0.397865 send_ms=2.46627 dropped_raw=0 Mbps=29.9355
+2026-10-30 14:53:41 frames=3171 avg_fps=117.219 captured_fps=112.857 recent_fps=119.962 recent_capture_fps=119.962 repeated_fps=0 encode_ms=5.42565 submit_ms=0.613823 copy_ms=0.3985 send_ms=2.63775 dropped_raw=0 Mbps=30.1567
+2026-10-30 14:53:44 frames=3532 avg_fps=117.502 captured_fps=113.576 recent_fps=120.05 recent_capture_fps=120.05 repeated_fps=0 encode_ms=5.30696 submit_ms=0.605376 copy_ms=0.393741 send_ms=2.17482 dropped_raw=0 Mbps=30.3768
+2026-10-30 14:53:47 frames=3892 avg_fps=117.728 captured_fps=114.158 recent_fps=119.989 recent_capture_fps=119.989 repeated_fps=0 encode_ms=5.3653 submit_ms=0.603088 copy_ms=0.394437 send_ms=2.0066 dropped_raw=0 Mbps=30.5282
+2026-10-30 14:53:50 frames=4252 avg_fps=117.914 captured_fps=114.642 recent_fps=119.973 recent_capture_fps=119.973 repeated_fps=0 encode_ms=5.36943 submit_ms=0.605944 copy_ms=0.388769 send_ms=2.2317 dropped_raw=0 Mbps=30.9873
+2026-10-30 14:53:53 frames=4612 avg_fps=118.065 captured_fps=115.044 recent_fps=119.867 recent_capture_fps=119.867 repeated_fps=0 encode_ms=5.23166 submit_ms=0.604376 copy_ms=0.389766 send_ms=2.14811 dropped_raw=0 Mbps=31.324
+2026-10-30 14:53:56 frames=4973 avg_fps=118.213 captured_fps=115.385 recent_fps=120.148 recent_capture_fps=119.815 repeated_fps=0.33282 encode_ms=5.37229 submit_ms=0.619957 copy_ms=0.400655 send_ms=2.34815 dropped_raw=0 Mbps=31.698
+2026-10-30 14:53:59 frames=5333 avg_fps=118.332 captured_fps=115.691 recent_fps=119.991 recent_capture_fps=119.991 repeated_fps=0 encode_ms=5.32539 submit_ms=0.606744 copy_ms=0.390204 send_ms=2.119 dropped_raw=0 Mbps=31.9685
+2026-10-30 14:54:02 frames=5694 avg_fps=118.438 captured_fps=115.962 recent_fps=120.027 recent_capture_fps=120.027 repeated_fps=0 encode_ms=5.35778 submit_ms=0.602039 copy_ms=0.392032 send_ms=2.36461 dropped_raw=0 Mbps=32.2462
+2026-10-30 14:54:05 frames=6054 avg_fps=118.529 captured_fps=116.2 recent_fps=119.998 recent_capture_fps=119.998 repeated_fps=0 encode_ms=5.28443 submit_ms=0.59768 copy_ms=0.388744 send_ms=2.02651 dropped_raw=0 Mbps=32.2417
+2026-10-30 14:54:08 frames=6414 avg_fps=118.602 captured_fps=116.401 recent_fps=119.828 recent_capture_fps=119.828 repeated_fps=0 encode_ms=5.35253 submit_ms=0.60046 copy_ms=0.391664 send_ms=2.30148 dropped_raw=0 Mbps=32.5685
+2026-10-30 14:54:11 frames=6774 avg_fps=118.675 captured_fps=116.59 recent_fps=119.996 recent_capture_fps=119.996 repeated_fps=0 encode_ms=5.28824 submit_ms=0.592538 copy_ms=0.388481 send_ms=2.30756 dropped_raw=0 Mbps=32.8521
+2026-10-30 14:54:14 frames=7135 avg_fps=118.75 captured_fps=116.769 recent_fps=120.169 recent_capture_fps=120.169 repeated_fps=0 encode_ms=5.32037 submit_ms=0.59956 copy_ms=0.389382 send_ms=2.23975 dropped_raw=0 Mbps=32.8996
+2026-10-30 14:54:17 frames=7495 avg_fps=118.807 captured_fps=116.921 recent_fps=119.963 recent_capture_fps=119.963 repeated_fps=0 encode_ms=5.33022 submit_ms=0.600912 copy_ms=0.389751 send_ms=2.08576 dropped_raw=0 Mbps=32.8556
+2026-10-30 14:54:20 frames=7856 avg_fps=118.858 captured_fps=117.058 recent_fps=119.924 recent_capture_fps=119.924 repeated_fps=0 encode_ms=5.3855 submit_ms=0.599945 copy_ms=0.391539 send_ms=2.01089 dropped_raw=0 Mbps=32.8216
+2026-10-30 14:54:23 frames=8216 avg_fps=118.906 captured_fps=117.184 recent_fps=119.955 recent_capture_fps=119.955 repeated_fps=0 encode_ms=5.33346 submit_ms=0.604262 copy_ms=0.393887 send_ms=2.02047 dropped_raw=0 Mbps=32.7786
+2026-10-30 14:54:26 frames=8576 avg_fps=118.95 captured_fps=117.299 recent_fps=119.957 recent_capture_fps=119.957 repeated_fps=0 encode_ms=5.36708 submit_ms=0.601215 copy_ms=0.393261 send_ms=2.14019 dropped_raw=0 Mbps=32.7531
+2026-10-30 14:54:29 frames=8937 avg_fps=118.999 captured_fps=117.415 recent_fps=120.197 recent_capture_fps=120.197 repeated_fps=0 encode_ms=5.33112 submit_ms=0.614294 copy_ms=0.396632 send_ms=2.03289 dropped_raw=0 Mbps=32.724

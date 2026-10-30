@@ -27,8 +27,11 @@ class MonitorCapture {
     };
     std::shared_ptr<State> state_=std::make_shared<State>();
     winrt::event_token arrived_{};
+    bool intervalSupported_=false;
+    INT64 intervalTicks_=0;
 public:
-    MonitorCapture(ID3D11Device* device,HMONITOR monitor,UINT fps) {
+    MonitorCapture(ID3D11Device* device,HMONITOR monitor,INT64 intervalTicks=0) {
+        if(intervalTicks<0)throw std::invalid_argument("Negative capture interval");
         using namespace winrt::Windows::Graphics;
         Microsoft::WRL::ComPtr<IDXGIDevice> dxgi;winrt::check_hresult(device->QueryInterface(IID_PPV_ARGS(&dxgi)));
         winrt::com_ptr<IInspectable> inspectable;
@@ -49,10 +52,18 @@ public:
         });
         session_=pool_.CreateCaptureSession(item);
         session_.IsCursorCaptureEnabled(true);
-        if(auto rate=session_.try_as<winrt::Windows::Graphics::Capture::IGraphicsCaptureSession5>())
-            rate.MinUpdateInterval(winrt::Windows::Foundation::TimeSpan{10000000/fps});
+        if(auto rate=session_.try_as<winrt::Windows::Graphics::Capture::IGraphicsCaptureSession5>()){
+            intervalSupported_=true;
+            // This is a throttle, not a requested output cadence. A period equal to
+            // the target can skip compositor updates (e.g. 120 FPS on a 165 Hz PC).
+            // Let capture deliver updates freely; the encoder loop paces the stream.
+            rate.MinUpdateInterval(winrt::Windows::Foundation::TimeSpan{intervalTicks});
+            intervalTicks_=rate.MinUpdateInterval().count();
+        }
         session_.StartCapture();
     }
+    bool intervalSupported() const{return intervalSupported_;}
+    INT64 intervalTicks() const{return intervalTicks_;}
     ~MonitorCapture(){
         state_->closing=true;
         if(pool_)pool_.FrameArrived(arrived_);

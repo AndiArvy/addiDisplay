@@ -1,5 +1,7 @@
 # Driver status
 
+Version 0.3.0 also packages `AddiUsb.inf`, a separate scoped USB-device binding to Microsoft's inbox WinUSB. It reuses the existing development certificate. The Windows accessory-server toggle installs/removes that package without changing the display driver, ADB interface, certificate trust, or boot settings. Removal followed by cable reconnect restored `wpdmtp.inf` and working file transfer on the POCO Pad X1. See [native USB report](usb-accessory-2026-10-30.md) for IDs, privilege requirements, and limitations.
+
 `AddiDisplay.dll` is a UMDF/IddCx virtual monitor driver. It accepts a versioned 16-byte control request containing Android's native width/height, validates bounded even dimensions, and advertises nine combinations: native/half/quarter dimensions at 60/90/120 Hz. Mode support is deliberately independent of encoder/decoder capability estimates. Dimensions are immutable in each monitor object; changing the tablet's native dimensions recreates that monitor. Resolution/FPS changes within the same tablet use its existing modes.
 
 The host finds the monitor by its persistent container ID, including when Windows initially routes it through a rendering GPU's clone path. Explicit display-topology configuration extends it while preserving other active outputs, then verifies the applied dimensions and refresh rate. Stop/disconnect detaches this monitor. WGC captures it in the interactive session; the driver consumes its IddCx swapchain so the display remains live.

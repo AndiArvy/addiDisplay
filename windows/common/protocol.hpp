@@ -11,7 +11,7 @@ namespace addi {
 constexpr std::uint32_t magic = 0x31494441; // ADI1 in little endian
 constexpr std::size_t header_size = 40;
 constexpr std::uint32_t max_payload = 16 * 1024 * 1024;
-enum class Type : std::uint16_t { hello=1, capabilities, touch, cancel, heartbeat, config, video, codec_config, stats, error };
+enum class Type : std::uint16_t { hello=1, capabilities, touch, cancel, heartbeat, config, video, codec_config, stats, error, stop };
 struct Header {
     Type type{};
     std::uint32_t payload_size{};
@@ -41,7 +41,7 @@ inline Header decode(std::span<const std::uint8_t> b) {
     if (b.size()!=header_size || get(b,0,4)!=magic || get(b,4,2)!=1 || get(b,12,4)!=0)
         throw std::invalid_argument("invalid protocol header");
     const auto type=get(b,6,2), size=get(b,8,4);
-    if (type<1 || type>10 || size>max_payload) throw std::invalid_argument("invalid type/length");
+    if (type<1 || type>11 || size>max_payload) throw std::invalid_argument("invalid type/length");
     return {static_cast<Type>(type),static_cast<std::uint32_t>(size),get(b,16,8),
         static_cast<std::uint32_t>(get(b,24,4)),static_cast<std::uint32_t>(get(b,28,4)),get(b,32,8)};
 }
