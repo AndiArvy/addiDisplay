@@ -1,5 +1,7 @@
 ﻿param(
     [ValidateSet('native60','half120')][string]$Profile='native60',
+    [ValidateSet('native','half','quarter')][string]$Resolution,
+    [ValidateSet(60,90,120)][int]$Fps=60,
     [string]$Serial='6329440e',
     [string]$Adb='C:\Program Files\obs-studio\data\obs-plugins\droidcam-obs\adb\adb.exe',
     [switch]$TestPattern,
@@ -7,6 +9,7 @@
     [switch]$InstallApk
 )
 $ErrorActionPreference='Stop'
+if(-not $Resolution){$Resolution=if($Profile -eq 'half120'){'half'}else{'native'};if($Profile -eq 'half120'){$Fps=120}}
 $root=Split-Path $PSScriptRoot -Parent
 $hostExe=Join-Path $root 'out\build\Release\addi-host.exe'
 $sessionFile=Join-Path $root 'out\session.json'
@@ -31,10 +34,10 @@ $stderr=Join-Path $root "out\reports\host-$stamp-errors.log"
 $hostArgs=@('--token',$token,'--seconds',"$Seconds")
 if($TestPattern){$hostArgs+='--test-pattern'}
 $process=Start-Process -FilePath $hostExe -ArgumentList $hostArgs -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-[pscustomobject]@{pid=$process.Id;profile=$Profile;serial=$Serial;adb=$Adb;stdout=$stdout;stderr=$stderr;testPattern=[bool]$TestPattern} | ConvertTo-Json | Set-Content -Encoding UTF8 $sessionFile
+[pscustomobject]@{pid=$process.Id;profile="$Resolution$Fps";serial=$Serial;adb=$Adb;stdout=$stdout;stderr=$stderr;testPattern=[bool]$TestPattern} | ConvertTo-Json | Set-Content -Encoding UTF8 $sessionFile
 & $Adb -s $Serial reverse tcp:27183 tcp:27183
 if($LASTEXITCODE -ne 0){throw 'USB reverse forwarding failed; run stop-display.ps1'}
 & $Adb -s $Serial shell am force-stop dev.addidisplay
-& $Adb -s $Serial shell am start -W -n dev.addidisplay/.MainActivity --es profile $Profile --es token $token | Select-String 'Status:|Activity:|TotalTime:'
+& $Adb -s $Serial shell am start -W -n dev.addidisplay/.MainActivity --es resolution $Resolution --ei fps $Fps --es token $token | Select-String 'Status:|Activity:|TotalTime:'
 if($LASTEXITCODE -ne 0){throw 'Could not launch tablet app; run stop-display.ps1'}
 Write-Output "Started addiDisplay host PID $($process.Id), profile $Profile. Logs: $stdout"

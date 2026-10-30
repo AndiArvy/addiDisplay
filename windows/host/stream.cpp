@@ -4,6 +4,7 @@
 #include "capture.hpp"
 #include "display.hpp"
 #include "../common/protocol.hpp"
+#include "../common/modes.hpp"
 #include <dxgi1_4.h>
 #include <chrono>
 #include <thread>
@@ -141,13 +142,14 @@ int main(int argc,char** argv){
                 setsockopt(client.value,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<char*>(&readTimeout),sizeof(readTimeout));
                 setsockopt(client.value,IPPROTO_TCP,TCP_NODELAY,reinterpret_cast<char*>(&noDelay),sizeof(noDelay));
                 std::array<unsigned char,addi::header_size> wire{};receive(client.value,wire);auto hello=addi::decode(wire);
-                if(hello.type!=addi::Type::hello||hello.payload_size!=33||hello.session!=0)throw std::runtime_error("Invalid hello");
-                std::array<unsigned char,33> body{};receive(client.value,body);
+                if(hello.type!=addi::Type::hello||hello.payload_size!=48||hello.session!=0)throw std::runtime_error("Invalid hello");
+                std::array<unsigned char,48> body{};receive(client.value,body);
                 unsigned mismatch=0;for(int i=0;i<32;++i)mismatch|=body[i]^static_cast<unsigned char>(token[i]);
                 if(mismatch)throw std::runtime_error("Pairing token mismatch");
                 paired=true;
-                if(body[32]!=1&&body[32]!=2)throw std::runtime_error("Unsupported profile");
-                UINT width=body[32]==1?3200:1600,height=body[32]==1?2136:1068,fps=body[32]==1?60:120;
+                auto requested=addi::requestedMode(std::span(body).subspan(32));
+                UINT width=requested.width,height=requested.height,fps=requested.fps;
+                if(!pattern)addi::configureDriver(requested.nativeWidth,requested.nativeHeight);
                 ComPtr<IDXGIFactory1> factory;winrt::check_hresult(CreateDXGIFactory1(IID_PPV_ARGS(&factory)));
                 ComPtr<IDXGIAdapter1> gpu;
                 for(UINT i=0;;++i){ComPtr<IDXGIAdapter1> next;if(factory->EnumAdapters1(i,&next)==DXGI_ERROR_NOT_FOUND)break;
@@ -160,7 +162,9 @@ int main(int argc,char** argv){
                 DetachOnExit detach;std::unique_ptr<MonitorCapture> capture;
                 ComPtr<ID3D11RenderTargetView> rtv;
                 if(pattern)winrt::check_hresult(device->CreateRenderTargetView(encoder.texture(),nullptr,&rtv));
-                else {detach.name=findDisplay(false);capture=std::make_unique<MonitorCapture>(device.Get(),configureDisplay(detach.name,width,height,fps),fps);}
+                else {for(int retry=0;retry<30&&detach.name.empty();++retry){detach.name=findDisplay(false);
+                    if(detach.name.empty())std::this_thread::sleep_for(std::chrono::milliseconds(100));}
+                    capture=std::make_unique<MonitorCapture>(device.Get(),configureDisplay(detach.name,width,height,fps),fps);}
                 auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size());
                 addi::put(config,0,1,4);addi::put(config,4,width,4);addi::put(config,8,height,4);addi::put(config,12,fps,4);addi::put(config,16,csd.size(),4);
                 std::copy(csd.begin(),csd.end(),config.begin()+20);
