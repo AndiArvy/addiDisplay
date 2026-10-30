@@ -1,0 +1,33 @@
+param([switch]$SkipNativeBuild,[switch]$SkipAndroidBuild)
+$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot -Parent
+if(-not $SkipNativeBuild){& (Join-Path $PSScriptRoot 'build-windows.ps1')}
+if(-not $SkipAndroidBuild){& (Join-Path $PSScriptRoot 'build-android.ps1')}
+$env:DOTNET_CLI_HOME=Join-Path $root '.tools\dotnet'
+$env:NUGET_PACKAGES=Join-Path $root '.tools\nuget'
+$env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
+$env:DOTNET_GENERATE_ASPNET_CERTIFICATE='false'
+$destination=Join-Path $root 'out\app\addiDisplay'
+New-Item -ItemType Directory -Force $destination | Out-Null
+dotnet publish (Join-Path $root 'windows\server\AddiDisplay.Server.csproj') -c Release -o $destination --nologo --self-contained false
+if($LASTEXITCODE -ne 0){throw 'Windows app build failed'}
+& (Join-Path $PSScriptRoot 'package-display.ps1')
+Copy-Item -LiteralPath (Join-Path $root 'out\build\Release\addi-host.exe') -Destination $destination
+Copy-Item -LiteralPath (Join-Path $root 'android\app\build\outputs\apk\debug\app-debug.apk') -Destination (Join-Path $destination 'addiDisplay.apk')
+$driver=Join-Path $destination 'driver';$toolDir=Join-Path $destination 'tools'
+New-Item -ItemType Directory -Force $driver,$toolDir | Out-Null
+foreach($file in @('AddiDisplay.dll','AddiDisplay.inf','AddiDisplay.cat','addiDisplay.cer','signing.json')){
+    Copy-Item -LiteralPath (Join-Path $root "out\package\display\$file") -Destination $driver
+}
+foreach($file in @('install-display.ps1','uninstall-display.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $toolDir}
+Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination (Join-Path $destination 'README.md')
+foreach($file in @('PLAN.md','PROGRESS.md')){Copy-Item -LiteralPath (Join-Path $root $file) -Destination $destination}
+$docs=Join-Path $destination 'docs';$reports=Join-Path $docs 'reports'
+New-Item -ItemType Directory -Force $docs,$reports | Out-Null
+foreach($file in @('protocol.md','driver-status.md')){Copy-Item -LiteralPath (Join-Path $root "docs\$file") -Destination $docs}
+Copy-Item -LiteralPath (Join-Path $root 'docs\reports\app-modes-0.2.0.json') -Destination $reports
+$manifest=@{version='0.2.0';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
+$manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $destination 'manifest.json')
+Compress-Archive -LiteralPath $destination -DestinationPath (Join-Path $root 'out\app\addiDisplay-0.2.0-win-x64.zip') -Force
+Write-Output "Windows app: $destination\addiDisplay.exe"
+Write-Output "Android app: $destination\addiDisplay.apk"

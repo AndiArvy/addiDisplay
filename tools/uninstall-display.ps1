@@ -1,8 +1,8 @@
 ﻿#Requires -RunAsAdministrator
-param([switch]$RemoveCertificate)
+param([switch]$RemoveCertificate,[string]$ReceiptPath)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-$receiptPath=Join-Path $root 'out\reports\display-install.json'
+$receiptPath=if($ReceiptPath){$ReceiptPath}elseif(Test-Path (Join-Path $root 'driver')){Join-Path $env:LOCALAPPDATA 'addiDisplay\display-install.json'}else{Join-Path $root 'out\reports\display-install.json'}
 if(-not(Test-Path $receiptPath)){throw 'Installation receipt missing; inspect devices before removal'}
 $receipts=@(Get-Content $receiptPath | ConvertFrom-Json)
 foreach($receipt in $receipts){

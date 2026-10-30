@@ -11,6 +11,10 @@ Build a personal Windows-to-Android USB second monitor with a Windows-recognized
 - Wi-Fi, pen pressure/tilt, audio, clipboard, multiple tablets, HDR, and public distribution are later work.
 - USB debugging/ADB is the initial USB transport. A consumer USB transport without debugging is a separate later project.
 
+**Current app milestone - 2026-10-29**
+
+The user prioritized usable Windows and Android video apps before the native-touch milestone. Resolution choices are Native/Half/Quarter, derived from Android physical dimensions, with independent 60/90/120 FPS choices. All targets remain unlocked, including native120 when hardware support is unadvertised. Android has a persisted FPS-overlay setting. Use HEVC for this milestone; no screen capture or agent visual inspection during verification. The user judges UI and display output. Native HID multi-touch remains required for the eventual complete tool.
+
 **Observed environment**
 
 | Item | Read-only finding |
