@@ -20,6 +20,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var panel:ScrollView
     private lateinit var status:TextView
     private lateinit var overlay:TextView
+    private lateinit var settingsButton:Button
     private lateinit var connectButton:Button
     private lateinit var disconnectButton:Button
     private lateinit var resolution:Spinner
@@ -30,6 +31,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private var resumed=false
     private var connected=false
     private var overlayEnabled=false
+    private var compactSettings=false
     private val worker=Executors.newSingleThreadExecutor()
     private val generation=AtomicInteger(0)
     @Volatile private var client:VideoClient?=null
@@ -66,6 +68,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         profile=StreamProfile.create(this,selectedResolution,selectedFps)
         token=intent.getStringExtra("token") ?: prefs.getString("token","").orEmpty()
         overlayEnabled=prefs.getBoolean("fpsOverlay",false)
+        compactSettings=prefs.getBoolean("compactSettings",false)
         prefs.edit().putString("resolution",profile.resolution).putInt("fps",profile.fps).putString("token",token).apply()
         File(filesDir,"device.json").writeText(JSONObject().put("model",Build.MODEL).put("nativeWidth",profile.nativeWidth)
             .put("nativeHeight",profile.nativeHeight).put("resolution",profile.resolution).put("fps",profile.fps).toString())
@@ -99,6 +102,12 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         }
         content.addView(toggle);gap(8)
         content.addView(text("Counts decoded frames, including repeats. It does not measure unique images or panel refresh.",12f,muted));gap(20)
+        content.addView(Switch(this).apply {
+            text="Minimize Settings button";textSize=15f;setTextColor(ink);isChecked=compactSettings
+            thumbTintList=ColorStateList.valueOf(accent)
+            setOnCheckedChangeListener {_,value->compactSettings=value;prefs.edit().putBoolean("compactSettings",value).apply();updateSettingsShortcut()}
+        });gap(8)
+        content.addView(text("Keep a small gear button in the corner. Tap it to reopen Settings.",12f,muted));gap(20)
         connectButton=button("Connect display",true).apply {setOnClickListener {applySelection();connect()}}
         content.addView(connectButton,LinearLayout.LayoutParams(-1,dp(52)));gap(10)
         disconnectButton=button("Disconnect").apply {visibility=View.GONE;setOnClickListener {
@@ -110,9 +119,19 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         panelParams.setMargins(dp(24),dp(24),dp(24),dp(24));root.addView(panel,panelParams)
         overlay=text("— FPS",13f).apply {setPadding(dp(14),dp(10),dp(14),dp(10));background=background(0xcc0c131e.toInt(),12);visibility=View.GONE}
         root.addView(overlay,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.START).apply {setMargins(dp(20),dp(16),0,0)})
-        root.addView(button("Settings").apply {alpha=0.85f;setOnClickListener {if(panel.visibility==View.VISIBLE&&connected)panel.visibility=View.GONE else showPanel();hideSystemBars()}},
+        settingsButton=button("Settings").apply {alpha=0.85f;contentDescription="Open or close Settings";setOnClickListener {if(panel.visibility==View.VISIBLE&&connected)panel.visibility=View.GONE else showPanel();hideSystemBars()}}
+        root.addView(settingsButton,
             FrameLayout.LayoutParams(-2,dp(44),Gravity.BOTTOM or Gravity.END).apply {setMargins(0,0,dp(20),dp(16))})
+        updateSettingsShortcut()
         setContentView(root);root.post {hideSystemBars();applyProfile()}
+    }
+    private fun updateSettingsShortcut(){
+        if(!::settingsButton.isInitialized)return
+        settingsButton.text=if(compactSettings)"\u2699" else "Settings"
+        settingsButton.textSize=if(compactSettings)22f else 15f
+        settingsButton.minWidth=0;settingsButton.minimumWidth=0
+        settingsButton.setPadding(dp(if(compactSettings)8 else 20),0,dp(if(compactSettings)8 else 20),0)
+        settingsButton.layoutParams=settingsButton.layoutParams.apply {width=if(compactSettings)dp(48) else -2}
     }
     private fun hideSystemBars(){window.insetsController?.apply {systemBarsBehavior=WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE;hide(WindowInsets.Type.systemBars())}}
     private fun showPanel(){panel.visibility=View.VISIBLE;updateControls()}
