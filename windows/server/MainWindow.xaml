@@ -32,7 +32,7 @@
     </Grid>
    </StackPanel></Border>
    <Grid Margin="0,20,0,20"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-    <Border Background="#121D2C" CornerRadius="16" Padding="20,16"><StackPanel><TextBlock Text="STREAM AVERAGE" FontSize="10" Foreground="{StaticResource Muted}"/><TextBlock x:Name="ActualFps" Text="— fps" FontSize="25" Margin="0,6,0,0"/></StackPanel></Border>
+    <Border Background="#121D2C" CornerRadius="16" Padding="20,16"><StackPanel><TextBlock Text="SENT FROM PC" FontSize="10" Foreground="{StaticResource Muted}"/><TextBlock x:Name="ActualFps" Text="— fps" FontSize="25" Margin="0,6,0,0"/><TextBlock x:Name="CapturedFps" Text="Capture: waiting" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,6,0,0"/></StackPanel></Border>
     <Border Grid.Column="2" Background="#121D2C" CornerRadius="16" Padding="20,16"><StackPanel><TextBlock Text="ACTIVE TARGET" FontSize="10" Foreground="{StaticResource Muted}"/><TextBlock x:Name="ActiveTarget" Text="Not connected" FontSize="18" Margin="0,10,0,0"/></StackPanel></Border>
    </Grid>
    <TextBlock x:Name="Status" Text="Choose a tablet to get started." FontSize="14" TextWrapping="Wrap"/>

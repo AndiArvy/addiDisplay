@@ -87,3 +87,4 @@ Next engineering checkpoint: bounded GPU frame bridge and host/Android video tra
 
 - Final read-only check on Oct 29 was interrupted by automatic approval review usage limits. Resumed successfully; tablet is connected and v0.2.0 driver remains healthy. Existing apps had closed after the USB disconnect; restart for user review. Preserve the unrelated untracked image/ folder without opening its contents.
 - Release folder and ZIP include both apps, signed display driver, setup/removal scripts, documentation, and file hashes. Windows app reopened for user review; Git checkpoint records the completed video-app milestone.
+- User reports image does not look like 120 FPS. Live native120 counters confirm ~106 sent/decoded versus ~58 captured frames/s; repeated frames inflate video counts. Clarified Windows sent/capture labels and Android decoded-FPS label/settings text. Full-rate fresh capture remains unresolved; no claim of 120 distinct images/s.

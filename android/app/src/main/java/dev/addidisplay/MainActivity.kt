@@ -97,7 +97,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             thumbTintList=ColorStateList.valueOf(accent)
             setOnCheckedChangeListener {_,value->overlayEnabled=value;prefs.edit().putBoolean("fpsOverlay",value).apply();updateOverlayVisibility()}
         }
-        content.addView(toggle);gap(20)
+        content.addView(toggle);gap(8)
+        content.addView(text("Counts decoded frames, including repeats. It does not measure unique images or panel refresh.",12f,muted));gap(20)
         connectButton=button("Connect display",true).apply {setOnClickListener {applySelection();connect()}}
         content.addView(connectButton,LinearLayout.LayoutParams(-1,dp(52)));gap(10)
         disconnectButton=button("Disconnect").apply {visibility=View.GONE;setOnClickListener {
@@ -140,7 +141,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             old?.awaitStop();if(generation.get()!=request||!surface.isValid)return@execute
             val connection=VideoClient(surface,selected,token,filesDir,
                 {message,active->runOnUiThread {if(!isDestroyed&&generation.get()==request){connected=active;status.text=message;panel.visibility=if(active)View.GONE else View.VISIBLE;updateControls();hideSystemBars()}}},
-                {fps->runOnUiThread {if(!isDestroyed&&generation.get()==request)overlay.text="%.1f FPS  ·  %d × %d".format(fps,selected.width,selected.height)}})
+                {fps->runOnUiThread {if(!isDestroyed&&generation.get()==request)overlay.text="%.1f decoded fps  ·  %d × %d".format(fps,selected.width,selected.height)}})
             client=connection;if(generation.get()==request)connection.start() else connection.stop()
         }
     }
