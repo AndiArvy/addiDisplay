@@ -3,6 +3,18 @@
     <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF>
     <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><PlatformTarget>x64</PlatformTarget>
     <AssemblyName>addiDisplay</AssemblyName><RootNamespace>AddiDisplay.Server</RootNamespace>
-    <Version>0.2.0</Version><ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>0.3.1</Version><ApplicationManifest>app.manifest</ApplicationManifest>
+    <BrandingIcon>$(MSBuildProjectDirectory)\obj\branding\addiDisplay.ico</BrandingIcon>
+    <ApplicationIcon>$(BrandingIcon)</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="..\..\image\logo.png" Link="Assets/logo.png"/>
+    <Resource Include="..\..\image\banner.png" Link="Assets/banner.png"/>
+    <Resource Include="$(BrandingIcon)" Link="Assets/addiDisplay.ico"/>
+  </ItemGroup>
+  <Target Name="GenerateBrandingIcon" BeforeTargets="PrepareForBuild"
+          Inputs="$(MSBuildProjectDirectory)\..\..\image\logo.png;$(MSBuildProjectDirectory)\..\..\tools\build-icon.ps1"
+          Outputs="$(BrandingIcon)">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\tools\build-icon.ps1&quot; -OutputPath &quot;$(BrandingIcon)&quot;"/>
+  </Target>
 </Project>

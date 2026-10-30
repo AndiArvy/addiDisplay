@@ -9,9 +9,11 @@ Build a personal Windows-to-Android USB second monitor with a Windows-recognized
 - Build our own host, Android app, protocol, and driver integration using documented platform APIs. Use Microsoft driver samples as references, retaining any required notices if code is reused.
 - Interpret native touch as an enumerated HID touchscreen associated with the virtual display. Apps must receive touch contacts, including simultaneous contacts, rather than our software translating gestures into mouse events.
 - Wi-Fi, pen pressure/tilt, audio, clipboard, multiple tablets, HDR, and public distribution are later work.
-- USB debugging/ADB is the initial USB transport. A consumer USB transport without debugging is a separate later project.
+- USB debugging/ADB was the initial USB transport. At the user's request, version 0.3.0 adds Android Open Accessory/WinUSB alongside ADB; the scoped startup driver and live results are documented in [the native USB report](docs/usb-accessory-2026-10-30.md). File transfer requires disabling that server and reconnecting the cable.
 
 **Current app milestone - 2026-10-29**
+
+October 30 checkpoint: Windows app 0.2.2 uses a bounded asynchronous encoder pipeline and a speed-oriented 120 FPS profile. Native120 measured approximately 120 sent/capture/decoder FPS in the recorded active-content checks; the final stable observation spans 250 seconds. All nine modes and two receiver-process recovery checks passed. Full methodology, quality tradeoff, limitations, and failed experiments are in [the 120 FPS optimization report](docs/120-fps-optimization-2026-10-30.md). Physical scanout and cursor latency are not established by these counters; native HID multi-touch remains unfinished.
 
 The user prioritized usable Windows and Android video apps before the native-touch milestone. Resolution choices are Native/Half/Quarter, derived from Android physical dimensions, with independent 60/90/120 FPS choices. All targets remain unlocked, including native120 when hardware support is unadvertised. Android has a persisted FPS-overlay setting. Use HEVC for this milestone; no screen capture or agent visual inspection during verification. The user judges UI and display output. Native HID multi-touch remains required for the eventual complete tool.
 

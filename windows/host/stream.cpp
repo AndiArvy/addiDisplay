@@ -3,6 +3,8 @@
 #include "encoder.hpp"
 #include "capture.hpp"
 #include "display.hpp"
+#include "pacing.hpp"
+#include "transport.hpp"
 #include "../common/protocol.hpp"
 #include "../common/modes.hpp"
 #include <dxgi1_4.h>
@@ -23,24 +25,11 @@ struct Socket {
     ~Socket(){if(value!=INVALID_SOCKET)closesocket(value);}
     Socket(const Socket&)=delete;
 };
-void receive(SOCKET s,std::span<unsigned char> bytes){
-    while(!bytes.empty()){
-        int n=recv(s,reinterpret_cast<char*>(bytes.data()),static_cast<int>(bytes.size()),0);
-        if(n<=0)throw std::runtime_error("USB client disconnected or handshake timed out");
-        bytes=bytes.subspan(n);
-    }
-}
-void sendBytes(SOCKET s,std::span<const unsigned char> bytes){
-    while(!bytes.empty()){
-        int n=send(s,reinterpret_cast<const char*>(bytes.data()),static_cast<int>(bytes.size()),0);
-        if(n<=0)throw std::runtime_error("USB video send stalled/disconnected");
-        bytes=bytes.subspan(n);
-    }
-}
-void sendPacket(SOCKET s,addi::Type type,std::span<const unsigned char> payload,UINT64 session,UINT sequence,UINT64 pts){
+void receive(Channel& channel,std::span<unsigned char> bytes){channel.receive(bytes);}
+void sendPacket(Channel& channel,addi::Type type,std::span<const unsigned char> payload,UINT64 session,UINT sequence,UINT64 pts){
     if(payload.size()>addi::max_payload)throw std::runtime_error("Encoded frame exceeds protocol limit");
     auto header=addi::encode({type,static_cast<UINT>(payload.size()),session,sequence,1,pts});
-    sendBytes(s,header);sendBytes(s,payload);
+    channel.send(header);channel.send(payload);
 }
 std::wstring findDisplay(bool print){
     std::wstring found;
@@ -53,7 +42,7 @@ std::wstring findDisplay(bool print){
     }
     return found;
 }
-HMONITOR configureDisplay(std::wstring& name,UINT width,UINT height,UINT fps){
+void configureDisplay(std::wstring& name,UINT width,UINT height,UINT fps){
     if(name.empty())throw std::runtime_error("addiDisplay virtual monitor is not installed/started. No physical display will be captured.");
     LONG right=0;
     for(DWORD i=0;;++i){
@@ -63,16 +52,32 @@ HMONITOR configureDisplay(std::wstring& name,UINT width,UINT height,UINT fps){
         if(EnumDisplaySettingsW(d.DeviceName,ENUM_CURRENT_SETTINGS,&m))right=std::max(right,m.dmPosition.x+static_cast<LONG>(m.dmPelsWidth));
     }
     name=addi::extendMonitor(width,height,fps,right);
+}
+HMONITOR currentMonitor(const std::wstring& name){
     struct Search{std::wstring name;HMONITOR monitor=nullptr;} search{name};
-    for(int attempt=0;attempt<30&&!search.monitor;++attempt){
-        EnumDisplayMonitors(nullptr,nullptr,[](HMONITOR h,HDC,LPRECT,LPARAM data)->BOOL{
-            auto* s=reinterpret_cast<Search*>(data);MONITORINFOEXW info{};info.cbSize=sizeof(info);
-            if(GetMonitorInfoW(h,&info)&&s->name==info.szDevice)s->monitor=h;return TRUE;
-        },reinterpret_cast<LPARAM>(&search));
-        if(!search.monitor)std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-    if(!search.monitor)throw std::runtime_error("Virtual monitor did not become active");
+    EnumDisplayMonitors(nullptr,nullptr,[](HMONITOR h,HDC,LPRECT,LPARAM data)->BOOL{
+        auto* s=reinterpret_cast<Search*>(data);MONITORINFOEXW info{};info.cbSize=sizeof(info);
+        if(GetMonitorInfoW(h,&info)&&s->name==info.szDevice)s->monitor=h;return TRUE;
+    },reinterpret_cast<LPARAM>(&search));
     return search.monitor;
+}
+std::unique_ptr<MonitorCapture> startMonitorCapture(ID3D11Device* device,const std::wstring& name,UINT width,UINT height,UINT fps){
+    // SetDisplayConfig completes before the compositor's capture target always
+    // settles. Re-enumerate on every attempt; HMONITOR can change with the mode.
+    for(int attempt=0;attempt<30&&!stopping;++attempt){
+        auto monitor=currentMonitor(name);DEVMODEW mode{};mode.dmSize=sizeof(mode);
+        if(monitor&&EnumDisplaySettingsW(name.c_str(),ENUM_CURRENT_SETTINGS,&mode)&&
+           mode.dmPelsWidth==width&&mode.dmPelsHeight==height&&mode.dmDisplayFrequency==fps){
+            try{return std::make_unique<MonitorCapture>(device,monitor);}
+            catch(const winrt::hresult_error& error){
+                if(attempt==29)throw;
+                std::cout<<"Capture startup retry="<<(attempt+1)<<" hresult=0x"<<std::hex
+                    <<static_cast<unsigned long>(error.code().value)<<std::dec<<std::endl;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    throw std::runtime_error("Virtual monitor did not become ready for the requested mode");
 }
 struct DetachOnExit {
     std::wstring name;
@@ -82,15 +87,23 @@ struct DetachOnExit {
 };
 int main(int argc,char** argv){
     try {
-        std::string token;bool pattern=false,list=false;int seconds=0;
+        std::string token,usbPath,resolution="native";bool pattern=false,list=false,directUsb=false,usbList=false;int seconds=0,targetFps=120;
         for(int i=1;i<argc;++i){std::string a=argv[i];
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
             else if(a=="--test-pattern")pattern=true;
             else if(a=="--list")list=true;
+            else if(a=="--usb")directUsb=true;
+            else if(a=="--usb-list")usbList=true;
+            else if(a=="--usb-path"&&i+1<argc)usbPath=argv[++i];
+            else if(a=="--resolution"&&i+1<argc)resolution=argv[++i];
+            else if(a=="--fps"&&i+1<argc)targetFps=std::stoi(argv[++i]);
             else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--test-pattern] [--seconds N] | --list");
         }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        if(usbList){listNativeUsb();return 0;}
+        if(resolution!="native"&&resolution!="half"&&resolution!="quarter")throw std::runtime_error("Invalid initial USB resolution");
+        if(targetFps!=60&&targetFps!=90&&targetFps!=120)throw std::runtime_error("Invalid initial USB frame rate");
         if(list){findDisplay(true);
             auto t=addi::Topology::query(QDC_ALL_PATHS);
             for(const auto& p:t.paths){
@@ -117,37 +130,58 @@ int main(int argc,char** argv){
             }
             CloseHandle(stopEvent);
         });
-        Socket listener(socket(AF_INET,SOCK_STREAM,IPPROTO_TCP));
-        BOOL exclusive=TRUE;setsockopt(listener.value,SOL_SOCKET,SO_EXCLUSIVEADDRUSE,reinterpret_cast<char*>(&exclusive),sizeof(exclusive));
-        sockaddr_in address{};address.sin_family=AF_INET;address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);address.sin_port=htons(27183);
-        if(bind(listener.value,reinterpret_cast<sockaddr*>(&address),sizeof(address))||listen(listener.value,1))throw std::runtime_error("Port 27183 already in use");
-        std::cout<<"Listening on loopback:27183; source="<<(pattern?"TEST PATTERN":"addiDisplay extended desktop")<<std::endl;
+        Socket listener(directUsb?INVALID_SOCKET:socket(AF_INET,SOCK_STREAM,IPPROTO_TCP));
+        if(!directUsb){
+            BOOL exclusive=TRUE;setsockopt(listener.value,SOL_SOCKET,SO_EXCLUSIVEADDRUSE,reinterpret_cast<char*>(&exclusive),sizeof(exclusive));
+            sockaddr_in address{};address.sin_family=AF_INET;address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);address.sin_port=htons(27183);
+            if(bind(listener.value,reinterpret_cast<sockaddr*>(&address),sizeof(address))||listen(listener.value,1))throw std::runtime_error("Port 27183 already in use");
+        }
+        std::cout<<(directUsb?"Listening on native USB accessory; source=":"Listening on loopback:27183; source=")<<(pattern?"TEST PATTERN":"addiDisplay extended desktop")<<std::endl;
+        std::shared_ptr<addi::usb::Device> usbDevice;
         auto hostStart=Clock::now();
         while(!stopping){
             if(seconds>0&&Clock::now()-hostStart>std::chrono::seconds(seconds))break;
-            fd_set readable;FD_ZERO(&readable);FD_SET(listener.value,&readable);timeval timeout{0,250000};
-            if(select(0,&readable,nullptr,nullptr,&timeout)<=0)continue;
-            Socket client(accept(listener.value,nullptr,nullptr));
-            if(client.value==INVALID_SOCKET)continue;
+            std::unique_ptr<Channel> connection;
+            if(directUsb){
+                if(!usbDevice)usbDevice=connectNativeUsb(std::wstring(usbPath.begin(),usbPath.end()),stopping);
+                connection=std::make_unique<Channel>(usbDevice);
+            }else{
+                fd_set readable;FD_ZERO(&readable);FD_SET(listener.value,&readable);timeval timeout{0,250000};
+                if(select(0,&readable,nullptr,nullptr,&timeout)<=0)continue;
+                auto socket=accept(listener.value,nullptr,nullptr);if(socket==INVALID_SOCKET)continue;
+                connection=std::make_unique<Channel>(socket);
+            }
+            auto& client=*connection;
             bool paired=false;
             auto reportError=[&](std::string message){
                 std::cerr<<"Session: "<<message<<std::endl;
                 if(paired)try{message.resize(std::min<size_t>(message.size(),1024));
-                    sendPacket(client.value,addi::Type::error,{reinterpret_cast<const unsigned char*>(message.data()),message.size()},0,0,0);
+                    sendPacket(client,addi::Type::error,{reinterpret_cast<const unsigned char*>(message.data()),message.size()},0,0,0);
                 }catch(...){}
             };
             try {
-                DWORD sendTimeout=1500,readTimeout=5000;BOOL noDelay=TRUE;
-                setsockopt(client.value,SOL_SOCKET,SO_SNDTIMEO,reinterpret_cast<char*>(&sendTimeout),sizeof(sendTimeout));
-                setsockopt(client.value,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<char*>(&readTimeout),sizeof(readTimeout));
-                setsockopt(client.value,IPPROTO_TCP,TCP_NODELAY,reinterpret_cast<char*>(&noDelay),sizeof(noDelay));
-                std::array<unsigned char,addi::header_size> wire{};receive(client.value,wire);auto hello=addi::decode(wire);
+                if(!directUsb){
+                    DWORD sendTimeout=1500,readTimeout=5000;BOOL noDelay=TRUE;
+                    setsockopt(client.socket,SOL_SOCKET,SO_SNDTIMEO,reinterpret_cast<char*>(&sendTimeout),sizeof(sendTimeout));
+                    setsockopt(client.socket,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<char*>(&readTimeout),sizeof(readTimeout));
+                    setsockopt(client.socket,IPPROTO_TCP,TCP_NODELAY,reinterpret_cast<char*>(&noDelay),sizeof(noDelay));
+                }else{
+                    client.usb->handshakeRead(true);
+                    std::array<unsigned char,40> prelude{};std::copy(token.begin(),token.end(),prelude.begin());
+                    addi::put(prelude,32,resolution=="native"?1:resolution=="half"?2:4,4);addi::put(prelude,36,targetFps,4);
+                    sendPacket(client,addi::Type::hello,prelude,0,0,0);
+                }
+                std::array<unsigned char,addi::header_size> wire{};addi::Header hello;
+                do {receive(client,wire);hello=addi::decode(wire);}while(directUsb&&hello.type==addi::Type::stop&&!hello.payload_size);
                 if(hello.type!=addi::Type::hello||hello.payload_size!=48||hello.session!=0)throw std::runtime_error("Invalid hello");
-                std::array<unsigned char,48> body{};receive(client.value,body);
+                std::array<unsigned char,48> body{};receive(client,body);
                 unsigned mismatch=0;for(int i=0;i<32;++i)mismatch|=body[i]^static_cast<unsigned char>(token[i]);
                 if(mismatch)throw std::runtime_error("Pairing token mismatch");
                 paired=true;
+                if(directUsb)client.usb->handshakeRead(false);
                 auto requested=addi::requestedMode(std::span(body).subspan(32));
+                std::cout<<"Tablet: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight<<std::endl;
+                std::unique_ptr<UsbSessionControl> control;if(directUsb)control=std::make_unique<UsbSessionControl>(client);
                 UINT width=requested.width,height=requested.height,fps=requested.fps;
                 if(!pattern)addi::configureDriver(requested.nativeWidth,requested.nativeHeight);
                 ComPtr<IDXGIFactory1> factory;winrt::check_hresult(CreateDXGIFactory1(IID_PPV_ARGS(&factory)));
@@ -158,44 +192,84 @@ int main(int argc,char** argv){
                 ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;
                 winrt::check_hresult(D3D11CreateDevice(gpu.Get(),D3D_DRIVER_TYPE_UNKNOWN,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                     nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context));
-                addi::Encoder encoder(device.Get(),width,height,fps);
+                addi::Encoder encoder(device.Get(),width,height,fps,true,fps==120);
                 DetachOnExit detach;std::unique_ptr<MonitorCapture> capture;
                 ComPtr<ID3D11RenderTargetView> rtv;
                 if(pattern)winrt::check_hresult(device->CreateRenderTargetView(encoder.texture(),nullptr,&rtv));
                 else {for(int retry=0;retry<30&&detach.name.empty();++retry){detach.name=findDisplay(false);
                     if(detach.name.empty())std::this_thread::sleep_for(std::chrono::milliseconds(100));}
-                    capture=std::make_unique<MonitorCapture>(device.Get(),configureDisplay(detach.name,width,height,fps),fps);}
+                    configureDisplay(detach.name,width,height,fps);
+                    capture=startMonitorCapture(device.Get(),detach.name,width,height,fps);
+                    std::cout<<"Capture: min_interval_us="<<capture->intervalTicks()/10.0
+                        <<" interval_control="<<(capture->intervalSupported()?"supported":"unavailable")<<std::endl;}
                 auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size());
                 addi::put(config,0,1,4);addi::put(config,4,width,4);addi::put(config,8,height,4);addi::put(config,12,fps,4);addi::put(config,16,csd.size(),4);
                 std::copy(csd.begin(),csd.end(),config.begin()+20);
                 UINT64 session=GetTickCount64();UINT sequence=1;
-                sendPacket(client.value,addi::Type::config,config,session,sequence++,0);
+                sendPacket(client,addi::Type::config,config,session,sequence++,0);
                 std::cout<<"Connected: "<<width<<'x'<<height<<" @ "<<fps<<" HEVC"<<std::endl;
-                UINT64 frames=0,bytes=0,captured=0;auto start=Clock::now(),nextFrame=start,lastReport=start;
-                while(!stopping){
+                std::cout<<"Encoder: async slots="<<encoder.capacity()<<" preset="<<(fps==120?"P1":"P3")
+                    <<" multi_pass="<<encoder.multiPass()<<" pacing=high_resolution"<<std::endl;
+                struct Statistics {
+                    UINT64 frames=0,bytes=0,captured=0,previousFrames=0,previousCaptured=0;
+                    double encodeMs=0,submitMs=0,sendMs=0,copyMs=0;
+                    std::atomic<UINT64> dropped=0;
+                    Clock::time_point start=Clock::now(),lastReport=start;
+                };
+                auto stats=std::make_shared<Statistics>();
+                // The encoder owns this callback until its output thread is joined.
+                encoder.startOutput([stats,session,sequence,channel=&client](addi::Encoder::Output&& output) mutable {
+                    auto sendStart=Clock::now();sendPacket(*channel,addi::Type::video,output.bytes,session,sequence++,output.timestamp);
+                    stats->sendMs+=std::chrono::duration<double,std::milli>(Clock::now()-sendStart).count();
+                    ++stats->frames;stats->bytes+=output.bytes.size();if(output.fresh)++stats->captured;
+                    stats->encodeMs+=output.latencyMs;stats->submitMs+=output.submitMs;stats->copyMs+=output.timings.copyMs;
+                    auto now=Clock::now();
+                    if(now-stats->lastReport>std::chrono::seconds(3)){
+                        double elapsed=std::chrono::duration<double>(now-stats->start).count();
+                        double interval=std::chrono::duration<double>(now-stats->lastReport).count();
+                        auto sent=stats->frames-stats->previousFrames,fresh=stats->captured-stats->previousCaptured;
+                        std::cout<<"frames="<<stats->frames<<" avg_fps="<<stats->frames/elapsed<<" captured_fps="<<stats->captured/elapsed
+                            <<" recent_fps="<<sent/interval<<" recent_capture_fps="<<fresh/interval
+                            <<" repeated_fps="<<(sent-fresh)/interval<<" encode_ms="<<stats->encodeMs/sent
+                            <<" submit_ms="<<stats->submitMs/sent<<" copy_ms="<<stats->copyMs/sent<<" send_ms="<<stats->sendMs/sent
+                            <<" dropped_raw="<<stats->dropped.load()<<" Mbps="<<stats->bytes*8/elapsed/1e6<<std::endl;
+                        stats->previousFrames=stats->frames;stats->previousCaptured=stats->captured;
+                        stats->encodeMs=stats->submitMs=stats->copyMs=stats->sendMs=0;stats->lastReport=now;
+                    }
+                });
+                UINT64 submitted=0;auto start=Clock::now(),nextFrame=start;
+                auto period=std::chrono::nanoseconds(1000000000/fps);FramePacer pacer;
+                while(!stopping&&(!control||!control->stopped)){
+                    encoder.check();
                     if(seconds>0&&Clock::now()-hostStart>std::chrono::seconds(seconds))break;
-                    std::this_thread::sleep_until(nextFrame);
-                    auto now=Clock::now();nextFrame=std::max(nextFrame+std::chrono::microseconds(1000000/fps),now);
+                    pacer.waitUntil(nextFrame);
+                    auto now=Clock::now();nextFrame+=period;
+                    if(now-nextFrame>period)nextFrame=now+period;
                     winrt::Windows::Graphics::Capture::Direct3D11CaptureFrame frame{nullptr};ComPtr<ID3D11Texture2D> texture;
                     if(pattern){
-                        float color[]={float((frames%fps))/fps,0.15f,float((frames/(fps*2))%2)*0.7f,1};
+                        float color[]={float((submitted%fps))/fps,0.15f,float((submitted/(fps*2))%2)*0.7f,1};
                         context->ClearRenderTargetView(rtv.Get(),color);
                     }else{
-                        frame=capture->next(std::chrono::milliseconds(frames?0:100));
-                        if(frame){texture=MonitorCapture::texture(frame);++captured;}
-                        else if(!frames){if(Clock::now()-start>std::chrono::seconds(10))throw std::runtime_error("No desktop frames captured");continue;}
+                        // Allow a small callback jitter window before repeating an old image.
+                        frame=capture->next(std::chrono::milliseconds(submitted?2:100));
+                        if(frame)texture=MonitorCapture::texture(frame);
+                        else if(!submitted){if(Clock::now()-start>std::chrono::seconds(10))throw std::runtime_error("No desktop frames captured");continue;}
                     }
                     UINT64 pts=std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count();
-                    auto encoded=encoder.encode(texture.Get(),pts,frames==0);
+                    // On backpressure, discard this obsolete raw frame before encoding.
+                    // Compressed frames are always delivered in submission order.
+                    if(encoder.submit(texture.Get(),pts,submitted==0,pattern||bool(frame)))++submitted;
+                    else ++stats->dropped;
                     if(frame)frame.Close();
-                    sendPacket(client.value,addi::Type::video,encoded,session,sequence++,pts);++frames;bytes+=encoded.size();
-                    if(Clock::now()-lastReport>std::chrono::seconds(3)){
-                        double elapsed=std::chrono::duration<double>(Clock::now()-start).count();
-                        std::cout<<"frames="<<frames<<" avg_fps="<<frames/elapsed<<" captured_fps="<<captured/elapsed<<" Mbps="<<bytes*8/elapsed/1e6<<std::endl;lastReport=Clock::now();
-                    }
                 }
+                encoder.finish();
+                if(directUsb)sendPacket(client,addi::Type::stop,{},0,0,0);
             }catch(const winrt::hresult_error& e){reportError(winrt::to_string(e.message()));}
-            catch(const std::exception& e){reportError(e.what());}
+            catch(const std::exception& e){
+                if(directUsb&&!paired&&!stopping)std::cout<<"Waiting for Android USB accessory permission/connection..."<<std::endl;
+                else if(!stopping)reportError(e.what());
+                if(directUsb)usbDevice.reset();
+            }
         }
         return 0;
     }catch(const winrt::hresult_error& e){std::cerr<<winrt::to_string(e.message())<<'\n';return 1;}

@@ -28,7 +28,9 @@ int main() {
         auto bad=bytes; bad[4]=2; rejects([&]{addi::decode(bad);});
         bad=bytes; bad[12]=1; rejects([&]{addi::decode(bad);});
         bad=bytes; addi::put(bad,8,addi::max_payload+1,4); rejects([&]{addi::decode(bad);});
-        bad=bytes; bad[6]=11; rejects([&]{addi::decode(bad);});
+        bad=bytes; bad[6]=12; rejects([&]{addi::decode(bad);});
+        auto stop=addi::decode(addi::encode({addi::Type::stop,0,h.session,2,1,0}));
+        check(stop.type==addi::Type::stop&&stop.payload_size==0&&stop.session==h.session);
         check(addi::normalize(1600,1068,0,0,3200,2136,0).x==0.5);
         check(addi::normalize(100,50,100,50,200,100,1).y==1);
         check(addi::normalize(100,50,100,50,200,100,2).x==1);

@@ -1,0 +1,34 @@
+[Version]
+Signature="$Windows NT$"
+Class=USBDevice
+ClassGuid={88BAE032-5A81-49F0-BC3D-A4FF138216D6}
+Provider=%Provider%
+CatalogFile=AddiUsb.cat
+DriverVer=10/30/2026,0.3.0.0
+PnpLockDown=1
+
+[Manufacturer]
+%Provider%=Models,NTamd64.10.0
+[Models.NTamd64.10.0]
+%Accessory%=Install,USB\VID_18D1&PID_2D00
+%Accessory%=Install,USB\VID_18D1&PID_2D01&MI_00
+%Bootstrap%=Install,USB\VID_2717&PID_FF48&MI_00
+%Bootstrap%=Install,USB\VID_2717&PID_FF40
+%Bootstrap%=Install,USB\VID_2717&PID_FF40&MI_00
+
+[Install.NT]
+Include=winusb.inf
+Needs=WINUSB.NT
+[Install.NT.Services]
+Include=winusb.inf
+Needs=WINUSB.NT.Services
+[Install.NT.HW]
+AddReg=Interface
+[Interface]
+HKR,,DeviceInterfaceGUIDs,0x00010000,"{7158D5E5-CFE3-4D7A-9D29-239166E865B4}"
+HKR,,Security,0x00000000,"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
+
+[Strings]
+Provider="addiDisplay"
+Accessory="addiDisplay USB Accessory"
+Bootstrap="addiDisplay USB Startup (POCO/Xiaomi)"

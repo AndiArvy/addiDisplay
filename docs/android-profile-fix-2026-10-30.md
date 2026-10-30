@@ -1,0 +1,21 @@
+# Android resolution/FPS changes — 0.3.1
+
+The user reported that changing resolution/FPS on Android showed “Could not capture the given monitor,” then reverted to the PC configuration. The fix is deployed in both 0.3.1 apps; neither driver was changed.
+
+Two problems combined. Windows applied a new monitor mode and immediately passed its monitor handle to Graphics Capture, while the compositor could still be rebuilding the capture target. Capture startup failed transiently. Android's automatic retry then followed the host's initial target, discarding the tablet's explicit selection. Surface resizing and incomplete reconnect state cleanup could also interrupt the connection generation.
+
+The host now checks that the requested dimensions/rate are active, obtains a fresh monitor handle for each capture-start attempt, and retries startup for up to roughly three seconds within the same requested session. The observed transient HRESULT was **0x80070057**. In the deployed host, five retries recovered to a working capture without sending a terminal session error to Android. Permanent failures remain bounded and are still reported.
+
+Android now keeps an explicit local resolution/FPS selection for the current Windows host. Automatic reconnects and activity resume retain that choice; a new PC host token resets it so PC-side Apply still works. Android saves the actual negotiated mode, retains the previous client until it has stopped, clears connection state on surface loss/pause, and keeps the output surface at native dimensions while the decoder scales the incoming video. The PC resolution/FPS selectors update to the mode reported by the successful handshake. Private bounded connection-event logs contain mode changes and status without tokens.
+
+## Validation
+
+- Nine standalone profile-negotiation checks passed: initial PC target, local choice, repeated retry, resume, another local choice, new Windows host, and invalid-target rejection.
+- Six packet-reader regression checks and 79 native protocol/contact/mode checks passed. Native Release/CTest, Windows Release publish, Android production APK, and Android instrumentation test APK builds passed.
+- Live logs from the installed apps show Android requests **native60 → native120 → half90 → native120**, each followed by the corresponding successful USB accessory connection. Half90 negotiated 1600 × 1068 at 90 FPS. The user confirmed that the fix works. Final native120 software counters reported 2,278 outputs over 18.97 seconds, approximately 120.084 outputs/s. These are decoder counters, not a physical scanout measurement.
+- An actual transient capture-start failure recovered inside the bounded startup retry. It did not force a new Android selection or reset to the PC target. The complete nine-mode device matrix was not repeated for this patch.
+- A separate instrumentation runner was built to drive real selectors/Apply/background-resume. Its installation was declined by Android (`INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`), so those automated device scenarios were **not executed**. Verification instead used real app controls, runtime event/counter logs, and the user's confirmation. Background/resume persistence is covered by the selection-policy regression test, not a completed automated device run.
+- UI hierarchy dumping initially could not reach idle while the FPS overlay updated. Temporarily hiding the overlay allowed control-only inspection; no screenshots or image pixels were read. The overlay preference was restored after inspection.
+- A build attempt stopped on the known Kotlin daemon marker error because native stderr was treated as a terminating PowerShell error. An attempted command-line compiler-property override was then parsed incorrectly. Setting the project compiler strategy to `in-process` resolved the build-environment problem; production and test APKs built successfully. This changes compilation only.
+
+Structured evidence is in [the test report](reports/android-profile-fix-2026-10-30.json), [host samples](reports/android-profile-host-2026-10-30.log), and [Android connection events](reports/android-profile-connection-events-2026-10-30.log). Local build logs are under `out/reports`. The optional test runner can be rebuilt with `tools/build-android.ps1 -BuildTests`; it is not included in the user app package.
