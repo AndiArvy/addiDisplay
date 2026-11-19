@@ -4,7 +4,7 @@ Class=USBDevice
 ClassGuid={88BAE032-5A81-49F0-BC3D-A4FF138216D6}
 Provider=%Provider%
 CatalogFile=AddiUsb.cat
-DriverVer=10/30/2026,0.3.0.0
+DriverVer=11/19/2026,0.3.2.0
 PnpLockDown=1
 
 [Manufacturer]
@@ -15,6 +15,7 @@ PnpLockDown=1
 %Bootstrap%=Install,USB\VID_2717&PID_FF48&MI_00
 %Bootstrap%=Install,USB\VID_2717&PID_FF40
 %Bootstrap%=Install,USB\VID_2717&PID_FF40&MI_00
+%VivoBootstrap%=Install,USB\VID_2D95&PID_6003&MI_00
 
 [Install.NT]
 Include=winusb.inf
@@ -32,3 +33,4 @@ HKR,,Security,0x00000000,"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
 Provider="addiDisplay"
 Accessory="addiDisplay USB Accessory"
 Bootstrap="addiDisplay USB Startup (POCO/Xiaomi)"
+VivoBootstrap="addiDisplay USB Startup (Vivo)"

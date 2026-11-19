@@ -87,7 +87,7 @@ public partial class MainWindow : Window {
                 var tablets=JsonSerializer.Deserialize<List<UsbTablet>>(usbResult.Output.Trim())??new();
                 var usb=tablets.Select(t=>new Tablet(t.Path,"usb",t.Name,t.Path,t.Accessory)).ToList();
                 refreshing=true;Devices.ItemsSource=usb;Devices.SelectedItem=usb.FirstOrDefault(t=>t.Serial==settings.Serial)??usb.FirstOrDefault();refreshing=false;
-                if(usb.Count==0){DeviceDetail.Text="Enable the accessory server, then connect the tablet with File transfer selected.";Resolution.ItemsSource=null;Status.Text="Install the bundled addiDisplay.apk on the tablet once. Direct USB does not require USB debugging.";}
+                if(usb.Count==0){DeviceDetail.Text="No supported USB interface found. Enable or repair the USB accessory service in Settings, with File transfer selected on Android.";Resolution.ItemsSource=null;Status.Text=DeviceDetail.Text;}
                 else await LoadDeviceAsync();
                 return;
             }
@@ -209,8 +209,12 @@ public partial class MainWindow : Window {
     }
     private async void UsbServer_Click(object sender,RoutedEventArgs e){
         if(!usbStateKnown){await RefreshUsbStateAsync();return;}
+        await ChangeUsbServiceAsync(!usbEnabled);
+    }
+    private async void UsbRepair_Click(object sender,RoutedEventArgs e)=>await ChangeUsbServiceAsync(true);
+    private async Task ChangeUsbServiceAsync(bool enable){
         if(busy)return;busy=true;UpdateButtons();
-        bool enable=!usbEnabled;bool failed=false;string outcome="";
+        bool failed=false;string outcome="";
         try{
             await StopCoreAsync();Status.Text=enable?"Enabling the accessory server replaces this tablet's file-transfer driver. Approve the administrator prompt.":"Disabling the accessory server and restoring file transfer. Approve the administrator prompt.";
             string script=enable?"install-usb.ps1":"uninstall-usb.ps1";

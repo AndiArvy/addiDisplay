@@ -83,6 +83,8 @@
        <TextBlock x:Name="UsbServiceStatus" Text="Checking service…" Style="{StaticResource Description}"/>
        <TextBlock Text="Enabling this service replaces the tablet's Windows file-transfer driver. Disable it and reconnect the cable to restore file transfer. Windows will ask for administrator permission." Style="{StaticResource Description}"/>
        <Button x:Name="UsbServerToggle" Content="Enable USB accessory service" Click="UsbServer_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/>
+       <Button x:Name="UsbRepairButton" Content="Repair USB accessory service" Click="UsbRepair_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+       <TextBlock Text="If another device is missing, select File transfer on Android and repair the service to install this app's latest USB bindings. Supported startup models: POCO/Xiaomi and Vivo T1 Pro 5G." Style="{StaticResource Description}"/>
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Windows display driver" Style="{StaticResource SectionTitle}"/><TextBlock Text="Install or repair the virtual display driver if Windows cannot create your tablet display. This stops the current stream and requires administrator permission." Style="{StaticResource Description}"/><Button x:Name="InstallDriverButton" Content="Install or repair driver" Click="InstallDriver_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
      </StackPanel>

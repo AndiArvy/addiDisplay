@@ -44,7 +44,7 @@ public partial class MainWindow {
     }
     private void UpdateButtons(){
         // SelectionChanged can fire while InitializeComponent is still constructing the tree.
-        if(StartButton==null||Transport==null||UsbServerToggle==null)return;
+        if(StartButton==null||Transport==null||UsbServerToggle==null||UsbRepairButton==null)return;
         if(!busy&&IsTransition&&host is {HasExited:true}){
             ResetMetrics();SetConnection(ConnectionState.Error);Status.Text="The connection stopped. Check your USB cable and try again.";
         }
@@ -65,9 +65,10 @@ public partial class MainWindow {
         UpdateQualityHint();
         RefreshButton.IsEnabled=!busy&&!running;
         UsbServerToggle.IsEnabled=!busy&&!IsTransition;
+        UsbRepairButton.IsEnabled=!busy&&!IsTransition;
         InstallDriverButton.IsEnabled=!busy&&!IsTransition;
         UsbServerToggle.Content=!usbStateKnown?"Check USB accessory service":usbEnabled?"Disable USB accessory service":"Enable USB accessory service";
-        UsbServiceStatus.Text=!usbStateKnown?"Service status unavailable · check again or open Diagnostics":usbEnabled?"Enabled · direct USB is available":"Disabled · enable to use direct USB";
+        UsbServiceStatus.Text=!usbStateKnown?"Service status unavailable · check again or open Diagnostics":usbEnabled?"Enabled · if your device is missing, repair the service":"Disabled · enable to use direct USB";
         OperationProgress.Visibility=busy||IsTransition?Visibility.Visible:Visibility.Collapsed;
         OperationProgress.IsIndeterminate=SystemParameters.ClientAreaAnimation;
         OperationProgress.Value=50;
@@ -79,7 +80,7 @@ public partial class MainWindow {
         ConnectionMethod.Text=tablet==null?"Connect your Android tablet using USB":tablet.UsbPath!=null?"USB accessory · direct connection":"USB · ADB connection";
         DeviceIdentifier.Text=tablet==null?"No device selected":$"Identifier: {tablet.Serial}\nDevice state: {tablet.State}";
         if(!IsHostRunning&&connectionState!=ConnectionState.Error)SetConnection(ReadyState);
-        if(tablet==null&&connectionState!=ConnectionState.Error){Status.Text=Transport.SelectedIndex==0?"Connect your tablet using USB, open addiDisplay on Android, then refresh.":"Connect your tablet using USB, allow USB debugging, then refresh.";}
+        if(tablet==null&&connectionState!=ConnectionState.Error){Status.Text=Transport.SelectedIndex==0?"Select File transfer on Android. If the device is missing, enable or repair the USB accessory service in Settings, then refresh.":"Connect your tablet using USB, allow USB debugging, then refresh.";}
         if(connectionState==ConnectionState.Detected)Status.Text=Transport.SelectedIndex==0&&(!usbStateKnown||!usbEnabled)?"Check the USB accessory service in Settings to connect this tablet.":DeviceDetail.Text;
         UpdateButtons();
     }
