@@ -49,6 +49,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private var wifiFailures=0
     private var nextWifiAttempt=0L
     private var wifiPairing:WifiPairing?=null
+    private var selectedWifiPc:WifiDiscovery.Pc?=null
     @Volatile private var pendingWifi:java.net.Socket?=null
     private lateinit var connectionMethod:Spinner
     private lateinit var wifiPanel:LinearLayout
@@ -172,7 +173,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         content.addView(advanced);gap(12)
         content.addView(text("Changing display settings briefly restarts the stream.",13f,muted));gap(12)
         connectButton=button("Start streaming",true).apply {tag="connectDisplay";setOnClickListener {
-            if(wifiMode&&wifiPairing!=null){try{wifiPairing=wifiPairing!!.withHost(wifiAddress.text.toString().trim());WifiCredentials.save(this@MainActivity,wifiPairing!!)}catch(error:Exception){status.text=error.message;return@setOnClickListener}}
+            if(wifiMode&&wifiPairing!=null&&(selectedWifiPc==null||selectedWifiPc?.id==wifiPairing?.id)){try{wifiPairing=wifiPairing!!.withHost(wifiAddress.text.toString().trim());WifiCredentials.save(this@MainActivity,wifiPairing!!)}catch(error:Exception){status.text=error.message;return@setOnClickListener}}
             applySelection();autoUsb=true;autoWifi=true;wifiFailures=0;nextWifiAttempt=0;connect()
         }}
         content.addView(connectButton,LinearLayout.LayoutParams(-1,dp(52)));gap(10)
@@ -249,6 +250,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             if(!permissionPending){permissionPending=true;usbManager.requestPermission(accessory,PendingIntent.getBroadcast(this,0,Intent(permissionAction).setPackage(packageName),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))}
             status.text="Allow addiDisplay to use the USB accessory on this tablet.";showPanel();return
         }
+        if(wifiMode&&selectedWifiPc?.let {it.id!=wifiPairing?.id}==true){autoWifi=false;showPanel();requestWifiPairing(selectedWifiPc!!);return}
         if(wifiMode&&wifiPairing==null){status.text="Start the Wi-Fi server on your PC, then scan its pairing QR here.";showPanel();return}
         if(!nativeUsb&&!wifiMode&&token.isEmpty()){status.text="Open addiDisplay on your PC, select this tablet, and click Start streaming.";showPanel();return}
         connecting=true;updateControls()
@@ -262,8 +264,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 if(wifiMode){
                     var pairing=wifiPairing?:error("Pair this PC first")
                     if(wifiFailures>0&&wifiFailures%3==0){
-                        val found=WifiDiscovery.find().firstOrNull {it.id==pairing.id&&it.port==pairing.port}
-                        if(found!=null){pairing=pairing.withHost(found.host);wifiPairing=pairing;WifiCredentials.save(this@MainActivity,pairing);runOnUiThread {if(generation.get()==request)wifiAddress.setText(found.host)}}
+                        val found=WifiDiscovery.find().firstOrNull {it.id==pairing.id}
+                        if(found!=null){pairing=pairing.forDiscoveredPc(found.id,found.host,found.port)!!;wifiPairing=pairing;WifiCredentials.save(this@MainActivity,pairing);runOnUiThread {if(generation.get()==request){wifiAddress.setText(found.host);updateWifiSaved()}}}
                     }
                     if(generation.get()!=request)return@execute
                     val session=WifiConnection.open(pairing,Build.MODEL){pending->pendingWifi=pending;if(generation.get()!=request)pending?.close()}
@@ -306,18 +308,11 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine();setText(wifiPairing?.host.orEmpty())
         };wifiPanel.addView(wifiAddress,LinearLayout.LayoutParams(-1,dp(54)))
-        wifiPanel.addView(button("Scan pairing QR",true).apply {setOnClickListener {
-            IntentIntegrator(this@MainActivity).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt("Scan the addiDisplay pairing QR on your PC")
-                .setBeepEnabled(false).setOrientationLocked(false).initiateScan()
-        }},LinearLayout.LayoutParams(-1,dp(50)))
-        wifiPanel.addView(button("Paste pairing code").apply {setOnClickListener {
-            val entry=EditText(this@MainActivity).apply {hint="addidisplay://pair?...";setSingleLine();inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS}
-            AlertDialog.Builder(this@MainActivity).setTitle("Pair with your PC").setMessage("Copy the pairing code from Windows and paste it here.").setView(entry)
-                .setPositiveButton("Pair"){_,_->acceptPairing(entry.text.toString())}.setNegativeButton("Cancel",null).show()
-        }},LinearLayout.LayoutParams(-1,dp(50)))
-        wifiPanel.addView(button("Find nearby PCs").apply {setOnClickListener {findWifiPcs()}},LinearLayout.LayoutParams(-1,dp(50)))
+        wifiPanel.addView(button("Scan pairing QR",true).apply {setOnClickListener {scanWifiPairing()}},LinearLayout.LayoutParams(-1,dp(50)))
+        wifiPanel.addView(button("Paste pairing code").apply {setOnClickListener {pasteWifiPairing()}},LinearLayout.LayoutParams(-1,dp(50)))
+        wifiPanel.addView(button("Find nearby PCs").apply {tag="findWifiPcs";setOnClickListener {findWifiPcs()}},LinearLayout.LayoutParams(-1,dp(50)))
         wifiPanel.addView(button("Forget paired PC").apply {setOnClickListener {
-            autoWifi=false;stopClient();wifiPairing=null;WifiCredentials.forget(this@MainActivity);connected=false;connecting=false;wifiAddress.setText("");updateWifiSaved();showPanel();status.text="PC forgotten. Scan a pairing QR to connect again."
+            autoWifi=false;stopClient();wifiPairing=null;selectedWifiPc=null;WifiCredentials.forget(this@MainActivity);connected=false;connecting=false;wifiAddress.setText("");updateWifiSaved();showPanel();status.text="PC forgotten. Scan a pairing QR to connect again."
         }},LinearLayout.LayoutParams(-1,dp(50)))
         content.addView(wifiPanel);updateWifiSaved()
         connectionMethod.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
@@ -331,10 +326,41 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             override fun onNothingSelected(parent:AdapterView<*>?){}
         }
     }
-    private fun updateWifiSaved(){if(::wifiSaved.isInitialized)wifiSaved.text=wifiPairing?.let {"Paired PC · ${it.host}:${it.port}"}?:"No paired PC yet"}
+    private fun scanWifiPairing(){
+        IntentIntegrator(this).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt("Scan the addiDisplay pairing QR on your PC")
+            .setBeepEnabled(false).setOrientationLocked(false).initiateScan()
+    }
+    private fun pasteWifiPairing(){
+        val entry=EditText(this).apply {hint="addidisplay://pair?...";setSingleLine();inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS}
+        AlertDialog.Builder(this).setTitle("Pair with your PC").setMessage("Copy the pairing code from Windows and paste it here.").setView(entry)
+            .setPositiveButton("Pair"){_,_->acceptPairing(entry.text.toString())}.setNegativeButton("Cancel",null).show()
+    }
+    private fun requestWifiPairing(pc:WifiDiscovery.Pc){
+        status.text="${pc.name} selected. Pair once to connect automatically."
+        AlertDialog.Builder(this).setTitle("Pair with ${pc.name}")
+            .setMessage("The address is filled in. Scan this PC's pairing QR or paste its pairing code to connect.")
+            .setPositiveButton("Scan QR"){_,_->scanWifiPairing()}.setNeutralButton("Paste code"){_,_->pasteWifiPairing()}
+            .setNegativeButton("Cancel",null).show()
+    }
+    private fun updateWifiSaved(){if(::wifiSaved.isInitialized)wifiSaved.text=selectedWifiPc?.takeIf {it.id!=wifiPairing?.id}?.let {"Selected PC · ${it.name} · pairing needed"}?:wifiPairing?.let {"Paired PC · ${it.host}:${it.port}"}?:"No paired PC yet"}
+    private fun selectWifiPc(pc:WifiDiscovery.Pc){
+        stopClient();usbLink?.close();usbLink=null;connecting=false;connected=false;autoWifi=false
+        wifiMode=true;nativeUsb=false;selectedWifiPc=pc;wifiPanel.visibility=View.VISIBLE;connectionMethod.setSelection(2)
+        wifiAddress.setText(pc.host);wifiFailures=0;nextWifiAttempt=0;prefs.edit().putString("transport","wifi").apply();showPanel()
+        try{
+            val paired=wifiPairing?.forDiscoveredPc(pc.id,pc.host,pc.port)
+            if(paired==null){updateWifiSaved();requestWifiPairing(pc);return}
+            WifiCredentials.save(this,paired);wifiPairing=paired;autoWifi=true;updateWifiSaved()
+            logConnection("Selected nearby PC ${pc.name} at ${pc.host}:${pc.port}")
+            status.text="Connecting to ${pc.name}…";connect()
+        }catch(_:Exception){status.text="Could not save the selected PC. Try selecting it again.";updateWifiSaved();updateControls()}
+    }
     private fun acceptPairing(code:String){
         try{
-            val pairing=WifiPairing.parse(code);WifiCredentials.save(this,pairing);stopClient();usbLink?.close();usbLink=null
+            val scanned=WifiPairing.parse(code);val selected=selectedWifiPc
+            val pairing=if(selected!=null&&selected.id==scanned.id)scanned.withEndpoint(selected.host,selected.port) else scanned
+            WifiCredentials.save(this,pairing);stopClient();usbLink?.close();usbLink=null
+            if(selected?.id!=pairing.id)selectedWifiPc=null
             wifiPairing=pairing;wifiMode=true;nativeUsb=false;autoWifi=true;connected=false;connecting=false;wifiFailures=0;nextWifiAttempt=0
             wifiAddress.setText(pairing.host);wifiPanel.visibility=View.VISIBLE;connectionMethod.setSelection(2);updateWifiSaved()
             prefs.edit().putString("transport","wifi").apply();status.text="PC paired. Connecting over encrypted Wi-Fi…";connect()
@@ -346,11 +372,9 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             val found=try{WifiDiscovery.find()}catch(_:Exception){emptyList()}
             runOnUiThread {if(!isDestroyed&&resumed){
                 if(found.isEmpty()){status.text="No PC found. Start its Wi-Fi server and use Allow Wi-Fi through Firewall on the PC. Choose its Wi-Fi or hotspot address when scanning the QR.";return@runOnUiThread}
-                AlertDialog.Builder(this).setTitle("Nearby PCs").setItems(found.map {"${it.name} · ${it.host}"}.toTypedArray()){_,index->
-                    val pc=found[index];val pairing=wifiPairing
-                    if(pairing!=null&&pairing.id==pc.id&&pairing.port==pc.port){wifiPairing=pairing.withHost(pc.host);WifiCredentials.save(this,wifiPairing!!);wifiAddress.setText(pc.host);updateWifiSaved();autoWifi=true;connect()}
-                    else status.text="Open addiDisplay on ${pc.name} and show its pairing QR. Scan it here to trust that PC."
-                }.setNegativeButton("Cancel",null).show()
+                AlertDialog.Builder(this).setTitle("Select a PC to connect")
+                    .setItems(found.map {"${if(wifiPairing?.id==it.id)"Connect to" else "Pair and connect to"} ${it.name}\n${it.host}:${it.port}"}.toTypedArray()){_,index->selectWifiPc(found[index])}
+                    .setNegativeButton("Cancel",null).show()
             }}
         }
     }

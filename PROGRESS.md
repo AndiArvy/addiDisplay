@@ -1,5 +1,13 @@
 **addiDisplay progress log**
 
+**2026-11-19 - Select a nearby PC and connect**
+
+- User requested automatic address fill and connection from the discovered-PC list. The old handler only changed the address for an exact saved ID/port match and could return without reconnecting while an existing attempt was in progress; unknown PCs only produced a status message.
+- Implemented one-tap selection: always fill the discovered address, cancel an older attempt, update both IP and port for the trusted PC, and connect immediately. Unpaired PCs keep the selected address and open Scan QR/Paste code actions; completing pairing uses the selected endpoint. Discovery never replaces a stored certificate pin or key. Manual Start cannot overwrite an older saved PC's endpoint while a different unpaired PC is selected.
+- Standalone Java pairing/endpoint regressions pass 27 checks, including updated IP/port, unchanged trust, mismatched PC identity and invalid endpoint bounds. Final Android APK builds and signature compatibility checks pass; updated APK installed on the Vivo with app data preserved. Actual discovery found ARVY and selecting its unpaired row opened the new pairing actions with the endpoint selected. The user scanned the QR, and Android logs confirmed encrypted native90 video. Pairing persisted across the final in-place APK update and reconnect.
+- A stale-address UI fixture could not be completed after another app came to the foreground; no application failure was established by that check. A later paired-row live check was interrupted when the user asked about pairing. Thus endpoint/trust behavior is regression-tested and the unpaired selection/pairing flow was exercised, while the full paired-row UI click is not claimed as a completed live test. No screen pixels or pairing secrets were captured. Existing unrelated .gitignore edit is preserved.
+- Clarified that the current protocol requires a one-time QR scan or pasted pairing code, rather than encryption intrinsically requiring a QR. A Windows approval prompt is a possible alternative first-time pairing design; no unauthenticated connection or trust change was introduced. Refreshed the APK, setup documentation and release manifests/archive after verification.
+
 **2026-11-19 - Wi-Fi reachability and five-second reconnect repair**
 
 - User reported failed direct connection/discovery on both shared Wi-Fi and PC hotspot. Phone logs show TCP timeouts first to the PC's Tailscale address, then LAN/hotspot addresses. Read-only Windows inspection confirmed Wi-Fi is Public while both app-specific firewall rules allow only Private. At inspection time no addiDisplay process/listener was running.
