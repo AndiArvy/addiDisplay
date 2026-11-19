@@ -32,7 +32,14 @@ public final class WifiPairing {
         }catch(Exception error){throw new IllegalArgumentException("Invalid pairing code. Scan the QR shown by this PC.");}
     }
     private static boolean hex(String value,int length){return value!=null&&value.length()==length&&value.matches("[0-9a-fA-F]+");}
-    public WifiPairing withHost(String address){if(!validAddress(address))throw new IllegalArgumentException("Enter the PC's IPv4 address, for example 192.168.1.10");return new WifiPairing(address,port,id,pin,key);}
+    public WifiPairing withHost(String address){return withEndpoint(address,port);}
+    public WifiPairing withEndpoint(String address,int selectedPort){
+        if(!validAddress(address))throw new IllegalArgumentException("Enter the PC's IPv4 address, for example 192.168.1.10");
+        if(selectedPort<1||selectedPort>65535)throw new IllegalArgumentException("Invalid PC port");
+        return new WifiPairing(address,selectedPort,id,pin,key);
+    }
+    // Discovery supplies an endpoint, never replacement trust credentials.
+    public WifiPairing forDiscoveredPc(String pcId,String address,int selectedPort){return id.equals(pcId)?withEndpoint(address,selectedPort):null;}
     public byte[] keyBytes(){return decodeHex(key);}
     public static byte[] decodeHex(String value){byte[] result=new byte[value.length()/2];for(int i=0;i<result.length;i++)result[i]=(byte)Integer.parseInt(value.substring(i*2,i*2+2),16);return result;}
     public String code(){return "addidisplay://pair?v=1&host="+host+"&port="+port+"&id="+id+"&pin="+pin+"&key="+key;}
