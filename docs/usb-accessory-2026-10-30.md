@@ -1,5 +1,7 @@
 # Native USB accessory transport — October 30, 2026
 
+Update: the [November 19 Vivo compatibility fix](usb-vivo-2026-11-19.md) adds the reviewed Vivo `2D95:6003` startup interface, INF-driven installer verification, and a repair action for existing installations. The original manufacturer limitation described below records the October package.
+
 This is the 0.3.0 transport record. The subsequent [0.3.1 Android settings fix](android-profile-fix-2026-10-30.md) addresses capture-start failures during mode changes and preserves tablet-selected resolution/FPS on reconnect. Both updated apps are installed; USB/display drivers remain unchanged.
 
 Both apps are version 0.3.0. Direct USB now uses Windows WinUSB bulk transfers and Android Open Accessory (AOA), with the same hardware HEVC pipeline and nine selectable resolution/rate targets. ADB remains a separate fallback. The existing display driver remains 0.2.0; native touch is still unfinished.

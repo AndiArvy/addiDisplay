@@ -34,6 +34,10 @@ internal static class Program {
         }
         State("Disconnected");
         Check(!Named<Button>("StartButton").IsEnabled,"Start must be disabled without a tablet");
+        Check(Named<Button>("UsbRepairButton").IsEnabled,"USB package repair must be available even before discovery succeeds");
+        Field("busy",true);Invoke("UpdateButtons");
+        Check(!Named<Button>("UsbRepairButton").IsEnabled,"USB repair must not overlap another operation");
+        Field("busy",false);Invoke("UpdateButtons");
         Capture("dashboard-empty",1060,830);
         // Use the discovery guard to select a fixture without triggering device IO.
         Field("refreshing",true);
@@ -54,6 +58,7 @@ internal static class Program {
         using var owner=Process.GetCurrentProcess();Field("host",owner);
         State("Connecting");
         Check(!Named<Button>("StartButton").IsEnabled&&!Named<ComboBox>("Resolution").IsEnabled,"Connecting must block conflicting changes");
+        Check(!Named<Button>("UsbRepairButton").IsEnabled,"USB repair must not interrupt a pending connection");
         Check(Named<Button>("StopButton").IsEnabled,"Connecting must remain cancellable");
         Invoke("ProcessLine","Connected: 2560x1600 @ 60 HEVC",false,owner);
         Check(Named<TextBlock>("Badge").Text=="Streaming","Host confirmation must set Streaming");

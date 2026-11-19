@@ -1,0 +1,108 @@
+{
+  "date": "2026-11-19",
+  "device": {
+    "model": "Vivo V2151 / T1 Pro 5G",
+    "androidApi": 34,
+    "accessoryFeature": true,
+    "appVersion": "0.3.1",
+    "nativeWidth": 2404,
+    "nativeHeight": 1080
+  },
+  "rootCause": "The original USB INF and installer verification omitted the Vivo startup MTP identity. ADB worked through a separate interface.",
+  "startup": {
+    "hardwareId": "USB\\VID_2D95&PID_6003&MI_00",
+    "originalDriver": "wpdmtp.inf",
+    "aoaProtocol": 2,
+    "driverPackageVersion": "0.3.2.0",
+    "installedOemInf": "oem122.inf",
+    "catalogSignatureVerified": true
+  },
+  "accessory": {
+    "hardwareId": "USB\\VID_18D1&PID_2D01&MI_00",
+    "status": "Started",
+    "driver": "oem122.inf",
+    "driverVersion": "11/19/2026 0.3.2.0",
+    "driverStatus": "Best Ranked / Installed",
+    "adbConnectedAfterSwitch": true
+  },
+  "verification": {
+    "usbModelChecks": 16,
+    "protocolChecks": 88,
+    "ctestSuitesPassed": 2,
+    "windowsReleasePassed": true,
+    "windowsSelfTestPassed": true,
+    "windowsUiSmokePassed": true,
+    "infValidationPassed": true,
+    "catalogGenerationPassed": true,
+    "stopStartViaControllerPassed": true,
+    "decoderCounterProfiles": ["native60", "native90"],
+    "connectedTargetRates": [60, 90, 120],
+    "targetRateNote": "Android connection events confirm a user-selected native120 handshake between native60 and native90; no sustained native120 counter sample was collected."
+  },
+  "native60Startup": {
+    "profile": "native60",
+    "codec": "c2.qti.hevc.decoder.low_latency",
+    "transport": "usb-accessory",
+    "received": 600,
+    "outputBuffersReleased": 537,
+    "elapsedSeconds": 10.26505833,
+    "averageOutputFps": 52.31339002045398
+  },
+  "native90AfterControllerRestart": {
+    "profile": "native90",
+    "codec": "c2.qti.hevc.decoder.low_latency",
+    "transport": "usb-accessory",
+    "received": 360,
+    "outputBuffersReleased": 342,
+    "elapsedSeconds": 5.391517446,
+    "averageOutputFps": 63.43297660174167
+  },
+  "native90LastStatistics": {
+    "profile": "native90",
+    "codec": "c2.qti.hevc.decoder.low_latency",
+    "received": 9480,
+    "transport": "usb-accessory",
+    "outputBuffersReleased": 9338,
+    "elapsedSeconds": 161.764457178,
+    "averageOutputFps": 57.725906932230416,
+    "presentation": {
+      "renderedCallbackFrames": 9338,
+      "renderedCallbackFps": 57.79038638355684,
+      "renderedIntervalsOver1_5x": 4020,
+      "maxRenderedIntervalMs": 33.333333,
+      "scheduler": "pts-grid-v2",
+      "targetLeadMs": 22.222222,
+      "meanScheduledLeadMs": 22.071289,
+      "maxScheduledLeadMs": 22.221302,
+      "lateDrops": 0,
+      "backlogDrops": 2,
+      "duplicateDrops": 136,
+      "clockResets": 0
+    }
+  },
+  "native90CompletedSession": {
+    "profile": "native90",
+    "codec": "c2.qti.hevc.decoder.low_latency",
+    "transport": "usb-accessory",
+    "received": 9569,
+    "outputBuffersReleased": 9428,
+    "elapsedSeconds": 163.254195876,
+    "averageOutputFps": 57.750429931743085,
+    "error": ""
+  },
+  "sessionEnd": {
+    "hostTime": "2026-11-19 10:42:21",
+    "hostMessage": "Session: USB accessory write: Windows error 121",
+    "userConfirmed": "I am quitting the app from my phone",
+    "interpretation": "The phone stopped receiving after the user quit the receiver. The Windows host timed out while writing and waited for a receiver.",
+    "cleanup": "Stopped the diagnostic Windows host through its Stop control. Left the phone app closed and the USB driver enabled."
+  },
+  "diagnosticLimitations": [
+    "A development ADB launch raced USB re-enumeration and returned a transient failure; accessory attach established the actual native stream.",
+    "A final read-only Get-PnpDevice query stalled; its report helper was interrupted and pnputil confirmed the bound driver instead.",
+    "Only this connected Vivo and exact reviewed startup ID were tested; other manufacturers and product IDs are not universally supported.",
+    "USB debugging remained enabled for telemetry. No debugging-off or physical cable-reconnection test was performed.",
+    "The complete resolution/FPS matrix and service removal were not rerun.",
+    "Requested FPS differs from achieved throughput. The native90 session averaged about 57.75 decoder outputs/s and had long presentation intervals. Connectivity success does not establish sustained 90 FPS, physical scanout, visual quality, or latency."
+  ]
+}
