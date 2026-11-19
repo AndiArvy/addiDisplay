@@ -7,15 +7,27 @@ public final class PresentationClock {
     public final long leadNs;
     private long originPtsUs, originNs, lastSlot = -1;
     private boolean initialized;
+    private volatile long earliestArrivalOffsetNs = Long.MAX_VALUE;
     private int consecutiveLate;
     public volatile long lateDrops, backlogDrops, duplicateDrops, resets;
 
     public PresentationClock(int fps) {
         if (fps != 60 && fps != 90 && fps != 120) throw new IllegalArgumentException("Unsupported FPS");
         periodNs = 1_000_000_000L / fps;
-        // Native120 needs one extra refresh of jitter tolerance on the tested USB
-        // path. This is 25 ms at 120, 22 ms at 90, and 33 ms at 60, never a growing queue.
+        // Two/three refreshes tolerate arrival bursts without retaining an
+        // unbounded queue. A one-frame Wi-Fi trial caused excessive drops.
         leadNs = (fps == 120 ? 3 : 2) * periodNs;
+    }
+
+    // Only differences from the best observed arrival are meaningful: PC and
+    // Android monotonic clocks do not share an epoch. This is not one-way latency.
+    public void noteArrival(long ptsUs, long nowNs) {
+        earliestArrivalOffsetNs = Math.min(earliestArrivalOffsetNs, nowNs - ptsUs * 1000);
+    }
+
+    public long relativeDelayNs(long ptsUs, long nowNs) {
+        long offset = earliestArrivalOffsetNs;
+        return offset == Long.MAX_VALUE ? 0 : Math.max(0, nowNs - ptsUs * 1000 - offset);
     }
 
     private void anchor(long ptsUs, long nowNs) {

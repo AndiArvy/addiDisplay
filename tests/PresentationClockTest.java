@@ -37,6 +37,30 @@ public final class PresentationClockTest {
                 result=late.schedule(pts,start+i*clock.periodNs+clock.leadNs,pts);
             }
             check(result != PresentationClock.DROP && late.resets==1,"Persistent lateness must recover");
+            PresentationClock wifi = new PresentationClock(fps);
+            check(wifi.leadNs == clock.leadNs,"Wi-Fi retains the tested jitter allowance");
+            wifi.noteArrival(firstPts,start);
+            check(wifi.schedule(firstPts,start+2_000_000L,firstPts) == start+2_000_000L+wifi.leadNs,"Wi-Fi first output mapping");
+            for(int i=1;i<600;i++) {
+                // Source PTS stay on the frame grid despite variable submission
+                // and transport timing; no frame is quantized into a duplicate.
+                long pts=firstPts+(long)i*1_000_000/fps;
+                long arrival=start+i*clock.periodNs+(i%3)*1_000_000L;
+                wifi.noteArrival(pts,arrival);
+                check(wifi.schedule(pts,arrival+2_000_000L,pts)!=PresentationClock.DROP,"Wi-Fi tolerates small arrival jitter");
+            }
+            check(wifi.duplicateDrops==0,"No duplicates on a paced Wi-Fi stream");
+            long nextNs=600*clock.periodNs+100_000_000L;
+            long newest=firstPts+nextNs/1000;
+            check(wifi.schedule(newest-8*clock.periodNs/1000,start+nextNs,newest)==PresentationClock.DROP,"Discard old decoded Wi-Fi images after a stall");
+            check(wifi.schedule(newest,start+nextNs,newest)!=PresentationClock.DROP,"Resume at a fresh Wi-Fi image after a stall");
+            check(wifi.schedule(newest+1_000_000,start+nextNs+2_000_000_000L,newest+1_000_000)!=PresentationClock.DROP,"Network baseline changes cannot blank the latest image");
+            check(wifi.relativeDelayNs(newest+1_000_000,start+nextNs+2_000_000_000L)>=999_000_000L,"Relative delay measures differences without comparing clock epochs");
+            PresentationClock burst=new PresentationClock(fps);
+            burst.schedule(firstPts,start,firstPts);
+            long burstPts=firstPts+clock.periodNs/1000;
+            check(burst.schedule(burstPts,start+1_000_000L,burstPts)==start+clock.periodNs+burst.leadNs,"Arrival bursts retain evenly paced presentation deadlines");
+            check(burst.resets==0,"Small Wi-Fi bursts must not repeatedly reset the clock");
         }
         System.out.println(checks+" presentation clock checks passed");
     }

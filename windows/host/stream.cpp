@@ -3,6 +3,7 @@
 #include "encoder.hpp"
 #include "capture.hpp"
 #include "../common/quality.hpp"
+#include "../common/frame_timeline.hpp"
 #include "display.hpp"
 #include "pacing.hpp"
 #include "transport.hpp"
@@ -30,7 +31,14 @@ void receive(Channel& channel,std::span<unsigned char> bytes){channel.receive(by
 void sendPacket(Channel& channel,addi::Type type,std::span<const unsigned char> payload,UINT64 session,UINT sequence,UINT64 pts){
     if(payload.size()>addi::max_payload)throw std::runtime_error("Encoded frame exceeds protocol limit");
     auto header=addi::encode({type,static_cast<UINT>(payload.size()),session,sequence,1,pts});
-    channel.send(header);channel.send(payload);
+    if(channel.usb){channel.send(header);channel.send(payload);}
+    else{
+        // Submit one TCP frame instead of splitting each header into a tiny TLS
+        // record/packet at the relay. USB retains its existing transfer framing.
+        std::vector<unsigned char> packet;packet.reserve(header.size()+payload.size());
+        packet.insert(packet.end(),header.begin(),header.end());packet.insert(packet.end(),payload.begin(),payload.end());
+        channel.send(packet);
+    }
 }
 std::wstring findDisplay(bool print){
     std::wstring found;
@@ -174,6 +182,11 @@ int main(int argc,char** argv){
                     setsockopt(client.socket,SOL_SOCKET,SO_SNDTIMEO,reinterpret_cast<char*>(&sendTimeout),sizeof(sendTimeout));
                     setsockopt(client.socket,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<char*>(&readTimeout),sizeof(readTimeout));
                     setsockopt(client.socket,IPPROTO_TCP,TCP_NODELAY,reinterpret_cast<char*>(&noDelay),sizeof(noDelay));
+                    if(controlledTcp){
+                        int sendBuffer=32768;
+                        if(setsockopt(client.socket,SOL_SOCKET,SO_SNDBUF,reinterpret_cast<const char*>(&sendBuffer),sizeof(sendBuffer)))
+                            throw std::runtime_error("Cannot bound native Wi-Fi send buffer");
+                    }
                 }else{
                     client.usb->handshakeRead(true);
                     std::array<unsigned char,40> prelude{};std::copy(token.begin(),token.end(),prelude.begin());
@@ -208,7 +221,7 @@ int main(int argc,char** argv){
                 ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;
                 winrt::check_hresult(D3D11CreateDevice(gpu.Get(),D3D_DRIVER_TYPE_UNKNOWN,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                     nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context));
-                addi::Encoder encoder(device.Get(),width,height,fps,true,fps==120,false,addi::qualityBitrate(quality,width));
+                addi::Encoder encoder(device.Get(),width,height,fps,true,fps==120,controlledTcp,addi::qualityBitrate(quality,width));
                 DetachOnExit detach;std::unique_ptr<MonitorCapture> capture;
                 ComPtr<ID3D11RenderTargetView> rtv;
                 if(pattern)winrt::check_hresult(device->CreateRenderTargetView(encoder.texture(),nullptr,&rtv));
@@ -225,9 +238,9 @@ int main(int argc,char** argv){
                 sendPacket(client,addi::Type::config,config,session,sequence++,0);
                 std::cout<<"Connected: "<<width<<'x'<<height<<" @ "<<fps<<" HEVC"<<std::endl;
                 std::cout<<"Encoder: async slots="<<encoder.capacity()<<" preset="<<(fps==120?"P1":"P3")
-                    <<" multi_pass="<<encoder.multiPass()<<" pacing=high_resolution quality="<<quality<<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
+                    <<" multi_pass="<<encoder.multiPass()<<" gop=infinite pacing=slot_grid quality="<<quality<<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
                 struct Statistics {
-                    UINT64 frames=0,bytes=0,captured=0,previousFrames=0,previousCaptured=0;
+                    UINT64 frames=0,bytes=0,captured=0,previousFrames=0,previousCaptured=0,keyframes=0;
                     double encodeMs=0,submitMs=0,sendMs=0,copyMs=0;
                     std::atomic<UINT64> dropped=0;
                     Clock::time_point start=Clock::now(),lastReport=start;
@@ -238,6 +251,7 @@ int main(int argc,char** argv){
                     auto sendStart=Clock::now();sendPacket(*channel,addi::Type::video,output.bytes,session,sequence++,output.timestamp);
                     stats->sendMs+=std::chrono::duration<double,std::milli>(Clock::now()-sendStart).count();
                     ++stats->frames;stats->bytes+=output.bytes.size();if(output.fresh)++stats->captured;
+                    if(output.keyframe)++stats->keyframes;
                     stats->encodeMs+=output.latencyMs;stats->submitMs+=output.submitMs;stats->copyMs+=output.timings.copyMs;
                     auto now=Clock::now();
                     if(now-stats->lastReport>std::chrono::seconds(3)){
@@ -248,30 +262,32 @@ int main(int argc,char** argv){
                             <<" recent_fps="<<sent/interval<<" recent_capture_fps="<<fresh/interval
                             <<" repeated_fps="<<(sent-fresh)/interval<<" encode_ms="<<stats->encodeMs/sent
                             <<" submit_ms="<<stats->submitMs/sent<<" copy_ms="<<stats->copyMs/sent<<" send_ms="<<stats->sendMs/sent
-                            <<" dropped_raw="<<stats->dropped.load()<<" Mbps="<<stats->bytes*8/elapsed/1e6<<std::endl;
+                            <<" dropped_raw="<<stats->dropped.load()<<" keyframes="<<stats->keyframes<<" Mbps="<<stats->bytes*8/elapsed/1e6<<std::endl;
                         stats->previousFrames=stats->frames;stats->previousCaptured=stats->captured;
                         stats->encodeMs=stats->submitMs=stats->copyMs=stats->sendMs=0;stats->lastReport=now;
                     }
                 });
-                UINT64 submitted=0;auto start=Clock::now(),nextFrame=start;
-                auto period=std::chrono::nanoseconds(1000000000/fps);FramePacer pacer;
+                UINT64 submitted=0;auto start=Clock::now();
+                addi::FrameTimeline timeline(fps);FramePacer pacer;
                 while(!stopping&&(!control||!control->stopped)){
                     encoder.check();
                     if(seconds>0&&Clock::now()-hostStart>std::chrono::seconds(seconds))break;
-                    pacer.waitUntil(nextFrame);
-                    auto now=Clock::now();nextFrame+=period;
-                    if(now-nextFrame>period)nextFrame=now+period;
+                    pacer.waitUntil(start+std::chrono::nanoseconds(timeline.deadlineNs()));
+                    auto elapsedNs=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
+                    UINT64 pts=timeline.take(elapsedNs);
                     winrt::Windows::Graphics::Capture::Direct3D11CaptureFrame frame{nullptr};ComPtr<ID3D11Texture2D> texture;
                     if(pattern){
                         float color[]={float((submitted%fps))/fps,0.15f,float((submitted/(fps*2))%2)*0.7f,1};
                         context->ClearRenderTargetView(rtv.Get(),color);
                     }else{
-                        // Allow a small callback jitter window before repeating an old image.
-                        frame=capture->next(std::chrono::milliseconds(submitted?2:100));
+                        // The latest-frame mailbox is already populated by WGC.
+                        // A nominal 2 ms condition-variable wait can occupy a full
+                        // Windows timer tick on an unchanged desktop and miss the
+                        // next deadline. Only startup needs to wait for an image.
+                        frame=capture->next(std::chrono::milliseconds(submitted?0:100));
                         if(frame)texture=MonitorCapture::texture(frame);
                         else if(!submitted){if(Clock::now()-start>std::chrono::seconds(10))throw std::runtime_error("No desktop frames captured");continue;}
                     }
-                    UINT64 pts=std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count();
                     // On backpressure, discard this obsolete raw frame before encoding.
                     // Compressed frames are always delivered in submission order.
                     if(encoder.submit(texture.Get(),pts,submitted==0,pattern||bool(frame)))++submitted;

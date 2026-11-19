@@ -28,6 +28,8 @@ public:
     struct Output {
         std::vector<unsigned char> bytes;
         UINT64 timestamp=0;
+        bool keyframe=false;
+        UINT averageQp=0;
         bool fresh=false;
         double submitMs=0,latencyMs=0;
         Timings timings;
@@ -109,6 +111,8 @@ private:
         nvcheck(api_.nvEncLockBitstream(session_,&lock),"Lock bitstream");
         now=Clock::now();slot.timings.lockMs=std::chrono::duration<double,std::milli>(now-mark).count();mark=now;
         Output result;result.timestamp=slot.timestamp;result.fresh=slot.fresh;
+        result.keyframe=lock.pictureType==NV_ENC_PIC_TYPE_IDR||lock.pictureType==NV_ENC_PIC_TYPE_I;
+        result.averageQp=lock.frameAvgQP;
         try {
             auto* begin=static_cast<unsigned char*>(lock.bitstreamBufferPtr);result.bytes.assign(begin,begin+lock.bitstreamSizeInBytes);
         }catch(...){api_.nvEncUnlockBitstream(session_,slot.output);throw;}
@@ -134,7 +138,7 @@ private:
         }catch(...){std::lock_guard lock(mutex_);failure_=std::current_exception();ready_.notify_all();}
     }
 public:
-    Encoder(ID3D11Device* device,UINT width,UINT height,UINT fps,bool asynchronous=false,bool fastPreset=false,bool singlePass=false,UINT bitrate=0)
+    Encoder(ID3D11Device* device,UINT width,UINT height,UINT fps,bool asynchronous=false,bool fastPreset=false,bool singlePass=false,UINT bitrate=0,UINT gopLength=NVENC_INFINITE_GOPLENGTH)
         :asynchronous_(asynchronous),slotCount_(asynchronous?4:1),width_(width),height_(height),fps_(fps),bitrate_(bitrate?bitrate:(width>2000?40000000u:24000000u)){
         if(bitrate_<8000000u||bitrate_>120000000u)throw std::invalid_argument("Encoder bitrate must be between 8 and 120 Mbps");
         try {
@@ -148,7 +152,10 @@ public:
             auto presetId=fastPreset?NV_ENC_PRESET_P1_GUID:NV_ENC_PRESET_P3_GUID;
             NV_ENC_PRESET_CONFIG preset{};preset.version=NV_ENC_PRESET_CONFIG_VER;preset.presetCfg.version=NV_ENC_CONFIG_VER;
             nvcheck(api_.nvEncGetEncodePresetConfigEx(session_,NV_ENC_CODEC_HEVC_GUID,presetId,NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY,&preset),"HEVC preset");
-            auto config=preset.presetCfg;config.profileGUID=NV_ENC_HEVC_PROFILE_MAIN_GUID;config.gopLength=fps*2;config.frameIntervalP=1;
+            // All current transports deliver every compressed reference frame or
+            // reconnect with a new encoder. Periodic IDRs spend a single-frame
+            // VBV budget on a full image and cause recurring quality pulses.
+            auto config=preset.presetCfg;config.profileGUID=NV_ENC_HEVC_PROFILE_MAIN_GUID;config.gopLength=gopLength;config.frameIntervalP=1;
             config.rcParams.rateControlMode=NV_ENC_PARAMS_RC_CBR;
             config.rcParams.averageBitRate=bitrate_;config.rcParams.maxBitRate=bitrate_;
             config.rcParams.vbvBufferSize=config.rcParams.averageBitRate/fps;config.rcParams.vbvInitialDelay=config.rcParams.vbvBufferSize;

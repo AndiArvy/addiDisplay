@@ -1,6 +1,7 @@
 package dev.addidisplay
 
 import android.content.Context
+import android.net.wifi.WifiManager
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -56,7 +57,7 @@ object WifiCredentials {
 
 object WifiConnection {
     data class Session(val connection:StreamConnection,val token:String,val divisor:Int,val fps:Int)
-    fun open(pairing:WifiPairing,model:String,pending:(Socket?)->Unit):Session {
+    fun open(appContext:Context,pairing:WifiPairing,model:String,pending:(Socket?)->Unit):Session {
         // The out-of-band QR pins the exact self-signed PC certificate. Public
         // CA/hostname trust cannot authenticate this private local identity.
         val trust=object:X509TrustManager {
@@ -72,9 +73,17 @@ object WifiConnection {
         val context=SSLContext.getInstance("TLS").apply {init(null,arrayOf<TrustManager>(trust),null)}
         val socket=context.socketFactory.createSocket() as SSLSocket
         pending(socket)
+        var wifiLock:WifiManager.WifiLock?=null
         try{
+            // Avoid Wi-Fi power-save batching during this foreground stream.
+            // Android activates this mode only while the screen/app are active.
+            // Devices that reject the hint can still use the encrypted stream.
+            wifiLock=try{appContext.applicationContext.getSystemService(WifiManager::class.java)
+                .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY,"addiDisplay:stream").apply {
+                    setReferenceCounted(false);acquire()
+                }}catch(error:RuntimeException){android.util.Log.w("addiDisplay","Low-latency Wi-Fi mode unavailable",error);null}
             socket.enabledProtocols=socket.supportedProtocols.filter {it=="TLSv1.2"||it=="TLSv1.3"}.toTypedArray()
-            socket.tcpNoDelay=true;socket.soTimeout=8000;socket.receiveBufferSize=262144
+            socket.tcpNoDelay=true;socket.soTimeout=8000;socket.receiveBufferSize=65536
             socket.connect(InetSocketAddress(pairing.host,pairing.port),5000);socket.startHandshake()
             val name=model.ifEmpty {"Android"}.toByteArray(Charsets.UTF_8).take(128).toByteArray()
             val auth=ByteBuffer.allocate(38+name.size).order(ByteOrder.LITTLE_ENDIAN)
@@ -91,8 +100,11 @@ object WifiConnection {
             val token=prelude.copyOfRange(0,32).toString(Charsets.US_ASCII);b.position(32);val divisor=b.int;val fps=b.int
             require(token.length==32&&token.all {it in "0123456789abcdefABCDEF"}&&divisor in StreamProfile.divisors&&fps in StreamProfile.rates){"Invalid Wi-Fi session target"}
             socket.soTimeout=10000
-            return Session(StreamConnection(input,output,"wifi-tls"){socket.close()},token,divisor,fps)
-        }catch(error:Exception){socket.close();throw error}
+            val sessionLock=wifiLock
+            return Session(StreamConnection(input,output,"wifi-tls"){
+                try{socket.close()}finally{if(sessionLock?.isHeld==true)sessionLock.release()}
+            },token,divisor,fps)
+        }catch(error:Exception){try{socket.close()}finally{if(wifiLock?.isHeld==true)wifiLock.release()};throw error}
         finally{pending(null)}
     }
 }

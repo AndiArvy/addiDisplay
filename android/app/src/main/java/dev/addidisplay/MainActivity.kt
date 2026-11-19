@@ -268,7 +268,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                         if(found!=null){pairing=pairing.forDiscoveredPc(found.id,found.host,found.port)!!;wifiPairing=pairing;WifiCredentials.save(this@MainActivity,pairing);runOnUiThread {if(generation.get()==request){wifiAddress.setText(found.host);updateWifiSaved()}}}
                     }
                     if(generation.get()!=request)return@execute
-                    val session=WifiConnection.open(pairing,Build.MODEL){pending->pendingWifi=pending;if(generation.get()!=request)pending?.close()}
+                    val session=WifiConnection.open(this@MainActivity,pairing,Build.MODEL){pending->pendingWifi=pending;if(generation.get()!=request)pending?.close()}
                     val target=usbSelection.negotiate(session.token,session.divisor,session.fps)
                     chosen=selected.copy(divisor=target[0],fps=target[1]);sessionToken=session.token;usb=session.connection
                     runOnUiThread {if(generation.get()==request){profile=chosen;resolution.setSelection(StreamProfile.divisors.indexOf(chosen.divisor));frameRate.setSelection(StreamProfile.rates.indexOf(chosen.fps));applyProfile()}}
