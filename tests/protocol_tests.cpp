@@ -19,6 +19,9 @@ int main() {
         check(addi::qualityBitrate("balanced",2000)==24000000u);
         check(addi::qualityBitrate("balanced",2002)==40000000u);
         rejects([]{addi::qualityBitrate("unknown",3200);});
+        check(addi::qualityBitrate("wireless",3200)==12000000u);
+        check(addi::qualityBitrate("wireless",1600)==8000000u);
+        check(addi::qualityBitrate("wireless",2000)==8000000u);
         std::array<std::uint8_t,16> modeRequest{};
         addi::put(modeRequest,0,3200,4);addi::put(modeRequest,4,2136,4);
         for(unsigned scale:{1u,2u,4u})for(unsigned fps:{60u,90u,120u}){

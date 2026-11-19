@@ -96,6 +96,16 @@ internal static class Program {
         Check(Named<TextBlock>("Badge").Text=="Device detected"&&!Named<Button>("StartButton").IsEnabled,"Direct USB needs its service before Ready");
         Field("usbEnabled",true);Invoke("SyncDeviceCard");
         Check(Named<Button>("StartButton").IsEnabled,"Direct USB may start once its service is available");
+        Named<ComboBox>("Transport").SelectedIndex=2;Field("usbEnabled",false);
+        Named<ComboBox>("Devices").ItemsSource=new[]{new Tablet("wifi","wifi","Wi-Fi tablet")};Named<ComboBox>("Devices").SelectedIndex=0;
+        Named<ComboBox>("Resolution").ItemsSource=new[]{new ModeChoice("native","Native · auto size",1,0,0)};Named<ComboBox>("Resolution").SelectedIndex=0;
+        Named<ComboBox>("Quality").SelectedItem=QualityChoice.ForKey("wireless");Invoke("SyncDeviceCard");State("Ready");
+        Check(Named<Button>("StartButton").IsEnabled&&Named<Button>("StartButton").Content.ToString()=="Start Wi-Fi server","Wi-Fi can start without ADB or a USB driver");
+        Check(Named<Border>("WifiCard").Visibility==Visibility.Visible,"Wi-Fi pairing controls belong to the Wi-Fi mode");
+        Check(!Named<Button>("WifiPairButton").IsEnabled&&Named<StackPanel>("WifiPairingPanel").Visibility==Visibility.Collapsed,"Pairing secrets must stay hidden until a server is started and QR requested");
+        Check(QualityChoice.ForKey("wireless").BitrateMbps(3200)==12&&QualityChoice.ForKey("wireless").BitrateMbps(1600)==8,"Wi-Fi bitrate must match the native host");
+        Named<ComboBox>("Transport").SelectedIndex=1;Invoke("UpdateButtons");
+        Check(Named<Border>("WifiCard").Visibility==Visibility.Collapsed,"Wi-Fi controls must hide in USB modes");
         Console.WriteLine("PASS: empty, ready, connecting, streaming, pending/reverted settings, independent FPS, error recovery, navigation, compact/wide layouts, 100/125/150/200% rendering.");
         return 0;
     }

@@ -32,7 +32,7 @@ public partial class MainWindow : Window {
         if(option("--transport") is string transport)settings=settings with {Transport=transport};
         settings=settings with {Quality=QualityChoice.ForKey(option("--quality")??settings.Quality).Key};
         Quality.ItemsSource=QualityChoice.All;Quality.SelectedItem=QualityChoice.ForKey(settings.Quality);
-        Transport.ItemsSource=new[]{"USB accessory · direct","ADB · developer connection"};Transport.SelectedIndex=settings.Transport=="usb"?0:1;
+        Transport.ItemsSource=new[]{"USB accessory · direct","ADB · developer connection","Wi-Fi · local network"};Transport.SelectedIndex=settings.Transport=="usb"?0:settings.Transport=="wifi"?2:1;
         FrameRate.ItemsSource=new[]{"60 fps","90 fps","120 fps"};FrameRate.SelectedIndex=Array.IndexOf(new[]{60,90,120},settings.Fps);if(FrameRate.SelectedIndex<0)FrameRate.SelectedIndex=0;
         Loaded+=async(_,_)=>{
             await RefreshUsbStateAsync();
@@ -75,12 +75,17 @@ public partial class MainWindow : Window {
         catch(Exception error){usbStateKnown=false;DiagnosticDetail.Text=error.Message;SessionLog.Write("USB state: "+error.Message);}
         UpdateButtons();
     }
-    private async void TransportChanged(object sender,SelectionChangedEventArgs e){if(IsLoaded&&!busy){settings=settings with {Transport=Transport.SelectedIndex==0?"usb":"adb"};SaveSettings();await RefreshAsync();}}
+    private async void TransportChanged(object sender,SelectionChangedEventArgs e){if(IsLoaded&&!busy){if(IsWifi&&settings.Transport!="wifi"){Quality.SelectedItem=QualityChoice.ForKey("wireless");FrameRate.SelectedIndex=0;}settings=settings with {Transport=IsWifi?"wifi":Transport.SelectedIndex==0?"usb":"adb"};HidePairing();SaveSettings();await RefreshAsync();}}
     private async void Refresh_Click(object sender,RoutedEventArgs e)=>await RefreshAsync();
     private async Task RefreshAsync(){
         if(busy||IsHostRunning)return;busy=true;SetConnection(ConnectionState.Disconnected);UpdateButtons();
         refreshing=true;Devices.ItemsSource=null;Resolution.ItemsSource=null;
         try{
+            WifiCard.Visibility=IsWifi?Visibility.Visible:Visibility.Collapsed;
+            if(IsWifi){
+                RefreshWifiAddresses();Devices.ItemsSource=new[]{new Tablet("wifi","wifi","Wi-Fi tablet")};Devices.SelectedIndex=0;
+                refreshing=false;await LoadDeviceAsync();return;
+            }
             if(Transport.SelectedIndex==0){
                 var usbResult=await RunAsync(Path.Combine(root,"addi-host.exe"),new[]{"--usb-list"});
                 if(usbResult.Code!=0)throw new Exception(usbResult.Output.Trim());
@@ -109,11 +114,11 @@ public partial class MainWindow : Window {
         int version=++selectionVersion;
         Resolution.ItemsSource=null;UpdateButtons();
         if(Devices.SelectedItem is not Tablet tablet){Resolution.ItemsSource=null;SyncDeviceCard();return;}
-        if(tablet.UsbPath!=null){
+        if(tablet.UsbPath!=null||tablet.State=="wifi"){
             Resolution.ItemsSource=new[]{new ModeChoice("native","Native · auto size",1,0,0),new ModeChoice("half","Half · auto size",2,0,0),new ModeChoice("quarter","Quarter · auto size",4,0,0)};
             Resolution.SelectedItem=Resolution.Items.Cast<ModeChoice>().FirstOrDefault(m=>m.Key==settings.Resolution)??Resolution.Items[0];
-            DeviceDetail.Text=tablet.Accessory?"USB accessory connected · approve the tablet's USB prompt if requested.":"Direct USB startup interface ready · the tablet switches to accessory mode when started.";
-            Status.Text="Install the bundled Android APK once, then start the display and allow its USB accessory prompt.";UpdateButtons();return;
+            DeviceDetail.Text=tablet.State=="wifi"?"Native size is reported by Android when the paired tablet connects.":tablet.Accessory?"USB accessory connected · approve the tablet's USB prompt if requested.":"Direct USB startup interface ready · the tablet switches to accessory mode when started.";
+            Status.Text=tablet.State=="wifi"?"Start the Wi-Fi server, then scan its pairing QR using addiDisplay on Android.":"Install the bundled Android APK once, then start the display and allow its USB accessory prompt.";UpdateButtons();return;
         }
         if(tablet.State!="device"){DeviceDetail.Text=tablet.State=="unauthorized"?"Unlock your tablet and allow USB debugging, then refresh.":"Tablet is offline. Reconnect USB, then refresh.";Resolution.ItemsSource=null;UpdateButtons();return;}
         try{
@@ -129,35 +134,44 @@ public partial class MainWindow : Window {
     }
     private async void Start_Click(object sender,RoutedEventArgs e)=>await StartAsync();
     private async Task StartAsync(){
-        if(busy||(Transport.SelectedIndex==0&&!usbEnabled)||Devices.SelectedItem is not Tablet tablet||(tablet.State!="device"&&tablet.State!="usb")||Resolution.SelectedItem is not ModeChoice mode)return;
+        if(busy||(Transport.SelectedIndex==0&&!usbEnabled)||Devices.SelectedItem is not Tablet tablet||(tablet.State!="device"&&tablet.State!="usb"&&tablet.State!="wifi")||Resolution.SelectedItem is not ModeChoice mode)return;
         busy=true;SetConnection(IsHostRunning?ConnectionState.Reconnecting:ConnectionState.Connecting);UpdateButtons();
         try{
             await StopCoreAsync();int fps=new[]{60,90,120}[Math.Max(0,FrameRate.SelectedIndex)];
-            settings=new(tablet.Serial,mode.Key,fps,tablet.UsbPath!=null?"usb":"adb",SelectedQuality.Key);Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(settingsPath,JsonSerializer.Serialize(settings));
+            settings=new(tablet.Serial,mode.Key,fps,IsWifi?"wifi":tablet.UsbPath!=null?"usb":"adb",SelectedQuality.Key);Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(settingsPath,JsonSerializer.Serialize(settings));
             string apk=Path.Combine(root,"addiDisplay.apk"),hostPath=Path.Combine(root,"addi-host.exe");
             if(!File.Exists(hostPath)||!File.Exists(apk))throw new Exception("Application files are missing. Extract the complete addiDisplay package.");
-            Status.Text="Preparing the tablet…";
-            if(tablet.UsbPath==null){
+            Status.Text=IsWifi?"Starting the encrypted Wi-Fi server…":"Preparing the tablet…";
+            if(tablet.UsbPath==null&&!IsWifi){
                 var package=await Adb(tablet.Serial,"shell","dumpsys","package","dev.addidisplay");
-                if(!package.Contains("versionName=0.3.1"))await Adb(tablet.Serial,"install","-r",apk);
+                if(!package.Contains("versionName=0.7.0"))await Adb(tablet.Serial,"install","-r",apk);
             }
             string token=Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
             var info=new ProcessStartInfo(hostPath){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             info.ArgumentList.Add("--token");info.ArgumentList.Add(token);
             info.ArgumentList.Add("--quality");info.ArgumentList.Add(settings.Quality);
             if(tablet.UsbPath!=null){foreach(string argument in new[]{"--usb","--usb-path",tablet.UsbPath,"--resolution",mode.Key,"--fps",fps.ToString()})info.ArgumentList.Add(argument);}
-            var ready=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if(IsWifi){info.ArgumentList.Add("--port");info.ArgumentList.Add("0");info.ArgumentList.Add("--control");}
+            var ready=new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
             var running=new Process {StartInfo=info,EnableRaisingEvents=true};
-            running.OutputDataReceived+=(_,e)=>{if(e.Data==null)return;SessionLog.Write(e.Data);if(e.Data.StartsWith("Listening"))ready.TrySetResult();Dispatcher.BeginInvoke(()=>ProcessLine(e.Data,false,running));};
+            running.OutputDataReceived+=(_,e)=>{if(e.Data==null)return;SessionLog.Write(e.Data);if(e.Data.StartsWith("Listening")){var port=Regex.Match(e.Data,@"loopback:(\d+)");ready.TrySetResult(port.Success?int.Parse(port.Groups[1].Value):0);}Dispatcher.BeginInvoke(()=>ProcessLine(e.Data,false,running));};
             running.ErrorDataReceived+=(_,e)=>{if(e.Data==null)return;SessionLog.Write(e.Data);Dispatcher.BeginInvoke(()=>ProcessLine(e.Data,true,running));};
-            running.Exited+=(_,_)=>Dispatcher.BeginInvoke(()=>{if(host==running&&!busy){ResetMetrics();SetConnection(ConnectionState.Error);Status.Text="Streaming stopped unexpectedly. Check your USB connection, then try again.";UpdateButtons();}});
-            if(!running.Start())throw new Exception("Could not start the Windows server");host=running;activeSerial=tablet.UsbPath==null?tablet.Serial:null;running.BeginOutputReadLine();running.BeginErrorReadLine();
-            await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            running.Exited+=(_,_)=>Dispatcher.BeginInvoke(()=>{if(host==running&&!busy){ResetMetrics();SetConnection(ConnectionState.Error);Status.Text="Streaming stopped unexpectedly. Check the connection, then try again.";UpdateButtons();}});
+            if(!running.Start())throw new Exception("Could not start the Windows server");host=running;activeSerial=tablet.UsbPath==null&&!IsWifi?tablet.Serial:null;running.BeginOutputReadLine();running.BeginErrorReadLine();
+            int localPort=await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if(IsWifi){
+                wifiIdentity??=WifiIdentity.LoadOrCreate(SessionLog.DirectoryPath);
+                wifi=new WifiServer(wifiIdentity,localPort,token,mode.Divisor,fps,WifiEvent);
+                activeResolution=mode.Key;activeFps=fps;activeDevice=tablet.Serial;
+                SetConnection(ConnectionState.Ready);WifiStatus.Text="Server running · waiting for the paired tablet";
+                Status.Text="Wi-Fi server ready. Open addiDisplay on Android and scan the pairing QR, or reconnect to the saved PC.";
+                SessionLog.Write("Wi-Fi server started (TLS, local-network discovery)");return;
+            }
             if(tablet.UsbPath!=null){Status.Text="Waiting for the tablet's USB accessory permission. Allow addiDisplay on its screen.";SessionLog.Write($"Requested USB accessory {mode.Key} @ {fps}");return;}
             await Adb(tablet.Serial,"reverse","tcp:27183","tcp:27183");await Adb(tablet.Serial,"shell","input","keyevent","KEYCODE_WAKEUP");await Adb(tablet.Serial,"shell","am","force-stop","dev.addidisplay");
             await Adb(tablet.Serial,"shell","am","start","-W","-n","dev.addidisplay/.MainActivity","--es","token",token,"--es","resolution",mode.Key,"--ei","fps",fps.ToString());
             if(connectionState is ConnectionState.Connecting or ConnectionState.Reconnecting)Status.Text="Waiting for the tablet. Unlock its screen if needed...";SessionLog.Write($"Requested {mode.Key} {mode.Width}x{mode.Height} @ {fps}; tablet={tablet.Serial}");
-        }catch(Exception e){try{await StopCoreAsync();}catch(Exception cleanup){SessionLog.Write("Cleanup: "+cleanup.Message);}SetConnection(ConnectionState.Error);Status.Text="Could not start streaming. Check the tablet permission prompt and USB connection.";DiagnosticDetail.Text=e.Message;SessionLog.Write("Start failed: "+e.Message);}
+        }catch(Exception e){try{await StopCoreAsync();}catch(Exception cleanup){SessionLog.Write("Cleanup: "+cleanup.Message);}SetConnection(ConnectionState.Error);Status.Text=IsWifi?"Could not start the Wi-Fi server. Open Diagnostics for details.":"Could not start streaming. Check the tablet permission prompt and USB connection.";DiagnosticDetail.Text=e.Message;SessionLog.Write("Start failed: "+e.Message);}
         finally{busy=false;UpdateButtons();}
     }
     private void ProcessLine(string line,bool error,Process owner){
@@ -166,7 +180,7 @@ public partial class MainWindow : Window {
             var encoding=Regex.Match(line,@"quality=(\w+) bitrate_mbps=(\d+)");
             if(encoding.Success)EncodingDetail.Text=$"Image quality: {QualityChoice.ForKey(encoding.Groups[1].Value).Label} · target {encoding.Groups[2].Value} Mbps";
         }
-        if(error){ResetMetrics();SetConnection(ConnectionState.Error);Status.Text="The stream was interrupted. Check the USB cable and tablet, then try again.";DiagnosticDetail.Text=line.Replace("Session: ","");UpdateButtons();return;}
+        if(error){ResetMetrics();SetConnection(IsWifi&&wifi!=null?ConnectionState.Ready:ConnectionState.Error);Status.Text=IsWifi?"Wi-Fi stream interrupted. Keep the Android app open to reconnect, or check the local network.":"The stream was interrupted. Check the USB cable and tablet, then try again.";DiagnosticDetail.Text=line.Replace("Session: ","");UpdateButtons();return;}
         if(line.StartsWith("Connected: ")){
             activeResolution=(Resolution.SelectedItem as ModeChoice)?.Key;activeFps=settings.Fps;activeDevice=(Devices.SelectedItem as Tablet)?.Serial;SetConnection(ConnectionState.Streaming);ActiveTarget.Text=line[11..].Replace(" HEVC","");Status.Text="Your tablet is an extended Windows display. Drag a window onto it.";
             var target=Regex.Match(line,@"Connected: (\d+)x(\d+) @ (\d+) HEVC");
@@ -176,9 +190,9 @@ public partial class MainWindow : Window {
             }
             TargetFps.Text=activeFps.ToString();UpdateButtons();
         }
-        if(Transport.SelectedIndex==0){
+        if(Transport.SelectedIndex==0||IsWifi){
             var dimensions=Regex.Match(line,@"Tablet: native_width=(\d+) native_height=(\d+)");
-            if(dimensions.Success){var key=(Resolution.SelectedItem as ModeChoice)?.Key??settings.Resolution;Resolution.ItemsSource=ModeChoice.ForSize(int.Parse(dimensions.Groups[1].Value),int.Parse(dimensions.Groups[2].Value));Resolution.SelectedItem=Resolution.Items.Cast<ModeChoice>().First(m=>m.Key==key);DeviceDetail.Text=$"USB accessory · {dimensions.Groups[1].Value} × {dimensions.Groups[2].Value} native";}
+            if(dimensions.Success){var key=(Resolution.SelectedItem as ModeChoice)?.Key??settings.Resolution;Resolution.ItemsSource=ModeChoice.ForSize(int.Parse(dimensions.Groups[1].Value),int.Parse(dimensions.Groups[2].Value));Resolution.SelectedItem=Resolution.Items.Cast<ModeChoice>().First(m=>m.Key==key);DeviceDetail.Text=$"{(IsWifi?"Wi-Fi":"USB accessory")} · {dimensions.Groups[1].Value} × {dimensions.Groups[2].Value} native";}
         }
         var fps=Regex.Match(line,@"\brecent_fps=([\d.]+)");if(!fps.Success)fps=Regex.Match(line,@"\bavg_fps=([\d.]+)");
         if(fps.Success&&double.TryParse(fps.Groups[1].Value,CultureInfo.InvariantCulture,out double value))ActualFps.Text=$"{value:F1}";
@@ -187,6 +201,7 @@ public partial class MainWindow : Window {
     }
     private async void Stop_Click(object sender,RoutedEventArgs e){if(busy)return;busy=true;Status.Text="Stopping the stream…";UpdateButtons();try{await StopCoreAsync();Status.Text="Display stopped. You can reconnect whenever you're ready.";SetConnection(ReadyState);}catch(Exception error){SetConnection(ConnectionState.Error);Status.Text="Could not stop streaming. Open diagnostics for details.";DiagnosticDetail.Text=error.Message;}finally{busy=false;UpdateButtons();}}
     private async Task StopCoreAsync(){
+        HidePairing();if(wifi!=null){var server=wifi;wifi=null;await server.DisposeAsync();WifiStatus.Text="Wi-Fi server stopped";}
         var running=host;
         if(running!=null){
             if(!running.HasExited){using var signal=EventWaitHandle.OpenExisting($"Local\\addiDisplayStop-{running.Id}");signal.Set();await running.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));}
@@ -233,6 +248,6 @@ public partial class MainWindow : Window {
     private void Logs_Click(object sender,RoutedEventArgs e){Directory.CreateDirectory(SessionLog.DirectoryPath);Process.Start(new ProcessStartInfo("explorer.exe",SessionLog.DirectoryPath){UseShellExecute=true});}
     private async void OnClosing(object? sender,CancelEventArgs e){
         if(closing)return;e.Cancel=true;if(busy){Status.Text="Please wait for the current operation to finish.";return;}
-        busy=true;UpdateButtons();try{await StopCoreAsync();SaveWindow();closing=true;Close();}catch(Exception error){SessionLog.Write("Closing: "+error.Message);Status.Text="Could not stop the server: "+error.Message;busy=false;UpdateButtons();}
+        busy=true;UpdateButtons();try{await StopCoreAsync();SaveWindow();wifiIdentity?.Dispose();wifiIdentity=null;closing=true;_=Dispatcher.BeginInvoke(Close);}catch(Exception error){SessionLog.Write("Closing: "+error.Message);Status.Text="Could not stop the server: "+error.Message;busy=false;UpdateButtons();}
     }
 }

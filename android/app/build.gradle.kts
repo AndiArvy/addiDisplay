@@ -18,8 +18,8 @@ android {
         applicationId = "dev.addidisplay"
         minSdk = 31
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.3.1"
+        versionCode = 7
+        versionName = "0.7.0"
         testInstrumentationRunner = "dev.addidisplay.ProfileChangeInstrumentation"
     }
     compileOptions {
@@ -30,3 +30,7 @@ android {
     sourceSets.getByName("main").res.srcDir(brandingResources)
 }
 tasks.named("preBuild") { dependsOn(generateBrandingResources) }
+dependencies {
+    implementation("androidx.core:core:1.15.0")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+}

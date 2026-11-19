@@ -70,19 +70,19 @@ inline std::shared_ptr<addi::usb::Device> connectNativeUsb(const std::wstring& s
     }
     throw std::runtime_error("USB accessory unavailable. Install the direct USB driver and reconnect the tablet.");
 }
-class UsbSessionControl {
+class SessionControl {
 public:
     std::atomic<bool> stopped=false;
 private:
     Channel& channel_;
     std::thread worker_;
 public:
-    explicit UsbSessionControl(Channel& channel):channel_(channel),worker_([this]{
+    explicit SessionControl(Channel& channel):channel_(channel),worker_([this]{
         try {
             std::array<unsigned char,addi::header_size> wire{};channel_.receive(wire);auto header=addi::decode(wire);
-            if(header.type!=addi::Type::stop||header.payload_size)throw std::runtime_error("Unexpected USB control packet");
+            if(header.type!=addi::Type::stop||header.payload_size)throw std::runtime_error("Unexpected stream control packet");
         }catch(...){}
         stopped=true;
     }){}
-    ~UsbSessionControl(){stopped=true;channel_.usb->cancelRead();if(worker_.joinable())worker_.join();}
+    ~SessionControl(){stopped=true;if(channel_.usb)channel_.usb->cancelRead();else shutdown(channel_.socket,SD_RECEIVE);if(worker_.joinable())worker_.join();}
 };
