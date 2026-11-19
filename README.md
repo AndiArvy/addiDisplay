@@ -1,6 +1,6 @@
 # addiDisplay
 
-**0.7.0 adds encrypted local Wi-Fi streaming, QR pairing, nearby-PC discovery, and saved reconnects.** The prepared wireless preview is `out/app/addiDisplay-0.7.0/addiDisplay.exe`, with `addiDisplay.apk` beside it. Install both updated apps, choose Wi-Fi in Windows Settings and on Android, start the PC server, and scan its pairing QR. See the [Wi-Fi setup and verification notes](docs/wifi-0.7.0.md). Automated loopback/native-encoder checks pass; the first real Android Wi-Fi test is still pending. The Wi-Fi quality option targets 12/8 Mbps for initial network testing.
+**0.7.0 adds encrypted local Wi-Fi streaming, QR pairing, nearby-PC discovery, and saved reconnects.** The prepared wireless preview is `out/app/addiDisplay-0.7.0/addiDisplay.exe`, with `addiDisplay.apk` beside it. Install both updated apps, choose Wi-Fi in Windows Settings and on Android, start the PC server, and scan its pairing QR. See the [Wi-Fi setup notes](docs/wifi-0.7.0.md) and [reachability/reconnect repair with live Vivo results](docs/wifi-repair-2026-11-19.md). Public-network access is an explicit local-subnet opt-in; LAN/hotspot addresses take precedence over VPNs. A real encrypted Wi-Fi stream now passes a 176-second same-session observation after fixing the five-second control timeout. The Wi-Fi quality option targets 12/8 Mbps.
 
 USB and local Wi-Fi extended-desktop app for this Windows PC and Android. The default build is `out/app/addiDisplay/addiDisplay.exe`; the Android APK is beside it as `addiDisplay.apk`.
 

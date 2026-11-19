@@ -11,11 +11,12 @@ public partial class MainWindow {
     private WifiServer? wifi;
     private bool IsWifi=>Transport.SelectedIndex==2;
     private string? pairingCode;
+    private void WifiPublicAccessChanged(object sender,RoutedEventArgs e){if(IsLoaded&&!busy){settings=settings with {AllowPublicWifi=WifiPublicAccess.IsChecked==true};SaveSettings();}}
     private void WifiAddresses_Click(object sender,RoutedEventArgs e){HidePairing();RefreshWifiAddresses();}
     private void RefreshWifiAddresses(){
         var old=WifiAddress.SelectedItem as string;var addresses=WifiIdentity.Addresses();
         WifiAddress.ItemsSource=addresses;WifiAddress.SelectedItem=addresses.Contains(old)?old:addresses.FirstOrDefault();
-        WifiHelp.Text=addresses.Length==0?"Connect this PC to your local network. Wi-Fi needs a reachable IPv4 address.":"Connect both devices to the same local network. Start the Wi-Fi server, then scan its pairing QR in the Android app. A cable and USB debugging are not required.";
+        WifiHelp.Text=addresses.Length==0?"Connect this PC to your local network. Wi-Fi needs a reachable IPv4 address.":"Choose the PC's Wi-Fi, Ethernet, or hotspot address. VPN addresses are listed last. Allow Wi-Fi through Firewall, start the server, then scan its QR on Android.";
     }
     private void HidePairing(){pairingCode=null;WifiQr.Source=null;WifiPairingPanel.Visibility=Visibility.Collapsed;}
     private void WifiPair_Click(object sender,RoutedEventArgs e){
@@ -44,11 +45,12 @@ public partial class MainWindow {
     private async void WifiFirewall_Click(object sender,RoutedEventArgs e){
         if(busy)return;busy=true;UpdateButtons();
         try{
+            bool allowPublic=WifiPublicAccess.IsChecked==true;
             var start=new ProcessStartInfo("powershell.exe") {UseShellExecute=true,Verb="runas",WindowStyle=ProcessWindowStyle.Hidden,
-                Arguments=$"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(root,"tools","install-wifi-firewall.ps1")}\" -ApplicationPath \"{Path.Combine(root,"addiDisplay.exe")}\""};
+                Arguments=$"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(root,"tools","install-wifi-firewall.ps1")}\" -ApplicationPath \"{Path.Combine(root,"addiDisplay.exe")}\"{(allowPublic?" -AllowPublicNetworks":"")}"};
             using var setup=Process.Start(start)??throw new Exception("Firewall setup did not start");await setup.WaitForExitAsync();
             if(setup.ExitCode!=0)throw new Exception("Firewall setup did not finish. Allow the Windows administrator prompt and retry.");
-            Status.Text="Wi-Fi allowed for this app on Private networks and the local subnet.";
+            Status.Text=allowPublic?"Wi-Fi allowed for this app's two ports on the local subnet, on Private and Public networks.":"Wi-Fi allowed on Private networks. If Windows labels your network Public, select Allow this app on Public networks and apply again.";
         }catch(Exception error){Status.Text=error.Message;}
         finally{busy=false;UpdateButtons();}
     }
