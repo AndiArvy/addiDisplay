@@ -88,7 +88,7 @@ struct DetachOnExit {
 };
 int main(int argc,char** argv){
     try {
-        std::string token,usbPath,resolution="native",quality="balanced";bool pattern=false,list=false,directUsb=false,usbList=false;int seconds=0,targetFps=120;
+        std::string token,usbPath,resolution="native",quality="balanced";bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false;int seconds=0,targetFps=120,port=27183;
         for(int i=1;i<argc;++i){std::string a=argv[i];
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
@@ -100,11 +100,14 @@ int main(int argc,char** argv){
             else if(a=="--resolution"&&i+1<argc)resolution=argv[++i];
             else if(a=="--fps"&&i+1<argc)targetFps=std::stoi(argv[++i]);
             else if(a=="--quality"&&i+1<argc)quality=argv[++i];
+            else if(a=="--port"&&i+1<argc)port=std::stoi(argv[++i]);
+            else if(a=="--control")controlledTcp=true;
             else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--test-pattern] [--seconds N] | --list");
         }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         if(usbList){listNativeUsb();return 0;}
         addi::qualityBitrate(quality,3200); // Validate before opening any streaming resources.
+        if(port<0||port>65535)throw std::runtime_error("Invalid loopback port");
         if(resolution!="native"&&resolution!="half"&&resolution!="quarter")throw std::runtime_error("Invalid initial USB resolution");
         if(targetFps!=60&&targetFps!=90&&targetFps!=120)throw std::runtime_error("Invalid initial USB frame rate");
         if(list){findDisplay(true);
@@ -136,10 +139,13 @@ int main(int argc,char** argv){
         Socket listener(directUsb?INVALID_SOCKET:socket(AF_INET,SOCK_STREAM,IPPROTO_TCP));
         if(!directUsb){
             BOOL exclusive=TRUE;setsockopt(listener.value,SOL_SOCKET,SO_EXCLUSIVEADDRUSE,reinterpret_cast<char*>(&exclusive),sizeof(exclusive));
-            sockaddr_in address{};address.sin_family=AF_INET;address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);address.sin_port=htons(27183);
-            if(bind(listener.value,reinterpret_cast<sockaddr*>(&address),sizeof(address))||listen(listener.value,1))throw std::runtime_error("Port 27183 already in use");
+            sockaddr_in address{};address.sin_family=AF_INET;address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);address.sin_port=htons(static_cast<u_short>(port));
+            if(bind(listener.value,reinterpret_cast<sockaddr*>(&address),sizeof(address))||listen(listener.value,1))throw std::runtime_error("Loopback port already in use");
+            int addressSize=sizeof(address);if(getsockname(listener.value,reinterpret_cast<sockaddr*>(&address),&addressSize))throw std::runtime_error("Cannot read loopback port");port=ntohs(address.sin_port);
         }
-        std::cout<<(directUsb?"Listening on native USB accessory; source=":"Listening on loopback:27183; source=")<<(pattern?"TEST PATTERN":"addiDisplay extended desktop")<<std::endl;
+        if(directUsb)std::cout<<"Listening on native USB accessory; source=";
+        else std::cout<<"Listening on loopback:"<<port<<"; source=";
+        std::cout<<(pattern?"TEST PATTERN":"addiDisplay extended desktop")<<std::endl;
         std::shared_ptr<addi::usb::Device> usbDevice;
         auto hostStart=Clock::now();
         while(!stopping){
@@ -184,7 +190,7 @@ int main(int argc,char** argv){
                 if(directUsb)client.usb->handshakeRead(false);
                 auto requested=addi::requestedMode(std::span(body).subspan(32));
                 std::cout<<"Tablet: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight<<std::endl;
-                std::unique_ptr<UsbSessionControl> control;if(directUsb)control=std::make_unique<UsbSessionControl>(client);
+                std::unique_ptr<SessionControl> control;if(directUsb||controlledTcp)control=std::make_unique<SessionControl>(client);
                 UINT width=requested.width,height=requested.height,fps=requested.fps;
                 if(!pattern)addi::configureDriver(requested.nativeWidth,requested.nativeHeight);
                 ComPtr<IDXGIFactory1> factory;winrt::check_hresult(CreateDXGIFactory1(IID_PPV_ARGS(&factory)));
@@ -266,7 +272,7 @@ int main(int argc,char** argv){
                     if(frame)frame.Close();
                 }
                 encoder.finish();
-                if(directUsb)sendPacket(client,addi::Type::stop,{},0,0,0);
+                if(directUsb||controlledTcp)sendPacket(client,addi::Type::stop,{},0,0,0);
             }catch(const winrt::hresult_error& e){reportError(winrt::to_string(e.message()));}
             catch(const std::exception& e){
                 if(directUsb&&!paired&&!stopping)std::cout<<"Waiting for Android USB accessory permission/connection..."<<std::endl;

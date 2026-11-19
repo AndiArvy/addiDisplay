@@ -1,0 +1,70 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using QRCoder;
+
+namespace AddiDisplay.Server;
+
+public partial class MainWindow {
+    private WifiIdentity? wifiIdentity;
+    private WifiServer? wifi;
+    private bool IsWifi=>Transport.SelectedIndex==2;
+    private string? pairingCode;
+    private void WifiAddresses_Click(object sender,RoutedEventArgs e){HidePairing();RefreshWifiAddresses();}
+    private void RefreshWifiAddresses(){
+        var old=WifiAddress.SelectedItem as string;var addresses=WifiIdentity.Addresses();
+        WifiAddress.ItemsSource=addresses;WifiAddress.SelectedItem=addresses.Contains(old)?old:addresses.FirstOrDefault();
+        WifiHelp.Text=addresses.Length==0?"Connect this PC to your local network. Wi-Fi needs a reachable IPv4 address.":"Connect both devices to the same local network. Start the Wi-Fi server, then scan its pairing QR in the Android app. A cable and USB debugging are not required.";
+    }
+    private void HidePairing(){pairingCode=null;WifiQr.Source=null;WifiPairingPanel.Visibility=Visibility.Collapsed;}
+    private void WifiPair_Click(object sender,RoutedEventArgs e){
+        try{
+            if(wifi==null||wifiIdentity==null)throw new InvalidOperationException("Start the Wi-Fi server from Dashboard first.");
+            if(WifiAddress.SelectedItem is not string address)throw new InvalidOperationException("Select this PC's local network address first.");
+            pairingCode=wifiIdentity.PairingCode(address,wifi.ListeningPort);
+            using var generator=new QRCodeGenerator();using var data=generator.CreateQrCode(pairingCode,QRCodeGenerator.ECCLevel.M);
+            using var png=new PngByteQRCode(data);using var stream=new MemoryStream(png.GetGraphic(6));
+            var bitmap=new BitmapImage();bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;bitmap.StreamSource=stream;bitmap.EndInit();bitmap.Freeze();
+            WifiQr.Source=bitmap;WifiPairingPanel.Visibility=Visibility.Visible;
+        }catch(Exception error){Status.Text=error.Message;}
+    }
+    private void WifiCopy_Click(object sender,RoutedEventArgs e){
+        try{if(pairingCode!=null){Clipboard.SetText(pairingCode);Status.Text="Pairing code copied. Paste it into Wi-Fi pairing on Android. Keep it private.";}}
+        catch(Exception){Status.Text="The clipboard is busy. Scan the QR code instead.";}
+    }
+    private async void WifiReset_Click(object sender,RoutedEventArgs e){
+        if(busy)return;busy=true;UpdateButtons();
+        try{
+            await StopCoreAsync();wifiIdentity?.Dispose();wifiIdentity=WifiIdentity.Create();wifiIdentity.Save(SessionLog.DirectoryPath);
+            Status.Text="Wi-Fi pairing reset. Start the server and scan the new QR on each device.";SetConnection(ReadyState);
+        }catch(Exception error){DiagnosticDetail.Text=error.Message;Status.Text="Could not reset Wi-Fi pairing. Open Diagnostics.";}
+        finally{busy=false;UpdateButtons();}
+    }
+    private async void WifiFirewall_Click(object sender,RoutedEventArgs e){
+        if(busy)return;busy=true;UpdateButtons();
+        try{
+            var start=new ProcessStartInfo("powershell.exe") {UseShellExecute=true,Verb="runas",WindowStyle=ProcessWindowStyle.Hidden,
+                Arguments=$"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(root,"tools","install-wifi-firewall.ps1")}\" -ApplicationPath \"{Path.Combine(root,"addiDisplay.exe")}\""};
+            using var setup=Process.Start(start)??throw new Exception("Firewall setup did not start");await setup.WaitForExitAsync();
+            if(setup.ExitCode!=0)throw new Exception("Firewall setup did not finish. Allow the Windows administrator prompt and retry.");
+            Status.Text="Wi-Fi allowed for this app on Private networks and the local subnet.";
+        }catch(Exception error){Status.Text=error.Message;}
+        finally{busy=false;UpdateButtons();}
+    }
+    private void WifiEvent(string state,string? name){
+        Dispatcher.BeginInvoke(()=>{
+            if(wifi==null)return;
+            if(state=="connected"){
+                HidePairing();
+                DeviceName.Text=name??"Android device";ConnectionMethod.Text="Wi-Fi · encrypted local connection";
+                WifiStatus.Text="Tablet connected · encrypted stream";
+            }else if(state=="disconnected"){
+                ResetMetrics();SetConnection(ConnectionState.Ready);Status.Text="Wi-Fi tablet disconnected. Keep the Android app open to reconnect.";
+                WifiStatus.Text="Server running · waiting for the paired tablet";
+            }else if(state=="discovery-unavailable")WifiStatus.Text="Server running · discovery unavailable; use the pairing QR or saved PC address";
+            else {WifiStatus.Text="Connection interrupted · waiting for a reconnect";}
+            UpdateButtons();
+        });
+    }
+}
