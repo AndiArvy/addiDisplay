@@ -285,7 +285,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 client=connection;if(generation.get()==request)connection.start() else connection.stop()
             }catch(error:Exception){
                 logConnection("Reconnect: ${error.message}")
-                runOnUiThread {if(!isDestroyed&&generation.get()==request){connecting=false;connected=false;if(wifiMode)scheduleWifiRetry();status.text=if(wifiMode)"Wi-Fi: ${error.message}. Check the PC server, Private-network firewall access, and that both devices share a network." else error.message;showPanel();updateControls()}}
+                runOnUiThread {if(!isDestroyed&&generation.get()==request){connecting=false;connected=false;if(wifiMode)scheduleWifiRetry();status.text=if(wifiMode)"Wi-Fi: ${error.message}. Start the PC server, choose its Wi-Fi or hotspot address, and use Allow Wi-Fi through Firewall on the PC." else error.message;showPanel();updateControls()}}
             }
         }
     }
@@ -345,7 +345,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         worker.execute {
             val found=try{WifiDiscovery.find()}catch(_:Exception){emptyList()}
             runOnUiThread {if(!isDestroyed&&resumed){
-                if(found.isEmpty()){status.text="No PC found. Start its Wi-Fi server and allow the app through Windows Firewall on a Private network. You can still scan its QR.";return@runOnUiThread}
+                if(found.isEmpty()){status.text="No PC found. Start its Wi-Fi server and use Allow Wi-Fi through Firewall on the PC. Choose its Wi-Fi or hotspot address when scanning the QR.";return@runOnUiThread}
                 AlertDialog.Builder(this).setTitle("Nearby PCs").setItems(found.map {"${it.name} · ${it.host}"}.toTypedArray()){_,index->
                     val pc=found[index];val pairing=wifiPairing
                     if(pairing!=null&&pairing.id==pc.id&&pairing.port==pc.port){wifiPairing=pairing.withHost(pc.host);WifiCredentials.save(this,wifiPairing!!);wifiAddress.setText(pc.host);updateWifiSaved();autoWifi=true;connect()}

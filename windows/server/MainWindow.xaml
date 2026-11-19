@@ -40,6 +40,8 @@
        <TextBlock x:Name="WifiHelp" Text="Connect both devices to the same local network." Style="{StaticResource Description}"/>
        <Label Content="PC network _address" Target="{Binding ElementName=WifiAddress}" Foreground="{StaticResource Muted}" Padding="0,12,0,8"/>
        <ComboBox x:Name="WifiAddress" AutomationProperties.Name="PC network address"/>
+       <CheckBox x:Name="WifiPublicAccess" Content="Allow this app on Public networks (local subnet only)" Checked="WifiPublicAccessChanged" Unchecked="WifiPublicAccessChanged" Margin="0,12,0,0"/>
+       <TextBlock Text="Windows may label shared Wi-Fi or a PC hotspot Public. Select the option above if needed, then apply it with Allow Wi-Fi through Firewall. Access stays limited to this app's two ports and the local subnet." Style="{StaticResource Description}"/>
        <WrapPanel Margin="0,12,0,0"><Button x:Name="WifiPairButton" Content="Show pairing QR" Click="WifiPair_Click" Margin="0,0,12,8"/><Button Content="Refresh addresses" Click="WifiAddresses_Click" Margin="0,0,12,8"/><Button x:Name="WifiFirewallButton" Content="Allow Wi-Fi through Firewall" Click="WifiFirewall_Click" Margin="0,0,0,8"/></WrapPanel>
        <StackPanel x:Name="WifiPairingPanel" Visibility="Collapsed"><Image x:Name="WifiQr" Width="248" Height="248" HorizontalAlignment="Left" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="Private Wi-Fi pairing QR"/><TextBlock Text="Scan in addiDisplay on Android. This QR grants access to this PC's display stream; keep it private." Style="{StaticResource Description}"/><Button Content="Copy pairing code" Click="WifiCopy_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/></StackPanel>
       </StackPanel></Border>

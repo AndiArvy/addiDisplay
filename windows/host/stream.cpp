@@ -189,6 +189,13 @@ int main(int argc,char** argv){
                 paired=true;
                 if(directUsb)client.usb->handshakeRead(false);
                 auto requested=addi::requestedMode(std::span(body).subspan(32));
+                if(controlledTcp){
+                    // The bounded hello read is over. A healthy control channel
+                    // is normally idle; shutdown(SD_RECEIVE) cancels it on stop.
+                    DWORD idleTimeout=0;
+                    if(setsockopt(client.socket,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<const char*>(&idleTimeout),sizeof(idleTimeout)))
+                        throw std::runtime_error("Cannot clear authenticated TCP control idle timeout");
+                }
                 std::cout<<"Tablet: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight<<std::endl;
                 std::unique_ptr<SessionControl> control;if(directUsb||controlledTcp)control=std::make_unique<SessionControl>(client);
                 UINT width=requested.width,height=requested.height,fps=requested.fps;

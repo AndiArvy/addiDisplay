@@ -21,6 +21,7 @@ internal static class Program {
         Field("settings",new SavedSettings());
         Named<ComboBox>("Quality").SelectedIndex=0;
         Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Quality=="balanced","Old saved settings must retain the previous quality");
+        Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.AllowPublicWifi,"Legacy settings must keep Public firewall access opt-in");
         Check(QualityChoice.ForKey("unknown").Key=="balanced","Unknown saved quality must have a safe fallback");
         Check(QualityChoice.All[1].BitrateMbps(3200)==80&&QualityChoice.All[2].BitrateMbps(1600)==72,"UI quality hints must match host bitrate policy");
         void State(string state){var type=typeof(MainWindow).GetNestedType("ConnectionState",BindingFlags.NonPublic)!;Invoke("SetConnection",Enum.Parse(type,state));Invoke("UpdateButtons");}

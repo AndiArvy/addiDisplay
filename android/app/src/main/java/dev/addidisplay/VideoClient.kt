@@ -132,7 +132,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
             var lastStats=System.nanoTime();var lastDecoded=0L
             while (running) {
                 val packet = StreamWire.read(input)
-                if(packet.type==11){status("Windows stopped the USB display.",false);break}
+                if(packet.type==11){status("Windows stopped the display.",false);break}
                 if(packet.type == 10) error("Windows: " + packet.payload.toString(Charsets.UTF_8).take(1024))
                 require(packet.session == config.session && packet.generation == config.generation && packet.sequence > sequence) { "Stale stream packet" }
                 sequence = packet.sequence
