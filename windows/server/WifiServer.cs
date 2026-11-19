@@ -63,7 +63,7 @@ public sealed class WifiServer : IAsyncDisposable {
         bool ownsSession=false;
         using(remote)using(var secure=new SslStream(remote.GetStream(),false)){
             try{
-                remote.NoDelay=true;remote.SendBufferSize=65536;remote.ReceiveBufferSize=65536;
+                remote.NoDelay=true;remote.SendBufferSize=32768;remote.ReceiveBufferSize=32768;
                 using(var handshake=CancellationTokenSource.CreateLinkedTokenSource(stop.Token)){
                     handshake.CancelAfter(TimeSpan.FromSeconds(8));
                     await secure.AuthenticateAsServerAsync(new SslServerAuthenticationOptions {
@@ -83,7 +83,7 @@ public sealed class WifiServer : IAsyncDisposable {
                     string name=new string(Encoding.UTF8.GetString(nameBytes).Where(c=>!char.IsControl(c)).Take(64).ToArray());
                     if(Interlocked.CompareExchange(ref active,1,0)!=0){await secure.WriteAsync(new byte[]{1},handshake.Token);return;}
                     ownsSession=true;
-                    using var local=new TcpClient {NoDelay=true,SendBufferSize=65536,ReceiveBufferSize=65536};
+                    using var local=new TcpClient {NoDelay=true,SendBufferSize=32768,ReceiveBufferSize=32768};
                     await local.ConnectAsync(IPAddress.Loopback,nativePort,handshake.Token);
                     byte[] prelude=new byte[41];Encoding.ASCII.GetBytes(token).CopyTo(prelude,1);
                     BinaryPrimitives.WriteUInt32LittleEndian(prelude.AsSpan(33),(uint)divisor);BinaryPrimitives.WriteUInt32LittleEndian(prelude.AsSpan(37),(uint)fps);

@@ -16,6 +16,8 @@ import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
 
 class VideoClient(private val surface: Surface, private val profile: StreamProfile, private val token: String,
@@ -44,6 +46,15 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
         val scheduleLeadTotal=AtomicLong(0)
         val scheduleLeadMax=AtomicLong(0)
         val presentation=PresentationClock(profile.fps)
+        val readyDelayTotal=AtomicLong(0)
+        val readyDelayMax=AtomicLong(0)
+        val decoderQueueMax=AtomicLong(0)
+        // Bound compressed input accepted by the codec, rather than dropping
+        // reference packets or merely moving a large queue into the decoder.
+        val decoderCredits=if(usbConnection?.name=="wifi-tls")Semaphore(4) else null
+        val decoderInputMax=AtomicLong(0)
+        var arrivalDelayTotal=0L
+        var arrivalDelayMax=0L
         val rendered=RenderTiming(presentation.periodNs)
         var received = 0L
         var start = System.nanoTime()
@@ -109,20 +120,26 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                     while (running) {
                         val index = decoder.dequeueOutputBuffer(info,10000)
                         if (index >= 0) {
-                            val target=presentation.schedule(info.presentationTimeUs,System.nanoTime(),latestQueuedPts.get())
-                            if(target==PresentationClock.DROP){decoder.releaseOutputBuffer(index,false);continue}
-                            // Bound scheduled lead to the clock's two/three-frame budget. Never wait on
-                            // the UI thread or retain an unbounded queue of decoded images.
-                            while(running){
-                                val wait=target-System.nanoTime()-presentation.leadNs
-                                if(wait<=0)break
-                                LockSupport.parkNanos(minOf(wait,2_000_000L))
-                            }
-                            if(!running){decoder.releaseOutputBuffer(index,false);break}
-                            val lead=maxOf(0L,target-System.nanoTime())
-                            scheduleLeadTotal.addAndGet(lead);scheduleLeadMax.accumulateAndGet(lead,::maxOf)
-                            decoder.releaseOutputBuffer(index,target)
-                            decoded.incrementAndGet()
+                            try {
+                                val ready=System.nanoTime()
+                                decoderQueueMax.accumulateAndGet(maxOf(0L,latestQueuedPts.get()-info.presentationTimeUs),::maxOf)
+                                val target=presentation.schedule(info.presentationTimeUs,ready,latestQueuedPts.get())
+                                if(target==PresentationClock.DROP){decoder.releaseOutputBuffer(index,false);continue}
+                                val readyDelay=presentation.relativeDelayNs(info.presentationTimeUs,ready)
+                                readyDelayTotal.addAndGet(readyDelay);readyDelayMax.accumulateAndGet(readyDelay,::maxOf)
+                                // Bound scheduled lead to the clock's two/three-frame budget. Never wait on
+                                // the UI thread or retain an unbounded queue of decoded images.
+                                while(running){
+                                    val wait=target-System.nanoTime()-presentation.leadNs
+                                    if(wait<=0)break
+                                    LockSupport.parkNanos(minOf(wait,2_000_000L))
+                                }
+                                if(!running){decoder.releaseOutputBuffer(index,false);break}
+                                val lead=maxOf(0L,target-System.nanoTime())
+                                scheduleLeadTotal.addAndGet(lead);scheduleLeadMax.accumulateAndGet(lead,::maxOf)
+                                decoder.releaseOutputBuffer(index,target)
+                                decoded.incrementAndGet()
+                            } finally { decoderCredits?.release() }
                         }
                     }
                 } catch (e: Exception) { if (running) { drainFailure.set(e); try { socket?.close() } catch (_: Exception) {} } }
@@ -138,14 +155,29 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                 sequence = packet.sequence
                 if (packet.type == 5) continue
                 require(packet.type == 7 && packet.payload.isNotEmpty()) { "Unexpected video message" }
-                var index = -1
-                while (running && index < 0) { drainFailure.get()?.let { throw IllegalStateException("Decoder stopped",it) }; index = decoder.dequeueInputBuffer(10000) }
-                if (!running) break
-                val buffer = decoder.getInputBuffer(index) ?: error("No decoder input buffer")
-                require(buffer.capacity() >= packet.payload.size) { "Frame larger than decoder input buffer" }
-                buffer.clear(); buffer.put(packet.payload)
-                decoder.queueInputBuffer(index,0,packet.payload.size,packet.pts,0)
-                latestQueuedPts.set(packet.pts)
+                val arrived=System.nanoTime()
+                presentation.noteArrival(packet.pts,arrived)
+                val arrivalDelay=presentation.relativeDelayNs(packet.pts,arrived)
+                arrivalDelayTotal+=arrivalDelay;arrivalDelayMax=maxOf(arrivalDelayMax,arrivalDelay)
+                if(decoderCredits!=null){
+                    while(running&&!decoderCredits.tryAcquire(10,TimeUnit.MILLISECONDS)){
+                        drainFailure.get()?.let {throw IllegalStateException("Decoder stopped",it)}
+                    }
+                    if(!running)break
+                    decoderInputMax.accumulateAndGet((4-decoderCredits.availablePermits()).toLong(),::maxOf)
+                }
+                var queued=false
+                try {
+                    var index = -1
+                    while (running && index < 0) { drainFailure.get()?.let { throw IllegalStateException("Decoder stopped",it) }; index = decoder.dequeueInputBuffer(10000) }
+                    if (!running) break
+                    val buffer = decoder.getInputBuffer(index) ?: error("No decoder input buffer")
+                    require(buffer.capacity() >= packet.payload.size) { "Frame larger than decoder input buffer" }
+                    buffer.clear(); buffer.put(packet.payload)
+                    decoder.queueInputBuffer(index,0,packet.payload.size,packet.pts,0)
+                    queued=true
+                    latestQueuedPts.set(packet.pts)
+                } finally { if(!queued)decoderCredits?.release() }
                 received++
                 val now=System.nanoTime()
                 if(now-lastStats>=1_000_000_000L){
@@ -157,9 +189,16 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                         .put("transport",connection.name)
                         .put("outputBuffersReleased",decoded.get()).put("elapsedSeconds",elapsed).put("averageOutputFps",decoded.get()/elapsed)
                         .put("presentation",rendered.snapshot()
-                            .put("scheduler","pts-grid-v2").put("targetLeadMs",presentation.leadNs/1e6)
+                            .put("scheduler","pts-grid-v3").put("targetLeadMs",presentation.leadNs/1e6)
                             .put("meanScheduledLeadMs",scheduleLeadTotal.get()/maxOf(1L,decoded.get())/1e6)
                             .put("maxScheduledLeadMs",scheduleLeadMax.get()/1e6)
+                            .put("meanReadyDelayAboveBestArrivalMs",readyDelayTotal.get()/maxOf(1L,decoded.get())/1e6)
+                            .put("maxReadyDelayAboveBestArrivalMs",readyDelayMax.get()/1e6)
+                            .put("meanArrivalDelayAboveBestMs",arrivalDelayTotal/maxOf(1L,received)/1e6)
+                            .put("maxArrivalDelayAboveBestMs",arrivalDelayMax/1e6)
+                            .put("maxDecoderQueuedPtsMs",decoderQueueMax.get()/1000.0)
+                            .put("decoderInputLimitFrames",if(decoderCredits!=null)4 else JSONObject.NULL)
+                            .put("maxDecoderInputsInFlight",decoderInputMax.get())
                             .put("lateDrops",presentation.lateDrops).put("backlogDrops",presentation.backlogDrops)
                             .put("duplicateDrops",presentation.duplicateDrops).put("clockResets",presentation.resets))
                         .put("note","Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements.")
