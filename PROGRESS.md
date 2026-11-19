@@ -1,5 +1,10 @@
 **addiDisplay progress log**
 
+**2026-11-19 - Install Android 0.7.0 on Vivo**
+
+- User requested installation on the connected Android device. ADB found one authorized Vivo V2151 / T1 Pro 5G. Verified the packaged APK's SHA-256 against the 0.7.0 release manifest, then installed it successfully with `adb install -r`, preserving existing app data.
+- Android package-manager verification confirms `dev.addidisplay`, versionName 0.7.0, versionCode 7, minSdk 31, targetSdk 35, installed for user 0, and lastUpdateTime 2026-11-19 13:23:29. No installation failure occurred. Live Wi-Fi pairing, camera/Keystore behavior, network reachability, and real wireless streaming remain pending the cooperative device test.
+
 **2026-11-19 - Native Wi-Fi development, version 0.7.0**
 
 - User requested the complete wireless implementation before a cooperative live test and specified version .7 (interpreted as 0.7.0). Implemented a separate native LAN mode alongside USB accessory and ADB. No phone deployment, firewall installation, live LAN listener, USB-debugging change, or real-device Wi-Fi test was performed during this build task.
