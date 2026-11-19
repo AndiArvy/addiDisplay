@@ -31,6 +31,8 @@ Copy-Item -LiteralPath (Join-Path $root 'docs\usb-vivo-2026-11-19.md') -Destinat
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\usb-vivo-2026-11-19.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\wifi-0.7.0.md') -Destination $docs
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\wifi-0.7.0.json') -Destination $reports
+Copy-Item -LiteralPath (Join-Path $root 'docs\wifi-repair-2026-11-19.md') -Destination $docs
+Copy-Item -LiteralPath (Join-Path $root 'docs\reports\wifi-repair-2026-11-19.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\third-party') -Destination $docs -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\app-modes-0.2.0.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\capture-fps-2026-10-30.json') -Destination $reports

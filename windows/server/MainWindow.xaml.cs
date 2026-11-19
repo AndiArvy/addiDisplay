@@ -11,7 +11,7 @@ namespace AddiDisplay.Server;
 
 public record Tablet(string Serial,string State,string Model,string? UsbPath=null,bool Accessory=false){public override string ToString()=>Model;}
 public record UsbTablet(string Path,string Name,bool Accessory);
-public record SavedSettings(string? Serial=null,string Resolution="native",int Fps=60,string Transport="adb",string Quality="balanced");
+public record SavedSettings(string? Serial=null,string Resolution="native",int Fps=60,string Transport="adb",string Quality="balanced",bool AllowPublicWifi=false);
 public partial class MainWindow : Window {
     private readonly string root=AppContext.BaseDirectory;
     private readonly string[] arguments;
@@ -28,6 +28,7 @@ public partial class MainWindow : Window {
         Width=Math.Min(Width,SystemParameters.WorkArea.Width);Height=Math.Min(Height,SystemParameters.WorkArea.Height);
         RestoreWindow();SourceInitialized+=(_,_)=>UseDarkTitleBar();
         try{if(File.Exists(settingsPath))settings=JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(settingsPath))??new();}catch{ }
+        WifiPublicAccess.IsChecked=settings.AllowPublicWifi;
         string? option(string key){int i=Array.IndexOf(arguments,key);return i>=0&&i+1<arguments.Length?arguments[i+1]:null;}
         if(option("--transport") is string transport)settings=settings with {Transport=transport};
         settings=settings with {Quality=QualityChoice.ForKey(option("--quality")??settings.Quality).Key};
@@ -138,7 +139,7 @@ public partial class MainWindow : Window {
         busy=true;SetConnection(IsHostRunning?ConnectionState.Reconnecting:ConnectionState.Connecting);UpdateButtons();
         try{
             await StopCoreAsync();int fps=new[]{60,90,120}[Math.Max(0,FrameRate.SelectedIndex)];
-            settings=new(tablet.Serial,mode.Key,fps,IsWifi?"wifi":tablet.UsbPath!=null?"usb":"adb",SelectedQuality.Key);Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(settingsPath,JsonSerializer.Serialize(settings));
+            settings=new(tablet.Serial,mode.Key,fps,IsWifi?"wifi":tablet.UsbPath!=null?"usb":"adb",SelectedQuality.Key,settings.AllowPublicWifi);Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(settingsPath,JsonSerializer.Serialize(settings));
             string apk=Path.Combine(root,"addiDisplay.apk"),hostPath=Path.Combine(root,"addi-host.exe");
             if(!File.Exists(hostPath)||!File.Exists(apk))throw new Exception("Application files are missing. Extract the complete addiDisplay package.");
             Status.Text=IsWifi?"Starting the encrypted Wi-Fi server…":"Preparing the tablet…";

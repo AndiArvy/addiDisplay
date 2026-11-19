@@ -46,9 +46,16 @@ public sealed class WifiIdentity : IDisposable {
         return $"addidisplay://pair?v=1&host={ip}&port={port}&id={Id}&pin={Pin}&key={Convert.ToHexString(Key).ToLowerInvariant()}";
     }
     public void Dispose(){CryptographicOperations.ZeroMemory(Key);Certificate.Dispose();}
-    public static string[] Addresses()=>NetworkInterface.GetAllNetworkInterfaces()
+    public record AddressCandidate(string Address,int PrefixLength,string Adapter,bool HasGateway);
+    public static string[] PrioritizeAddresses(IEnumerable<AddressCandidate> candidates)=>candidates
+        .Where(c=>IPAddress.TryParse(c.Address,out var ip)&&ip.AddressFamily==AddressFamily.InterNetwork&&!IPAddress.IsLoopback(ip)&&!ip.Equals(IPAddress.Any)&&!ip.ToString().StartsWith("169.254.",StringComparison.Ordinal)&&ip.GetAddressBytes()[0]<224)
+        .OrderBy(c=>{
+            var octets=IPAddress.Parse(c.Address).GetAddressBytes();
+            bool local=octets[0]==10||(octets[0]==172&&octets[1] is >=16 and <=31)||(octets[0]==192&&octets[1]==168);
+            bool vpn=System.Text.RegularExpressions.Regex.IsMatch(c.Adapter,@"tailscale|wireguard|wintun|openvpn|zerotier|\bvpn\b|hyper-v",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return vpn||c.PrefixLength==32?3:local?0:2;
+        }).ThenByDescending(c=>c.HasGateway).Select(c=>c.Address).Distinct().ToArray();
+    public static string[] Addresses()=>PrioritizeAddresses(NetworkInterface.GetAllNetworkInterfaces()
         .Where(n=>n.OperationalStatus==OperationalStatus.Up&&n.NetworkInterfaceType!=NetworkInterfaceType.Loopback&&n.NetworkInterfaceType!=NetworkInterfaceType.Tunnel)
-        .SelectMany(n=>n.GetIPProperties().UnicastAddresses).Select(a=>a.Address)
-        .Where(ip=>ip.AddressFamily==AddressFamily.InterNetwork&&!IPAddress.IsLoopback(ip)&&!ip.ToString().StartsWith("169.254.",StringComparison.Ordinal))
-        .Select(ip=>ip.ToString()).Distinct().ToArray();
+        .SelectMany(n=>n.GetIPProperties().UnicastAddresses.Select(a=>new AddressCandidate(a.Address.ToString(),a.PrefixLength,n.Name+" "+n.Description,n.GetIPProperties().GatewayAddresses.Any(g=>!g.Address.Equals(IPAddress.Any))))));
 }

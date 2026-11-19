@@ -35,6 +35,18 @@ internal static class Program {
     public static async Task<int> Main(string[] args){
         try{
             string directory=Path.GetFullPath(args.FirstOrDefault()??"out/reports/wifi-tests");Directory.CreateDirectory(directory);
+            var addresses=WifiIdentity.PrioritizeAddresses(new[]{
+                new WifiIdentity.AddressCandidate("100.66.183.124",32,"Tailscale",false),
+                new WifiIdentity.AddressCandidate("10.8.0.2",24,"WireGuard VPN",false),
+                new WifiIdentity.AddressCandidate("192.168.137.1",24,"Microsoft Wi-Fi Direct Virtual Adapter",false),
+                new WifiIdentity.AddressCandidate("192.168.1.20",24,"Wi-Fi",true),
+                new WifiIdentity.AddressCandidate("169.254.1.2",16,"Unconfigured Ethernet",false),
+                new WifiIdentity.AddressCandidate("127.0.0.1",8,"Loopback",false),
+                new WifiIdentity.AddressCandidate("0.0.0.0",0,"Unspecified",false),
+                new WifiIdentity.AddressCandidate("224.0.0.1",24,"Multicast",false)});
+            Check(addresses[0]=="192.168.1.20","Prefer reachable LAN over a first-enumerated VPN address");
+            Check(addresses[1]=="192.168.137.1","Keep hotspot addresses ahead of VPNs");
+            Check(addresses.Length==4&&addresses.Contains("10.8.0.2"),"Keep explicit VPN choices while excluding non-unicast addresses");
             using var identity=WifiIdentity.Create();identity.Save(directory);
             using(var restored=WifiIdentity.LoadOrCreate(directory)){
                 Check(restored.Id==identity.Id&&restored.Pin==identity.Pin&&restored.Key.SequenceEqual(identity.Key),"DPAPI identity must survive reload");
@@ -116,18 +128,21 @@ internal static class Program {
             byte[] hello=new byte[88];"ADI1"u8.CopyTo(hello);hello[4]=1;hello[6]=1;hello[8]=48;hello[24]=1;hello[28]=1;Encoding.ASCII.GetBytes(token).CopyTo(hello,40);
             BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(72),2560);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(76),1600);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(80),4);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(84),60);
             await client.WriteAsync(hello);using var limit=new CancellationTokenSource(15000);
-            int video=0;
-            while(video<3){
+            int video=0;var flowing=Stopwatch.StartNew();
+            // The control socket can be silent throughout video playback. The
+            // old five-second hello timeout must not terminate a healthy stream.
+            while(video<3||flowing.Elapsed<TimeSpan.FromSeconds(7)){
                 byte[] header=new byte[40];await client.ReadExactlyAsync(header,limit.Token);
-                Check(header.AsSpan(0,4).SequenceEqual("ADI1"u8),"Native stream header over TLS");
-                int size=BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(8));Check(size>=0&&size<=16*1024*1024,"Bounded native payload");
+                if(!header.AsSpan(0,4).SequenceEqual("ADI1"u8))throw new Exception("Native stream header over TLS");
+                int size=BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(8));if(size<0||size>16*1024*1024)throw new Exception("Unbounded native payload");
                 byte[] payload=new byte[size];await client.ReadExactlyAsync(payload,limit.Token);
                 int type=BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(6));if(type==10)throw new Exception("Native encoder: "+Encoding.UTF8.GetString(payload));
+                if(type==11)throw new Exception("Native stream stopped while the authenticated control socket was idle");
                 if(type==6)Check(BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4))==640&&BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(8))==400,"Native negotiated dimensions over TLS");
                 if(type==7)video++;
             }
             byte[] stop=new byte[40];"ADI1"u8.CopyTo(stop);stop[4]=1;stop[6]=11;await client.WriteAsync(stop);
-            Check(video==3,"Synthetic NVENC video must arrive through TLS");
+            Check(video>=3&&flowing.Elapsed>=TimeSpan.FromSeconds(7),"Synthetic NVENC video must survive an idle control channel past the hello timeout");
             bool stopped=false;
             while(!stopped){
                 byte[] header=new byte[40];await client.ReadExactlyAsync(header,limit.Token);
