@@ -27,7 +27,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
     private val thread = Thread({ receive() }, "addi-video-receive")
     fun start() = thread.start()
     fun stop() { running = false; try { (activeConnection?:usbConnection)?.close();socket?.close() } catch (_: Exception) {} }
-    fun awaitStop() { if(thread.isAlive) thread.join(5000);check(!thread.isAlive){"Previous USB stream is still stopping. Reconnect the cable."} }
+    fun awaitStop() { if(thread.isAlive) thread.join(5000);check(!thread.isAlive){"Previous stream is still stopping. Try reconnecting."} }
     private fun hello(): ByteArray {
         require(token.length == 32 && token.all { it in "0123456789abcdefABCDEF" }) { "Start the connection from Windows first" }
         val b = ByteBuffer.allocate(88).order(ByteOrder.LITTLE_ENDIAN)
@@ -127,7 +127,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                     }
                 } catch (e: Exception) { if (running) { drainFailure.set(e); try { socket?.close() } catch (_: Exception) {} } }
             },"addi-video-output").also { it.start() }
-            status("Connected via ${if(connection.name=="usb-accessory")"USB accessory" else "ADB"}: ${profile.label}",true)
+            status("Connected via ${when(connection.name){"usb-accessory"->"USB accessory";"wifi-tls"->"Wi-Fi (encrypted)";else->"ADB"}}: ${profile.label}",true)
             var sequence = config.sequence
             var lastStats=System.nanoTime();var lastDecoded=0L
             while (running) {

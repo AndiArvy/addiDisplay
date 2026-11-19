@@ -1,4 +1,4 @@
-param([switch]$SkipNativeBuild,[switch]$SkipAndroidBuild)
+param([switch]$SkipNativeBuild,[switch]$SkipAndroidBuild,[string]$DestinationDirectory)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if(-not $SkipNativeBuild){& (Join-Path $PSScriptRoot 'build-windows.ps1')}
@@ -7,7 +7,7 @@ $env:DOTNET_CLI_HOME=Join-Path $root '.tools\dotnet'
 $env:NUGET_PACKAGES=Join-Path $root '.tools\nuget'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
 $env:DOTNET_GENERATE_ASPNET_CERTIFICATE='false'
-$destination=Join-Path $root 'out\app\addiDisplay'
+$destination=if($DestinationDirectory){[System.IO.Path]::GetFullPath($DestinationDirectory)}else{Join-Path $root 'out\app\addiDisplay'}
 New-Item -ItemType Directory -Force $destination | Out-Null
 dotnet publish (Join-Path $root 'windows\server\AddiDisplay.Server.csproj') -c Release -o $destination --nologo --self-contained false
 if($LASTEXITCODE -ne 0){throw 'Windows app build failed'}
@@ -21,7 +21,7 @@ foreach($file in @('AddiDisplay.dll','AddiDisplay.inf','AddiDisplay.cat','addiDi
     Copy-Item -LiteralPath (Join-Path $root "out\package\display\$file") -Destination $driver
 }
 foreach($file in @('AddiUsb.inf','AddiUsb.cat','addiDisplay.cer','signing.json')){Copy-Item -LiteralPath (Join-Path $root "out\package\usb\$file") -Destination $usbDriver}
-foreach($file in @('install-display.ps1','uninstall-display.ps1','install-usb.ps1','uninstall-usb.ps1','usb-driver-models.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $toolDir}
+foreach($file in @('install-display.ps1','uninstall-display.ps1','install-usb.ps1','uninstall-usb.ps1','usb-driver-models.ps1','install-wifi-firewall.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $toolDir}
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination (Join-Path $destination 'README.md')
 foreach($file in @('PLAN.md','PROGRESS.md')){Copy-Item -LiteralPath (Join-Path $root $file) -Destination $destination}
 $docs=Join-Path $destination 'docs';$reports=Join-Path $docs 'reports'
@@ -29,6 +29,9 @@ New-Item -ItemType Directory -Force $docs,$reports | Out-Null
 foreach($file in @('protocol.md','driver-status.md','testing-summary-2026-10-30.md','120-fps-optimization-2026-10-30.md','usb-accessory-2026-10-30.md','android-profile-fix-2026-10-30.md','ui-refresh-2026-10-30.md','stutter-investigation-2026-10-30.md','presentation-pacing-2026-10-30.md','image-quality-2026-10-30.md')){Copy-Item -LiteralPath (Join-Path $root "docs\$file") -Destination $docs}
 Copy-Item -LiteralPath (Join-Path $root 'docs\usb-vivo-2026-11-19.md') -Destination $docs
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\usb-vivo-2026-11-19.json') -Destination $reports
+Copy-Item -LiteralPath (Join-Path $root 'docs\wifi-0.7.0.md') -Destination $docs
+Copy-Item -LiteralPath (Join-Path $root 'docs\reports\wifi-0.7.0.json') -Destination $reports
+Copy-Item -LiteralPath (Join-Path $root 'docs\third-party') -Destination $docs -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\app-modes-0.2.0.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\capture-fps-2026-10-30.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\capture-host-samples-2026-10-30.log') -Destination $reports
@@ -39,8 +42,8 @@ foreach($file in @('android-profile-fix-2026-10-30.json','android-profile-host-2
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\presentation-pacing-2026-10-30.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\image-quality-2026-10-30.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\usb-cable-2026-10-30.json') -Destination $reports
-$manifest=@{version='0.3.1';usbDriverVersion='0.3.2';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
+$manifest=@{version='0.7.0';usbDriverVersion='0.3.2';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $destination 'manifest.json')
-Compress-Archive -LiteralPath $destination -DestinationPath (Join-Path $root 'out\app\addiDisplay-0.3.1-win-x64.zip') -Force
+Compress-Archive -LiteralPath $destination -DestinationPath (Join-Path $root 'out\app\addiDisplay-0.7.0-win-x64.zip') -Force
 Write-Output "Windows app: $destination\addiDisplay.exe"
 Write-Output "Android app: $destination\addiDisplay.apk"

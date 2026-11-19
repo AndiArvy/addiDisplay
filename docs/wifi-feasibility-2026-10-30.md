@@ -1,5 +1,7 @@
 # Wi-Fi connection feasibility
 
+Implemented in [version 0.7.0](wifi-0.7.0.md). The remainder of this page records the earlier feasibility review; current code, setup instructions, automated results, and pending hardware tests are in the new document.
+
 Wi-Fi is feasible without replacing the capture, HEVC encoder, Android hardware decoder, or presentation scheduler. This is a feasibility review, not an implemented or measured Wi-Fi feature.
 
 ## Existing path

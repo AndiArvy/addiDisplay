@@ -16,7 +16,7 @@ public partial class MainWindow {
     private int activeFps;
     private bool IsHostRunning=>host is {HasExited:false};
     private bool IsTransition=>connectionState is ConnectionState.Connecting or ConnectionState.Reconnecting;
-    private ConnectionState ReadyState=>Devices.SelectedItem is Tablet {State:"device" or "usb"}
+    private ConnectionState ReadyState=>Devices.SelectedItem is Tablet {State:"device" or "usb" or "wifi"}
         ? (Resolution.SelectedItem==null||(Transport.SelectedIndex==0&&(!usbStateKnown||!usbEnabled))?ConnectionState.Detected:ConnectionState.Ready)
         : Devices.SelectedItem is Tablet?ConnectionState.Detected:ConnectionState.Disconnected;
     private bool HasChanges=>Resolution.SelectedItem is ModeChoice mode&&
@@ -44,16 +44,16 @@ public partial class MainWindow {
     }
     private void UpdateButtons(){
         // SelectionChanged can fire while InitializeComponent is still constructing the tree.
-        if(StartButton==null||Transport==null||UsbServerToggle==null||UsbRepairButton==null)return;
+        if(StartButton==null||Transport==null||UsbServerToggle==null||UsbRepairButton==null||WifiResetButton==null)return;
         if(!busy&&IsTransition&&host is {HasExited:true}){
             ResetMetrics();SetConnection(ConnectionState.Error);Status.Text="The connection stopped. Check your USB cable and try again.";
         }
         bool running=IsHostRunning;
-        bool usable=Devices.SelectedItem is Tablet {State:"device" or "usb"}&&Resolution.SelectedItem!=null;
+        bool usable=Devices.SelectedItem is Tablet {State:"device" or "usb" or "wifi"}&&Resolution.SelectedItem!=null;
         bool changed=running&&HasChanges;
         StartButton.Visibility=running&&!changed&&connectionState!=ConnectionState.Error?Visibility.Collapsed:Visibility.Visible;
         StartButton.IsEnabled=!busy&&!IsTransition&&usable&&(Transport.SelectedIndex!=0||(usbStateKnown&&usbEnabled));
-        StartButton.Content=IsTransition?"Connecting…":busy?"Please wait…":running?connectionState==ConnectionState.Error?"Reconnect":"Apply changes":"Start streaming";
+        StartButton.Content=IsTransition?"Connecting…":busy?"Please wait…":running?connectionState==ConnectionState.Error?"Reconnect":"Apply changes":IsWifi?"Start Wi-Fi server":"Start streaming";
         StopButton.Visibility=running?Visibility.Visible:Visibility.Collapsed;
         StopButton.IsEnabled=!busy&&running;
         PendingChanges.Visibility=changed&&!IsTransition?Visibility.Visible:Visibility.Collapsed;
@@ -66,6 +66,9 @@ public partial class MainWindow {
         RefreshButton.IsEnabled=!busy&&!running;
         UsbServerToggle.IsEnabled=!busy&&!IsTransition;
         UsbRepairButton.IsEnabled=!busy&&!IsTransition;
+        WifiPairButton.IsEnabled=!busy&&wifi!=null;
+        WifiAddress.IsEnabled=!busy;WifiResetButton.IsEnabled=!busy&&!IsTransition;WifiFirewallButton.IsEnabled=!busy;
+        WifiCard.Visibility=IsWifi?Visibility.Visible:Visibility.Collapsed;
         InstallDriverButton.IsEnabled=!busy&&!IsTransition;
         UsbServerToggle.Content=!usbStateKnown?"Check USB accessory service":usbEnabled?"Disable USB accessory service":"Enable USB accessory service";
         UsbServiceStatus.Text=!usbStateKnown?"Service status unavailable · check again or open Diagnostics":usbEnabled?"Enabled · if your device is missing, repair the service":"Disabled · enable to use direct USB";
@@ -77,7 +80,7 @@ public partial class MainWindow {
         var tablet=Devices.SelectedItem as Tablet;
         DeviceName.Text=tablet?.Model??"Connect your tablet";
         Devices.Visibility=Devices.Items.Count>1?Visibility.Visible:Visibility.Collapsed;
-        ConnectionMethod.Text=tablet==null?"Connect your Android tablet using USB":tablet.UsbPath!=null?"USB accessory · direct connection":"USB · ADB connection";
+        ConnectionMethod.Text=IsWifi?"Wi-Fi · encrypted local connection":tablet==null?"Connect your Android tablet using USB":tablet.UsbPath!=null?"USB accessory · direct connection":"USB · ADB connection";
         DeviceIdentifier.Text=tablet==null?"No device selected":$"Identifier: {tablet.Serial}\nDevice state: {tablet.State}";
         if(!IsHostRunning&&connectionState!=ConnectionState.Error)SetConnection(ReadyState);
         if(tablet==null&&connectionState!=ConnectionState.Error){Status.Text=Transport.SelectedIndex==0?"Select File transfer on Android. If the device is missing, enable or repair the USB accessory service in Settings, then refresh.":"Connect your tablet using USB, allow USB debugging, then refresh.";}
@@ -98,7 +101,7 @@ public partial class MainWindow {
     private void UpdateQualityHint(){
         var choice=SelectedQuality;
         string bitrate=Resolution.SelectedItem is ModeChoice {Width:>0} mode?$"Target {choice.BitrateMbps(mode.Width)} Mbps. ":"Bitrate adapts to the selected resolution. ";
-        QualityHint.Text=bitrate+"Higher quality keeps more detail during motion and uses more USB bandwidth. If smoothness suffers, lower quality or FPS.";
+        QualityHint.Text=bitrate+(choice.Key=="wireless"?"Wi-Fi uses a lower bitrate for a steadier wireless connection. For more detail, try Balanced or High after testing your network.":"Higher quality keeps more detail during motion and uses more bandwidth. If smoothness suffers, lower quality or FPS.");
     }
     private void ResetMetrics(){ActualFps.Text="—";CapturedFps.Text="—";TargetFps.Text="—";ActiveTarget.Text="No active stream";EncodingDetail.Text="No active encoder";}
     private void Navigation_Checked(object sender,RoutedEventArgs e){

@@ -33,3 +33,13 @@ Touch payload: uint16 count, uint16 zero, followed by count 8-byte records. Each
 Sequence numbers must strictly increase inside a session/generation. Restart the session before wraparound. Cancel outstanding contacts before resetting session/generation. A producer heartbeat preserves stationary contacts; producer failure must release them. Cross-device latency cannot be obtained by subtracting unrelated clocks without estimating their offset.
 
 The UI exposes all nine combinations of native/half/quarter resolution and 60/90/120 FPS. The driver and transport derive the same even dimensions. Capability reports are advisory and must not disable native120. Future touch reconfiguration must cancel outstanding contacts before switching session/generation.
+
+**Wi-Fi envelope (0.7.0)**
+
+Wi-Fi retains ADI1 video framing inside a pinned TLS 1.2/1.3 session on TCP 27184. It does not expose the native loopback listener to LAN clients. The Windows TLS relay authenticates before connecting to a dynamic native loopback port. The pairing URI `addidisplay://pair` carries version 1, IPv4 host, port, PC id (32 hex), certificate SHA-256 pin (64 hex), and random credential (64 hex). These credentials must not appear in app logs or discovery.
+
+After TLS certificate pin validation, Android sends `ADW1` (four ASCII bytes), the decoded 32-byte credential, a little-endian uint16 model-name byte length (1..128), then the UTF-8 model name. Windows bounds the name length and compares credentials in constant time. Its single response status byte is 0 accepted, 1 busy, or 2 rejected. On status 0 it appends a 40-byte session prelude: the 32-character native session token, uint32 divisor, uint32 FPS. Android then sends the existing 88-byte ADI1 hello (40-byte header plus 48-byte payload). All later config/video/error/stop packets use the unchanged native protocol. Status/target/native traffic remain inside TLS.
+
+For Wi-Fi, the native host's `--control` option starts a post-hello control reader. A zero-payload stop packet or socket closure ends that session; the native listener survives for the next authenticated connection. PC Stop closes the TLS service, then signals native host shutdown. Profile selection follows the USB host-token policy: Android-local changes persist within a native host, while a new PC host token applies the new PC default.
+
+UDP 27185 accepts exactly ASCII `ADDI_WIFI_DISCOVER_V1` and replies with bounded UTF-8 JSON containing `service: addiDisplay`, `version: 1`, `id`, `name`, and TCP `port`. Android uses the source IPv4 address. For an already paired PC, discovery can update its address only; it cannot change the trusted pin, key, or id. See [Wi-Fi behavior and verification](wifi-0.7.0.md).

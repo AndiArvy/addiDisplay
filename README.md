@@ -1,10 +1,12 @@
 # addiDisplay
 
-USB extended-desktop app for this Windows PC and an Android tablet. Launch `out/app/addiDisplay/addiDisplay.exe`; the Android APK is beside it as `addiDisplay.apk`.
+**0.7.0 adds encrypted local Wi-Fi streaming, QR pairing, nearby-PC discovery, and saved reconnects.** The prepared wireless preview is `out/app/addiDisplay-0.7.0/addiDisplay.exe`, with `addiDisplay.apk` beside it. Install both updated apps, choose Wi-Fi in Windows Settings and on Android, start the PC server, and scan its pairing QR. See the [Wi-Fi setup and verification notes](docs/wifi-0.7.0.md). Automated loopback/native-encoder checks pass; the first real Android Wi-Fi test is still pending. The Wi-Fi quality option targets 12/8 Mbps for initial network testing.
+
+USB and local Wi-Fi extended-desktop app for this Windows PC and Android. The default build is `out/app/addiDisplay/addiDisplay.exe`; the Android APK is beside it as `addiDisplay.apk`.
 
 The current app is a **video preview**. Native HID multi-touch is still a separate, unfinished milestone. It does not emulate touch as mouse input.
 
-Windows and Android apps 0.3.1 support direct Android Open Accessory/WinUSB streaming alongside the existing ADB connection. Both apps use compact branding and a shared navy/mint palette. See the [UI refresh](docs/ui-refresh-2026-10-30.md) for layout, state handling, and verification details. The bounded encoder pipeline and speed-oriented 120 FPS profile remain enabled. This update fixes Android resolution/FPS changes reverting to the PC target after capture startup failures; see the [Android settings fix](docs/android-profile-fix-2026-10-30.md).
+Windows and Android apps 0.7.0 support encrypted Wi-Fi, direct Android Open Accessory/WinUSB, and ADB connections. Both apps use compact branding and a shared navy/mint palette. See the [UI refresh](docs/ui-refresh-2026-10-30.md) for layout and state handling. The bounded encoder pipeline, speed-oriented 120 FPS profile, and [Android profile persistence fix](docs/android-profile-fix-2026-10-30.md) remain enabled.
 
 ## Use
 
@@ -12,7 +14,7 @@ Windows and Android apps 0.3.1 support direct Android Open Accessory/WinUSB stre
 
 The Android receiver now schedules frames on the tablet clock to reduce uneven presentation. Final native120 compositor samples reached approximately 120 updates/s with no long intervals in the collected snapshots, compared with approximately 102 updates/s before the change. Scheduling adds about 25 ms of lead after decoding at 120 FPS; end-to-end input latency and optical scanout were not measured. See the [presentation pacing results](docs/presentation-pacing-2026-10-30.md), including failed trials and 60/90 FPS checks.
 
-1. In **Settings**, choose a connection method. **USB accessory · direct** uses the accessory server described below. **ADB · developer connection** requires USB debugging and authorization of this PC on Android.
+1. In **Settings**, choose a connection method. **Wi-Fi · local network** uses the [QR pairing flow](docs/wifi-0.7.0.md). **USB accessory · direct** uses the accessory server described below. **ADB · developer connection** requires USB debugging and authorization of this PC on Android.
 2. Open `addiDisplay.exe`. On first setup or after a driver update, choose **Settings > Install or repair driver** and approve Windows' administrator prompt.
 3. Select your tablet. Choose **Native**, **Half**, or **Quarter** resolution and **60**, **90**, or **120 fps**, then click **Start streaming**. In ADB mode the Windows app installs the bundled Android APK if needed and opens it automatically. In direct mode install the APK once, then allow Android's accessory prompt.
 4. Drag a Windows window onto the extended desktop. Use **Stop streaming** or close the Windows app to stop the server and detach its monitor.
@@ -58,6 +60,8 @@ Requires Visual Studio 2022 C++, Windows SDK/WDK 10.0.26100.0 (UMDF 2.25, KMDF 1
 python tools/bootstrap.py
 powershell -ExecutionPolicy Bypass -File tools/build-apps.ps1
 ```
+
+To prepare the wireless preview alongside an open existing app, add `-DestinationDirectory out/app/addiDisplay-0.7.0`. Run `tools/test-wireless.ps1` for the local TLS/native-encoder, Java, and Windows UI regression checks. This does not connect to Android or install firewall rules.
 
 The package is assembled under `out/app/addiDisplay`. `build-windows.ps1` runs protocol/mode/contact validation. `addiDisplay.exe --self-test` checks device-derived Windows option models without opening a window. No screen captures or visual inspection are part of the current validation workflow.
 
