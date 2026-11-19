@@ -128,7 +128,7 @@ internal static class Program {
             byte[] hello=new byte[88];"ADI1"u8.CopyTo(hello);hello[4]=1;hello[6]=1;hello[8]=48;hello[24]=1;hello[28]=1;Encoding.ASCII.GetBytes(token).CopyTo(hello,40);
             BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(72),2560);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(76),1600);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(80),4);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(84),60);
             await client.WriteAsync(hello);using var limit=new CancellationTokenSource(15000);
-            int video=0;var flowing=Stopwatch.StartNew();
+            int video=0,keyframes=0;long previousPts=-1;var flowing=Stopwatch.StartNew();
             // The control socket can be silent throughout video playback. The
             // old five-second hello timeout must not terminate a healthy stream.
             while(video<3||flowing.Elapsed<TimeSpan.FromSeconds(7)){
@@ -139,8 +139,25 @@ internal static class Program {
                 int type=BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(6));if(type==10)throw new Exception("Native encoder: "+Encoding.UTF8.GetString(payload));
                 if(type==11)throw new Exception("Native stream stopped while the authenticated control socket was idle");
                 if(type==6)Check(BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4))==640&&BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(8))==400,"Native negotiated dimensions over TLS");
-                if(type==7)video++;
+                if(type==7){
+                    long pts=BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(32));
+                    if(pts<=previousPts)throw new Exception("Video PTS must advance across missed slots");
+                    // The test negotiated 60 FPS. Every timestamp must belong to
+                    // the source presentation grid, including after a stall.
+                    long slot=(pts*60+500000)/1000000;
+                    if(pts!=slot*1000000/60)throw new Exception("Video PTS drifted off its frame grid");
+                    previousPts=pts;
+                    for(int i=0;i+5<payload.Length;i++){
+                        if(payload[i]!=0||payload[i+1]!=0)continue;
+                        int nal=payload[i+2]==1?i+3:payload[i+2]==0&&payload[i+3]==1?i+4:-1;
+                        if(nal<0)continue;
+                        int kind=(payload[nal]>>1)&63;
+                        if(kind is >=16 and <=23){keyframes++;break;}
+                    }
+                    video++;
+                }
             }
+            Check(keyframes==1,"Reliable streaming must send the initial keyframe without recurring two-second IDRs");
             byte[] stop=new byte[40];"ADI1"u8.CopyTo(stop);stop[4]=1;stop[6]=11;await client.WriteAsync(stop);
             Check(video>=3&&flowing.Elapsed>=TimeSpan.FromSeconds(7),"Synthetic NVENC video must survive an idle control channel past the hello timeout");
             bool stopped=false;

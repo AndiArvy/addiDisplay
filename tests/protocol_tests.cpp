@@ -1,6 +1,7 @@
 #include "protocol.hpp"
 #include "modes.hpp"
 #include "quality.hpp"
+#include "frame_timeline.hpp"
 #include <iostream>
 #include <string>
 #include <limits>
@@ -10,6 +11,23 @@ void check(bool ok) { ++checks; if(!ok) throw std::runtime_error("check "+std::t
 void rejects(const std::function<void()>& fn) { bool rejected=false; try{fn();}catch(const std::invalid_argument&){rejected=true;} check(rejected); }
 int main() {
     try {
+        rejects([]{addi::FrameTimeline invalid(30);});
+        for(unsigned fps:{60u,90u,120u}){
+            addi::FrameTimeline timeline(fps);
+            for(std::uint64_t slot=0;slot<600;++slot){
+                auto deadline=timeline.deadlineNs();
+                check(deadline==slot*1000000000ull/fps);
+                // Jitter changes submission time, never its intended PTS slot.
+                check(timeline.take(deadline+(slot%3)*1000000ull)==slot*1000000ull/fps);
+            }
+            auto stalled=timeline.deadlineNs()+125000000ull;
+            auto pts=timeline.take(stalled);
+            check(pts>=stalled/1000-1000000ull/fps);
+            check(timeline.deadlineNs()>stalled);
+            check(timeline.deadlineNs()-stalled<=1000000000ull/fps+1);
+            auto next=timeline.deadlineNs();
+            check(timeline.take(next)>pts);
+        }
         check(addi::qualityBitrate("balanced",3200)==40000000u);
         check(addi::qualityBitrate("high",3200)==80000000u);
         check(addi::qualityBitrate("maximum",3200)==120000000u);
