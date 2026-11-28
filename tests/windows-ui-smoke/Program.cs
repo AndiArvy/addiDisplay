@@ -5,11 +5,19 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using AddiDisplay.Server;
 
 internal static class Program {
     [STAThread]
     private static int Main(string[] args){
+        if (args is ["devices", "-l"] && Environment.GetEnvironmentVariable("ADDIDISPLAY_SMOKE_ADB") is string fixture)
+        {
+            File.WriteAllText(Path.Combine(fixture, $"poll-{Environment.ProcessId}"), "");
+            Thread.Sleep(120);
+            Console.WriteLine("List of devices attached\nfixture unauthorized model:Test_Android");
+            return 0;
+        }
         var app=new App();app.InitializeComponent();
         var window=new MainWindow(Array.Empty<string>());
         var output=Path.GetFullPath(args.FirstOrDefault()??"out/ui-review");Directory.CreateDirectory(output);
@@ -37,7 +45,7 @@ internal static class Program {
         Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Automatic connection must not require Start");
         Check(Named<Button>("StopButton").IsEnabled,"Automatic detection must be pausable before a device appears");
         Field("paused",true);
-        ((Task)typeof(MainWindow).GetMethod("RunConnectionAsync",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(window,new object[]{false})!).GetAwaiter().GetResult();
+        ((Task)typeof(MainWindow).GetMethod("RunConnectionAsync",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(window,new object[]{false,false})!).GetAwaiter().GetResult();
         Check(Named<TextBlock>("Badge").Text=="Paused"&&Named<Button>("StartButton").Content.ToString()=="Resume connection","Pausing without a device must stop automatic discovery");
         Field("paused",false);State("Waiting");
         Check(Named<Button>("UsbRepairButton").IsEnabled,"USB package repair must be available even before discovery succeeds");
@@ -116,7 +124,56 @@ internal static class Program {
         Capture("dashboard-wifi",640,520);
         Named<ListBox>("Transport").SelectedIndex=1;Invoke("UpdateButtons");
         Check(Named<Border>("WifiCard").Visibility==Visibility.Collapsed,"Wi-Fi controls must hide in USB modes");
-        Console.WriteLine("PASS: automatic connection controls, pause before attach, live protocol switching controls, USB setup, Wi-Fi pairing, display presets, FPS, error recovery, navigation, compact/wide layouts and DPI fixtures.");
+        VerifyIdleDiscovery(window, output);
+        Console.WriteLine("PASS: background discovery keeps controls and layout stable, pause before attach, protocol switching controls, USB setup, Wi-Fi pairing, display presets, FPS, error recovery, navigation, compact/wide layouts and DPI fixtures.");
         return 0;
+    }
+
+    private static void VerifyIdleDiscovery(MainWindow window, string output)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var timer = (DispatcherTimer)typeof(MainWindow).GetField("watcher", flags)!.GetValue(window)!;
+        string fixture = Path.Combine(output, $"discovery-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(fixture);
+        // Only the ADB fixture is executed. The empty host path lets prior controllers run discovery too.
+        File.WriteAllText(Path.Combine(fixture, "addi-host.exe"), "");
+        typeof(MainWindow).GetField("root", flags)!.SetValue(window, fixture);
+        typeof(MainWindow).GetField("adb", flags)!.SetValue(window, Path.Combine(AppContext.BaseDirectory, "UiSmoke.exe"));
+        Environment.SetEnvironmentVariable("ADDIDISPLAY_SMOKE_ADB", fixture);
+        var selector = (ListBox)window.FindName("Transport");
+        var progress = (ProgressBar)window.FindName("OperationProgress");
+        var status = (TextBlock)window.FindName("Status");
+        int selectorChanges = 0, progressChanges = 0;
+        selector.IsEnabledChanged += (_, _) => selectorChanges++;
+        var visibility = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(UIElement.VisibilityProperty, typeof(ProgressBar));
+        visibility.AddValueChanged(progress, (_, _) => progressChanges++);
+        var frame = new DispatcherFrame();
+        Exception? failure = null;
+        timer.Interval = TimeSpan.FromMilliseconds(150);
+        window.Dispatcher.InvokeAsync(async () =>
+        {
+            try
+            {
+                timer.Start();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                while (Directory.EnumerateFiles(fixture, "poll-*").Count() < 3 || !status.Text.Contains("allow USB debugging"))
+                    await Task.Delay(30, timeout.Token);
+
+                if (selectorChanges != 0 || progressChanges != 0 || !selector.IsEnabled || progress.Visibility == Visibility.Visible)
+                    throw new InvalidOperationException($"Device discovery changed controls or progress visibility ({selectorChanges}, {progressChanges}).");
+
+                timer.Stop();
+                var stop = (Button)window.FindName("StopButton");
+                typeof(MainWindow).GetMethod("Stop_Click", flags)!.Invoke(window, [stop, new RoutedEventArgs(Button.ClickEvent)]);
+                await Task.Delay(400, timeout.Token);
+                if (((TextBlock)window.FindName("Badge")).Text != "Paused")
+                    throw new InvalidOperationException("An in-flight device scan overwrote Pause.");
+            }
+            catch (Exception error) { failure = error; }
+            finally { timer.Stop(); frame.Continue = false; }
+        });
+        Dispatcher.PushFrame(frame);
+        Environment.SetEnvironmentVariable("ADDIDISPLAY_SMOKE_ADB", null);
+        if (failure != null) throw new InvalidOperationException("Idle device discovery regression.", failure);
     }
 }
