@@ -10,90 +10,109 @@ using System.Windows.Media;
 namespace AddiDisplay.Server;
 
 public partial class MainWindow {
-    private enum ConnectionState { Disconnected, Detected, Ready, Connecting, Streaming, Reconnecting, Error }
+    private enum ConnectionState { Waiting, Detected, Ready, Connecting, Streaming, Paused, Error }
     private ConnectionState connectionState;
     private string? activeResolution,activeDevice;
     private int activeFps;
-    private bool IsHostRunning=>host is {HasExited:false};
-    private bool IsTransition=>connectionState is ConnectionState.Connecting or ConnectionState.Reconnecting;
-    private ConnectionState ReadyState=>Devices.SelectedItem is Tablet {State:"device" or "usb" or "wifi"}
-        ? (Resolution.SelectedItem==null||(Transport.SelectedIndex==0&&(!usbStateKnown||!usbEnabled))?ConnectionState.Detected:ConnectionState.Ready)
-        : Devices.SelectedItem is Tablet?ConnectionState.Detected:ConnectionState.Disconnected;
-    private bool HasChanges=>Resolution.SelectedItem is ModeChoice mode&&
-        (mode.Key!=activeResolution||SelectedFps!=activeFps||SelectedQuality.Key!=settings.Quality||(Devices.SelectedItem as Tablet)?.Serial!=activeDevice);
-    private int SelectedFps=>new[]{60,90,120}[Math.Clamp(FrameRate.SelectedIndex,0,2)];
-    private QualityChoice SelectedQuality=>Quality.SelectedItem as QualityChoice??QualityChoice.All[0];
+    private bool IsHostRunning => host is { HasExited: false };
+    private bool HasChanges => SelectedMode.Key != activeResolution || SelectedFps != activeFps ||
+        SelectedQuality.Key != settings.Quality || SelectedDevice?.Serial != activeDevice;
+    private int SelectedFps => FrameRates[Math.Clamp(FrameRate.SelectedIndex, 0, FrameRates.Length - 1)];
+    private QualityChoice SelectedQuality => Quality.SelectedItem as QualityChoice ?? QualityChoice.All[0];
 
-    private void SetConnection(ConnectionState state){
-        connectionState=state;
-        Badge.Text=state switch {
-            ConnectionState.Detected=>"Device detected",ConnectionState.Ready=>"Ready",
-            ConnectionState.Connecting=>"Connecting",ConnectionState.Streaming=>"Streaming",
-            ConnectionState.Reconnecting=>"Reconnecting",ConnectionState.Error=>"Needs attention",_=>"Disconnected"
+    private void SetConnection(ConnectionState state)
+    {
+        connectionState = state;
+        Badge.Text = state switch
+        {
+            ConnectionState.Detected => "Setup needed",
+            ConnectionState.Ready => "Listening",
+            ConnectionState.Connecting => "Connecting",
+            ConnectionState.Streaming => "Streaming",
+            ConnectionState.Paused => "Paused",
+            ConnectionState.Error => "Needs attention",
+            _ => "Waiting for device"
         };
-        string brush=state switch {
-            ConnectionState.Streaming or ConnectionState.Ready=>"Accent",
-            ConnectionState.Connecting or ConnectionState.Reconnecting or ConnectionState.Detected=>"Warning",
-            ConnectionState.Error=>"Error",_=>"Muted"
+        string brush = state switch
+        {
+            ConnectionState.Streaming or ConnectionState.Ready => "Accent",
+            ConnectionState.Connecting or ConnectionState.Detected => "Warning",
+            ConnectionState.Error => "Error",
+            _ => "Muted"
         };
-        StatusDot.Fill=(Brush)FindResource(brush);Badge.Foreground=(Brush)FindResource(brush);
-        DiagnosticState.Text=Badge.Text;
-        if(state==ConnectionState.Streaming)DiagnosticDetail.Text="The host confirmed an active display session. Open session logs for detailed transport events.";
-        RecoveryButton.Visibility=state==ConnectionState.Error?Visibility.Visible:Visibility.Collapsed;
-        OperationProgress.Visibility=busy||IsTransition?Visibility.Visible:Visibility.Collapsed;
+        StatusDot.Fill = (Brush)FindResource(brush);
+        Badge.Foreground = (Brush)FindResource(brush);
+        DiagnosticState.Text = Badge.Text;
+        if (state == ConnectionState.Streaming)
+            DiagnosticDetail.Text = "The host confirmed an active display session.";
+        RecoveryButton.Visibility = state == ConnectionState.Error ? Visibility.Visible : Visibility.Collapsed;
     }
-    private void UpdateButtons(){
+
+    private void UpdateButtons()
+    {
         // SelectionChanged can fire while InitializeComponent is still constructing the tree.
-        if(StartButton==null||Transport==null||UsbServerToggle==null||UsbRepairButton==null||WifiResetButton==null)return;
-        if(!busy&&IsTransition&&host is {HasExited:true}){
-            ResetMetrics();SetConnection(ConnectionState.Error);Status.Text="The connection stopped. Check your USB cable and try again.";
-        }
-        bool running=IsHostRunning;
-        bool usable=Devices.SelectedItem is Tablet {State:"device" or "usb" or "wifi"}&&Resolution.SelectedItem!=null;
-        bool changed=running&&HasChanges;
-        StartButton.Visibility=running&&!changed&&connectionState!=ConnectionState.Error?Visibility.Collapsed:Visibility.Visible;
-        StartButton.IsEnabled=!busy&&!IsTransition&&usable&&(Transport.SelectedIndex!=0||(usbStateKnown&&usbEnabled));
-        StartButton.Content=IsTransition?"Connecting…":busy?"Please wait…":running?connectionState==ConnectionState.Error?"Reconnect":"Apply changes":IsWifi?"Start Wi-Fi server":"Start streaming";
-        StopButton.Visibility=running?Visibility.Visible:Visibility.Collapsed;
-        StopButton.IsEnabled=!busy&&running;
-        PendingChanges.Visibility=changed&&!IsTransition?Visibility.Visible:Visibility.Collapsed;
-        Transport.IsEnabled=!busy&&!running;
-        Devices.IsEnabled=!busy&&!running;
-        Resolution.IsEnabled=!busy&&!IsTransition&&usable;
-        FrameRate.IsEnabled=!busy&&!IsTransition&&usable;
-        Quality.IsEnabled=!busy&&!IsTransition;
+        if (StartButton == null || Transport == null || WifiResetButton == null) return;
+        bool running = IsHostRunning;
+        bool changed = running && HasChanges;
+        StartButton.Visibility = paused || changed || connectionState == ConnectionState.Error ? Visibility.Visible : Visibility.Collapsed;
+        StartButton.IsEnabled = !busy;
+        StartButton.Content = paused ? "Resume connection" : changed ? "Apply changes" : "Retry connection";
+        StopButton.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
+        StopButton.IsEnabled = !busy;
+        PendingChanges.Visibility = changed ? Visibility.Visible : Visibility.Collapsed;
+        Transport.IsEnabled = !busy;
+        Devices.IsEnabled = !busy;
+        Resolution.IsEnabled = !busy;
+        FrameRate.IsEnabled = !busy;
+        Quality.IsEnabled = !busy;
         UpdateQualityHint();
-        RefreshButton.IsEnabled=!busy&&!running;
-        UsbServerToggle.IsEnabled=!busy&&!IsTransition;
-        UsbRepairButton.IsEnabled=!busy&&!IsTransition;
-        WifiPairButton.IsEnabled=!busy&&wifi!=null;
-        WifiAddress.IsEnabled=!busy;WifiResetButton.IsEnabled=!busy&&!IsTransition;WifiFirewallButton.IsEnabled=!busy;
-        WifiCard.Visibility=IsWifi?Visibility.Visible:Visibility.Collapsed;
-        InstallDriverButton.IsEnabled=!busy&&!IsTransition;
-        UsbServerToggle.Content=!usbStateKnown?"Check USB accessory service":usbEnabled?"Disable USB accessory service":"Enable USB accessory service";
-        UsbServiceStatus.Text=!usbStateKnown?"Service status unavailable · check again or open Diagnostics":usbEnabled?"Enabled · if your device is missing, repair the service":"Disabled · enable to use direct USB";
-        OperationProgress.Visibility=busy||IsTransition?Visibility.Visible:Visibility.Collapsed;
-        OperationProgress.IsIndeterminate=SystemParameters.ClientAreaAnimation;
-        OperationProgress.Value=50;
+        RefreshButton.IsEnabled = !busy && !paused && !running;
+        UsbSetupButton.Visibility = IsUsb && usbStateKnown && !usbEnabled ? Visibility.Visible : Visibility.Collapsed;
+        UsbSetupButton.IsEnabled = !busy;
+        UsbServerToggle.IsEnabled = !busy;
+        UsbRepairButton.IsEnabled = !busy;
+        WifiPairButton.IsEnabled = !busy && wifi != null;
+        WifiAddress.IsEnabled = !busy;
+        WifiResetButton.IsEnabled = !busy;
+        WifiFirewallButton.IsEnabled = !busy;
+        WifiCard.Visibility = IsWifi ? Visibility.Visible : Visibility.Collapsed;
+        WiredCard.Visibility = IsWifi ? Visibility.Collapsed : Visibility.Visible;
+        InstallDriverButton.IsEnabled = !busy;
+        UsbServerToggle.Content = !usbStateKnown ? "Check USB accessory driver" : usbEnabled ? "Disable USB accessory" : "Enable USB accessory";
+        UsbServiceStatus.Text = !usbStateKnown ? "Check whether the USB driver is installed." : usbEnabled ? "Enabled" : "One-time setup required.";
+        OperationProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        OperationProgress.IsIndeterminate = SystemParameters.ClientAreaAnimation;
+        OperationProgress.Value = 50;
     }
-    private void SyncDeviceCard(){
-        var tablet=Devices.SelectedItem as Tablet;
-        DeviceName.Text=tablet?.Model??"Connect your tablet";
-        Devices.Visibility=Devices.Items.Count>1?Visibility.Visible:Visibility.Collapsed;
-        ConnectionMethod.Text=IsWifi?"Wi-Fi · encrypted local connection":tablet==null?"Connect your Android tablet using USB":tablet.UsbPath!=null?"USB accessory · direct connection":"USB · ADB connection";
-        DeviceIdentifier.Text=tablet==null?"No device selected":$"Identifier: {tablet.Serial}\nDevice state: {tablet.State}";
-        if(!IsHostRunning&&connectionState!=ConnectionState.Error)SetConnection(ReadyState);
-        if(tablet==null&&connectionState!=ConnectionState.Error){Status.Text=Transport.SelectedIndex==0?"Select File transfer on Android. If the device is missing, enable or repair the USB accessory service in Settings, then refresh.":"Connect your tablet using USB, allow USB debugging, then refresh.";}
-        if(connectionState==ConnectionState.Detected)Status.Text=Transport.SelectedIndex==0&&(!usbStateKnown||!usbEnabled)?"Check the USB accessory service in Settings to connect this tablet.":DeviceDetail.Text;
+
+    private void SyncDeviceCard()
+    {
+        var device = SelectedDevice;
+        WiredDeviceName.Text = device?.Model ?? "Android device";
+        Devices.Visibility = Devices.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        DeviceDetail.Text = IsUsb
+            ? "Install addiDisplay on Android once. If Android asks for a USB mode, choose File transfer."
+            : "ADB opens addiDisplay automatically after you allow USB debugging.";
+        DeviceIdentifier.Text = device == null ? "No device selected" : $"Identifier: {device.Serial}\nDevice state: {device.State}";
         UpdateButtons();
     }
-    private void ConfigurationChanged(object sender,SelectionChangedEventArgs e){
-        if(!IsLoaded||busy)return;
-        if(!IsHostRunning){
-            settings=settings with {Serial=(Devices.SelectedItem as Tablet)?.Serial??settings.Serial,Resolution=(Resolution.SelectedItem as ModeChoice)?.Key??settings.Resolution,Fps=SelectedFps,Quality=SelectedQuality.Key};SaveSettings();
-        }
+
+    private void ShowWiredStatus() => Status.Text = SelectedDevice?.State switch
+    {
+        "unauthorized" => "Unlock your Android device and allow USB debugging.",
+        "offline" => "ADB is waiting for your Android device to come online.",
+        _ when Devices.Items.Count > 1 => "Choose an Android device.",
+        _ when IsUsb => "Plug in your Android device. USB accessory connects automatically.",
+        _ => "Plug in your Android device with USB debugging enabled."
+    };
+
+    private void ConfigurationChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || busy || refreshing) return;
+        if (!IsHostRunning) { SaveProfile(); SaveSettings(); }
         UpdateButtons();
     }
+
     private void SaveSettings(){
         try{Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(settingsPath,JsonSerializer.Serialize(settings));}
         catch(Exception error){SessionLog.Write("Settings: "+error.Message);}
@@ -115,7 +134,7 @@ public partial class MainWindow {
         PageDescription.Text=page switch {
             "Settings"=>"Connection preferences and Windows setup.",
             "Diagnostics"=>"Connection help and session details.",
-            "About"=>"More room to create.",_=>"Your tablet. More room to work."
+            "About"=>"Version and supported features.",_=>"Use your Android device as a second display."
         };
         ContentScroll.ScrollToTop();
     }

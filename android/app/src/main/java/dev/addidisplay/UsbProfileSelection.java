@@ -1,6 +1,6 @@
 package dev.addidisplay;
 
-/** A tablet selection lasts for this Windows host, including automatic retries. */
+/** A device selection lasts for this Windows host, including automatic retries. */
 public final class UsbProfileSelection {
     private String hostToken;
     private boolean local;
