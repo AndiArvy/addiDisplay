@@ -9,6 +9,23 @@ using System.Windows.Threading;
 using AddiDisplay.Server;
 
 internal static class Program {
+    private static void LoadFixtureResources()
+    {
+        // WPF posts Application startup when constructed. The fixture supplies its own window.
+        var hooks = Dispatcher.CurrentDispatcher.Hooks;
+        DispatcherOperation? startup = null;
+        void CaptureStartup(object? sender, DispatcherHookEventArgs e)
+        {
+            if (e.Operation.Priority == DispatcherPriority.Send) startup = e.Operation;
+        }
+        hooks.OperationPosted += CaptureStartup;
+        App app;
+        try { app = new App(); }
+        finally { hooks.OperationPosted -= CaptureStartup; }
+        if (startup?.Abort() != true) throw new InvalidOperationException("Could not isolate the fixture from application startup.");
+        app.InitializeComponent();
+    }
+
     [STAThread]
     private static int Main(string[] args){
         if (args is ["devices", "-l"] && Environment.GetEnvironmentVariable("ADDIDISPLAY_SMOKE_ADB") is string fixture)
@@ -18,7 +35,7 @@ internal static class Program {
             Console.WriteLine("List of devices attached\nfixture unauthorized model:Test_Android");
             return 0;
         }
-        var app=new App();app.InitializeComponent();
+        LoadFixtureResources();
         var window=new MainWindow(Array.Empty<string>());
         var output=Path.GetFullPath(args.FirstOrDefault()??"out/ui-review");Directory.CreateDirectory(output);
         T Named<T>(string name)=>(T)window.FindName(name);
@@ -77,6 +94,9 @@ internal static class Program {
         Check(Named<Button>("StopButton").IsEnabled,"Connecting must remain cancellable");
         Invoke("ProcessLine","Connected: 2560x1600 @ 60 HEVC",false,owner);
         Check(Named<TextBlock>("Badge").Text=="Streaming","Host confirmation must set Streaming");
+        Invoke("ProcessLine","Touch: Windows blocked the native touch driver signature (Code 52). See the touch test guide.",false,owner);
+        Check(Named<TextBlock>("TouchState").Text.Contains("Code 52")&&Named<TextBlock>("Badge").Text=="Streaming",
+            "A touch signature failure must appear in Settings while video remains streaming");
         Check(Named<ListBox>("Transport").IsEnabled,"Active streams must allow protocol changes");
         Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Unchanged stream must hide Apply");
         Named<ComboBox>("FrameRate").SelectedIndex=2;Invoke("UpdateButtons");
