@@ -2,7 +2,7 @@
 
 The user reported that changing resolution/FPS on Android showed “Could not capture the given monitor,” then reverted to the PC configuration. The fix is deployed in both 0.3.1 apps; neither driver was changed.
 
-Two problems combined. Windows applied a new monitor mode and immediately passed its monitor handle to Graphics Capture, while the compositor could still be rebuilding the capture target. Capture startup failed transiently. Android's automatic retry then followed the host's initial target, discarding the tablet's explicit selection. Surface resizing and incomplete reconnect state cleanup could also interrupt the connection generation.
+Two problems combined. Windows applied a new monitor mode and immediately passed its monitor handle to Graphics Capture, while the compositor could still be rebuilding the capture target. Capture startup failed transiently. Android's automatic retry then followed the host's initial target, discarding the device's explicit selection. Surface resizing and incomplete reconnect state cleanup could also interrupt the connection generation.
 
 The host now checks that the requested dimensions/rate are active, obtains a fresh monitor handle for each capture-start attempt, and retries startup for up to roughly three seconds within the same requested session. The observed transient HRESULT was **0x80070057**. In the deployed host, five retries recovered to a working capture without sending a terminal session error to Android. Permanent failures remain bounded and are still reported.
 

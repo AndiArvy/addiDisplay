@@ -96,7 +96,7 @@ struct DetachOnExit {
 };
 int main(int argc,char** argv){
     try {
-        std::string token,usbPath,resolution="native",quality="balanced";bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false;int seconds=0,targetFps=120,port=27183;
+        std::string token,usbPath,resolution="native",quality="balanced";bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false;int seconds=0,targetFps=120,port=27183;
         for(int i=1;i<argc;++i){std::string a=argv[i];
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
@@ -104,6 +104,7 @@ int main(int argc,char** argv){
             else if(a=="--list")list=true;
             else if(a=="--usb")directUsb=true;
             else if(a=="--usb-list")usbList=true;
+            else if(a=="--usb-auto")usbAuto=true;
             else if(a=="--usb-path"&&i+1<argc)usbPath=argv[++i];
             else if(a=="--resolution"&&i+1<argc)resolution=argv[++i];
             else if(a=="--fps"&&i+1<argc)targetFps=std::stoi(argv[++i]);
@@ -155,12 +156,14 @@ int main(int argc,char** argv){
         else std::cout<<"Listening on loopback:"<<port<<"; source=";
         std::cout<<(pattern?"TEST PATTERN":"addiDisplay extended desktop")<<std::endl;
         std::shared_ptr<addi::usb::Device> usbDevice;
+        std::wstring selectedUsbPath(usbPath.begin(),usbPath.end());
         auto hostStart=Clock::now();
         while(!stopping){
             if(seconds>0&&Clock::now()-hostStart>std::chrono::seconds(seconds))break;
             std::unique_ptr<Channel> connection;
             if(directUsb){
-                if(!usbDevice)usbDevice=connectNativeUsb(std::wstring(usbPath.begin(),usbPath.end()),stopping);
+                if(!usbDevice)usbDevice=connectNativeUsb(selectedUsbPath,stopping,usbAuto);
+                if(!usbDevice)break;
                 connection=std::make_unique<Channel>(usbDevice);
             }else{
                 fd_set readable;FD_ZERO(&readable);FD_SET(listener.value,&readable);timeval timeout{0,250000};
@@ -209,7 +212,7 @@ int main(int argc,char** argv){
                     if(setsockopt(client.socket,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<const char*>(&idleTimeout),sizeof(idleTimeout)))
                         throw std::runtime_error("Cannot clear authenticated TCP control idle timeout");
                 }
-                std::cout<<"Tablet: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight<<std::endl;
+                std::cout<<"Device: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight<<std::endl;
                 std::unique_ptr<SessionControl> control;if(directUsb||controlledTcp)control=std::make_unique<SessionControl>(client);
                 UINT width=requested.width,height=requested.height,fps=requested.fps;
                 if(!pattern)addi::configureDriver(requested.nativeWidth,requested.nativeHeight);
@@ -298,10 +301,12 @@ int main(int argc,char** argv){
                 if(directUsb||controlledTcp)sendPacket(client,addi::Type::stop,{},0,0,0);
             }catch(const winrt::hresult_error& e){reportError(winrt::to_string(e.message()));}
             catch(const std::exception& e){
-                if(directUsb&&!paired&&!stopping)std::cout<<"Waiting for Android USB accessory permission/connection..."<<std::endl;
-                else if(!stopping)reportError(e.what());
+                if((!directUsb||paired)&&!stopping)reportError(e.what());
                 if(directUsb)usbDevice.reset();
+                if(directUsb&&!stopping)std::this_thread::sleep_for(std::chrono::milliseconds(200));
             }
+            if(directUsb&&!stopping)
+                std::cout<<"Waiting for Android USB accessory permission/connection..."<<std::endl;
         }
         return 0;
     }catch(const winrt::hresult_error& e){std::cerr<<winrt::to_string(e.message())<<'\n';return 1;}

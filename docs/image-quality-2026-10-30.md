@@ -18,7 +18,7 @@ Higher presets increase the available bits while preserving the existing encoder
 
 The user describes a smear or trail behind moving text/objects. Extra bitrate can help when the encoded image loses detail in motion, but the symptom alone does not establish compression as the cause. Pixel response, hold-type display behavior, source rendering, and image scaling can also contribute. No physical-panel or pixel-level image comparison was performed, so this change does not claim to eliminate the observed trail. Keep Native for sharp text, compare High with Balanced on the same movement, and use Maximum only if its bandwidth/performance cost is acceptable.
 
-Primary references: [NVIDIA's encoder guide](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.1/nvenc-video-encoder-api-prog-guide/index.html) describes rate control and preset tradeoffs; [EIZO's display motion-blur explanation](https://www.eizoglobal.com/support/db/files/technical_information/foris/WP13-001.pdf) describes response-time and hold-type contributions. They do not diagnose this particular tablet.
+Primary references: [NVIDIA's encoder guide](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.1/nvenc-video-encoder-api-prog-guide/index.html) describes rate control and preset tradeoffs; [EIZO's display motion-blur explanation](https://www.eizoglobal.com/support/db/files/technical_information/foris/WP13-001.pdf) describes response-time and hold-type contributions. They do not diagnose this particular device.
 
 ## Validation
 

@@ -36,31 +36,40 @@ inline void listNativeUsb(){
     std::cout<<'[';bool first=true;
     for(const auto& path:addi::usb::paths(addi::usb::accessoryInterface)){
         if(!first)std::cout<<',';first=false;
-        std::cout<<"{\"Path\":"<<usbJson(path)<<",\"Name\":\"Android tablet\",\"Accessory\":"<<(addi::usb::accessoryPath(path)?"true":"false")<<'}';
+        std::cout<<"{\"Path\":"<<usbJson(path)<<",\"Name\":\"Android device\",\"Accessory\":"<<(addi::usb::accessoryPath(path)?"true":"false")<<'}';
     }
     std::cout<<']'<<std::endl;
 }
-inline std::shared_ptr<addi::usb::Device> connectNativeUsb(const std::wstring& selected,std::atomic<bool>& stopping){
+inline std::shared_ptr<addi::usb::Device> connectNativeUsb(std::wstring& selected,std::atomic<bool>& stopping,bool automatic){
     auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(30);
     while(!stopping){
         auto paths=addi::usb::paths(addi::usb::accessoryInterface);
         auto chosen=std::find(paths.begin(),paths.end(),selected);
         if(chosen==paths.end()){
+            if(automatic)return {}; // Let the controller discover a newly plugged-in device.
             std::erase_if(paths,[](const auto& path){return !addi::usb::accessoryPath(path);});
-            if(paths.size()>1)throw std::runtime_error("Multiple USB accessories found; reconnect only the selected tablet");
+            if(paths.size()>1)throw std::runtime_error("Multiple USB accessories found; reconnect only the selected device");
             chosen=paths.empty()?paths.end():paths.begin();
         }
         if(chosen!=paths.end()){
             auto path=*chosen;auto device=std::make_shared<addi::usb::Device>(path,&stopping);
             if(addi::usb::accessoryPath(path)){device->configurePipes();return device;}
-            std::cout<<"Switching the selected tablet to Android accessory mode..."<<std::endl;
+            std::cout<<"Switching the selected device to Android accessory mode..."<<std::endl;
+            if(automatic)deadline=std::chrono::steady_clock::now()+std::chrono::seconds(8);
             device->startAccessory();device.reset();
             // The bootstrap interface is removed and the accessory is enumerated anew.
             while(std::chrono::steady_clock::now()<deadline&&!stopping){
                 auto accessories=addi::usb::paths(addi::usb::accessoryInterface);
-                std::erase_if(accessories,[](const auto& candidate){return !addi::usb::accessoryPath(candidate);});
+                std::erase_if(accessories,[&](const auto& candidate){
+                    return !addi::usb::accessoryPath(candidate)||(automatic&&std::find(paths.begin(),paths.end(),candidate)!=paths.end());
+                });
                 if(accessories.size()>1)throw std::runtime_error("Multiple USB accessories found after the mode switch");
-                if(accessories.size()==1){auto result=std::make_shared<addi::usb::Device>(accessories.front(),&stopping);result->configurePipes();return result;}
+                if(accessories.size()==1){
+                    auto result=std::make_shared<addi::usb::Device>(accessories.front(),&stopping);
+                    result->configurePipes();
+                    if(automatic)selected=accessories.front();
+                    return result;
+                }
                 std::this_thread::sleep_for(std::chrono::milliseconds(200));
             }
             break;
@@ -68,7 +77,8 @@ inline std::shared_ptr<addi::usb::Device> connectNativeUsb(const std::wstring& s
         if(std::chrono::steady_clock::now()>deadline)break;
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
-    throw std::runtime_error("USB accessory unavailable. Install the direct USB driver and reconnect the tablet.");
+    if(stopping)return {};
+    throw std::runtime_error("USB accessory unavailable. Install the direct USB driver and reconnect the device.");
 }
 class SessionControl {
 public:

@@ -55,7 +55,7 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
         long deadline = SystemClock.elapsedRealtime() + 30000;
         while (SystemClock.elapsedRealtime() < deadline) {
             boolean[] connected = {false};
-            runOnMainSync(() -> connected[0] = ((Button)control("connectDisplay")).getText().toString().equals("Apply changes"));
+            runOnMainSync(() -> connected[0] = control("displaySettingsShortcut").getVisibility() == View.VISIBLE);
             if (connected[0]) return;
             SystemClock.sleep(200);
         }

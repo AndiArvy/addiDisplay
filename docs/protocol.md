@@ -22,7 +22,7 @@ The 0.2 hello payload is 48 bytes: a 32-character ASCII hex session token, then 
 
 Configuration: uint32 codec (1 = HEVC), width, height, FPS, codec-data length, followed by VPS/SPS/PPS bytes. Video: an Annex B HEVC access unit, with presentation timestamp in the header. Each connection creates a new session. Profile changes close the old stream and configure a new encoder/decoder. All requested combinations are allowed through capability negotiation; actual encoder/decoder initialization can still fail.
 
-Error: up to 1024 UTF-8 bytes describing a host failure, emitted only after token authentication. Session/sequence 0 is allowed for this terminal message, including before video configuration. The tablet displays it and closes the connection. Heartbeats and native touch transport are reserved for the next milestone.
+Error: up to 1024 UTF-8 bytes describing a host failure, emitted only after token authentication. Session/sequence 0 is allowed for this terminal message, including before video configuration. The device displays it and closes the connection. Heartbeats and native touch transport are reserved for the next milestone.
 
 The token is generated per Windows server start and passed to Android over the authorized ADB connection or the OS-permission-gated accessory descriptor; it is excluded from logs/session receipts. This is a local USB trust model, not a public network protocol.
 

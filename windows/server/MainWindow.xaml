@@ -21,38 +21,63 @@
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom">
      <RadioButton x:Name="AboutNav" GroupName="Page" Tag="About" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="About addiDisplay" AutomationProperties.Name="About addiDisplay"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/><TextBlock x:Name="AboutLabel" Text="About" Margin="12,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></StackPanel></RadioButton>
-     <TextBlock x:Name="VersionLabel" Text="Preview · 0.7.0" Foreground="{StaticResource Muted}" FontSize="12" Margin="12,8,0,0"/>
+     <TextBlock x:Name="VersionLabel" Text="Preview · 0.7.1" Foreground="{StaticResource Muted}" FontSize="12" Margin="12,8,0,0"/>
     </StackPanel>
    </DockPanel>
   </Border>
   <Grid Grid.Column="1" Margin="24,24,24,16" MaxWidth="1240">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <Grid Margin="0,0,0,20"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <StackPanel><TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="26" FontWeight="SemiBold"/><TextBlock x:Name="PageDescription" Text="Your tablet. More room to work." Style="{StaticResource Description}"/></StackPanel>
-    <Border Grid.Column="1" Background="{StaticResource Card}" CornerRadius="8" Padding="12,8" VerticalAlignment="Top" Margin="12,4,0,0"><StackPanel Orientation="Horizontal"><Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{StaticResource Muted}" Margin="0,0,8,0"/><TextBlock x:Name="Badge" Text="Disconnected" FontSize="13" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/></StackPanel></Border>
+    <StackPanel><TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="26" FontWeight="SemiBold"/><TextBlock x:Name="PageDescription" Text="Use your Android device as a second display." Style="{StaticResource Description}"/></StackPanel>
+    <Border Grid.Column="1" Background="{StaticResource Card}" CornerRadius="8" Padding="12,8" VerticalAlignment="Top" Margin="12,4,0,0"><StackPanel Orientation="Horizontal"><Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{StaticResource Muted}" Margin="0,0,8,0"/><TextBlock x:Name="Badge" Text="Waiting for device" FontSize="13" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/></StackPanel></Border>
    </Grid>
    <ScrollViewer x:Name="ContentScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
     <StackPanel>
      <StackPanel x:Name="DashboardPage">
-      <Border x:Name="WifiCard" Style="{StaticResource CardStyle}" Visibility="Collapsed"><StackPanel>
-       <TextBlock Text="Wi-Fi connection" Style="{StaticResource SectionTitle}"/>
-       <TextBlock x:Name="WifiStatus" Text="Start the Wi-Fi server below, then pair your Android device."/>
-       <TextBlock x:Name="WifiHelp" Text="Connect both devices to the same local network." Style="{StaticResource Description}"/>
-       <Label Content="PC network _address" Target="{Binding ElementName=WifiAddress}" Foreground="{StaticResource Muted}" Padding="0,12,0,8"/>
-       <ComboBox x:Name="WifiAddress" AutomationProperties.Name="PC network address"/>
-       <CheckBox x:Name="WifiPublicAccess" Content="Allow this app on Public networks (local subnet only)" Checked="WifiPublicAccessChanged" Unchecked="WifiPublicAccessChanged" Margin="0,12,0,0"/>
-       <TextBlock Text="Windows may label shared Wi-Fi or a PC hotspot Public. Select the option above if needed, then apply it with Allow Wi-Fi through Firewall. Access stays limited to this app's two ports and the local subnet." Style="{StaticResource Description}"/>
-       <WrapPanel Margin="0,12,0,0"><Button x:Name="WifiPairButton" Content="Show pairing QR" Click="WifiPair_Click" Margin="0,0,12,8"/><Button Content="Refresh addresses" Click="WifiAddresses_Click" Margin="0,0,12,8"/><Button x:Name="WifiFirewallButton" Content="Allow Wi-Fi through Firewall" Click="WifiFirewall_Click" Margin="0,0,0,8"/></WrapPanel>
-       <StackPanel x:Name="WifiPairingPanel" Visibility="Collapsed"><Image x:Name="WifiQr" Width="248" Height="248" HorizontalAlignment="Left" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="Private Wi-Fi pairing QR"/><TextBlock Text="Scan in addiDisplay on Android. This QR grants access to this PC's display stream; keep it private." Style="{StaticResource Description}"/><Button Content="Copy pairing code" Click="WifiCopy_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/></StackPanel>
-      </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>
-       <DockPanel Margin="0,0,0,12">
-        <Button x:Name="RefreshButton" DockPanel.Dock="Right" Click="Refresh_Click" Width="40" Padding="0" ToolTip="Refresh connected tablets" AutomationProperties.Name="Refresh connected tablets"><TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets"/></Button>
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="&#xE70A;" FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="{StaticResource Accent}" Margin="0,0,12,0"/><StackPanel><TextBlock x:Name="DeviceName" Text="Connect your tablet" FontSize="18" FontWeight="SemiBold"/><TextBlock x:Name="ConnectionMethod" Text="Connect your Android tablet using USB" Style="{StaticResource Description}"/></StackPanel></StackPanel>
+       <TextBlock Text="Connection method" Style="{StaticResource SectionTitle}"/>
+       <ListBox x:Name="Transport" SelectionChanged="TransportChanged" AutomationProperties.Name="Connection method"
+                Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource ConnectionOption}">
+        <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+       </ListBox>
+       <WrapPanel Margin="0,12,0,0">
+        <Button x:Name="UsbSetupButton" Content="Enable USB accessory" Click="UsbEnable_Click" Visibility="Collapsed" Margin="0,0,8,0"
+                Background="{StaticResource Accent}" Foreground="#0B2520" FontWeight="SemiBold"/>
+        <Button x:Name="StartButton" Content="Resume connection" Click="Start_Click" Visibility="Collapsed" Margin="0,0,8,0"
+                Background="{StaticResource Accent}" Foreground="#0B2520" FontWeight="SemiBold"/>
+        <Button x:Name="StopButton" Content="Pause connection" Click="Stop_Click"/>
+       </WrapPanel>
+       <TextBlock x:Name="PendingChanges" Text="Applying display settings briefly restarts the connection." Style="{StaticResource Description}" Visibility="Collapsed"/>
+      </StackPanel></Border>
+      <Border x:Name="WifiCard" Style="{StaticResource CardStyle}" Visibility="Collapsed"><StackPanel>
+       <TextBlock x:Name="DeviceName" Text="Wi-Fi" Style="{StaticResource SectionTitle}"/>
+       <TextBlock x:Name="WifiStatus" Text="Starting the Wi-Fi server…"/>
+       <WrapPanel Margin="0,12,0,0">
+        <Button x:Name="WifiPairButton" Content="Pair an Android device" Click="WifiPair_Click" Margin="0,0,0,8"
+                Background="{StaticResource Accent}" Foreground="#0B2520" FontWeight="SemiBold"/>
+       </WrapPanel>
+       <StackPanel x:Name="WifiPairingPanel" Visibility="Collapsed">
+        <Image x:Name="WifiQr" Width="248" Height="248" HorizontalAlignment="Left" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="Private Wi-Fi pairing QR"/>
+        <TextBlock Text="In addiDisplay on Android, choose Wi-Fi and scan this QR. Keep the QR private." Style="{StaticResource Description}"/>
+        <Button Content="Copy pairing code" Click="WifiCopy_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+       </StackPanel>
+       <Expander Header="Network and firewall" Margin="0,10,0,0"><StackPanel>
+        <TextBlock x:Name="WifiHelp" Style="{StaticResource Description}"/>
+        <Label Content="PC network _address" Target="{Binding ElementName=WifiAddress}" Foreground="{StaticResource Muted}" Padding="0,12,0,8"/>
+        <ComboBox x:Name="WifiAddress" AutomationProperties.Name="PC network address" SelectionChanged="WifiAddressChanged"/>
+        <CheckBox x:Name="WifiPublicAccess" Content="Allow on Public networks (local subnet only)" Checked="WifiPublicAccessChanged" Unchecked="WifiPublicAccessChanged" Margin="0,12,0,0"/>
+        <TextBlock Text="Windows may label a PC hotspot or shared Wi-Fi Public. Apply this option if both devices are on that network." Style="{StaticResource Description}"/>
+        <WrapPanel Margin="0,12,0,0"><Button Content="Refresh addresses" Click="WifiAddresses_Click" Margin="0,0,8,8"/><Button x:Name="WifiFirewallButton" Content="Allow Wi-Fi through Firewall" Click="WifiFirewall_Click" Margin="0,0,0,8"/></WrapPanel>
+       </StackPanel></Expander>
+      </StackPanel></Border>
+      <Border x:Name="WiredCard" Style="{StaticResource CardStyle}"><StackPanel>
+       <DockPanel Margin="0,0,0,8">
+        <Button x:Name="RefreshButton" DockPanel.Dock="Right" Click="Refresh_Click" Width="40" Padding="0" ToolTip="Check devices now" AutomationProperties.Name="Check devices now"><TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets"/></Button>
+        <TextBlock x:Name="WiredDeviceName" Text="Android device" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
        </DockPanel>
-       <ComboBox x:Name="Devices" SelectionChanged="DeviceChanged" Visibility="Collapsed" AutomationProperties.Name="Connected tablet" Margin="0,0,0,8"/>
-       <TextBlock x:Name="DeviceDetail" Text="Open addiDisplay on your tablet, then refresh to find it." Style="{StaticResource Description}"/>
-       <Expander Header="Device details" Margin="0,12,0,0"><TextBlock x:Name="DeviceIdentifier" Style="{StaticResource Description}" Text="No device selected" TextWrapping="Wrap"/></Expander>
+       <ComboBox x:Name="Devices" SelectionChanged="DeviceChanged" Visibility="Collapsed" AutomationProperties.Name="Connected Android device" Margin="0,0,0,8"/>
+       <TextBlock x:Name="DeviceDetail" Text="Install addiDisplay on Android once, then plug in the USB cable." Style="{StaticResource Description}"/>
+       <Expander Header="Device details" Margin="0,12,0,0"><TextBlock x:Name="DeviceIdentifier" Style="{StaticResource Description}" Text="No device selected"/></Expander>
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>
        <TextBlock Text="Display settings" Style="{StaticResource SectionTitle}"/>
@@ -63,12 +88,7 @@
        </Grid>
        <TextBlock Text="Native gives the sharpest image. A lower resolution can improve performance." Style="{StaticResource Description}" Margin="0,12,0,0"/>
        <TextBlock x:Name="QualityHint" Style="{StaticResource Description}"/>
-       <TextBlock x:Name="PendingChanges" Text="You have unapplied changes. Applying them briefly restarts the stream." Foreground="{StaticResource Warning}" FontSize="13" Margin="0,12,0,0" Visibility="Collapsed"/>
-       <WrapPanel Margin="0,16,0,0">
-        <Button x:Name="StartButton" Content="Start streaming" Background="{StaticResource Accent}" Foreground="#0B2520" FontWeight="SemiBold" Click="Start_Click" MinWidth="148" Margin="0,0,12,0"/>
-        <Button x:Name="StopButton" Content="Stop streaming" Visibility="Collapsed" Click="Stop_Click" Margin="0,0,12,0"/>
-        <Button Content="Arrange displays" Click="DisplaySettings_Click" ToolTip="Open Windows Display Settings"/>
-       </WrapPanel>
+       <Button Content="Arrange displays" Click="DisplaySettings_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>
        <TextBlock Text="Performance" Style="{StaticResource SectionTitle}"/>
@@ -80,38 +100,35 @@
        <Expander Header="Performance details" Margin="0,16,0,0"><StackPanel>
         <TextBlock x:Name="ActiveTarget" Text="No active stream" Style="{StaticResource Description}"/>
         <TextBlock x:Name="EncodingDetail" Text="No active encoder" Style="{StaticResource Description}"/>
-        <TextBlock Text="Sent FPS includes repeated frames. Unique capture FPS counts new images from Windows; it may be lower when the desktop is still. These values do not measure tablet refresh rate or latency." Style="{StaticResource Description}"/>
+        <TextBlock Text="Sent FPS includes repeated frames. Unique capture FPS counts new images from Windows; it may be lower when the desktop is still. These values do not measure Android refresh rate or latency." Style="{StaticResource Description}"/>
        </StackPanel></Expander>
       </StackPanel></Border>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
       <Border Style="{StaticResource CardStyle}"><StackPanel>
-       <TextBlock Text="Connection" Style="{StaticResource SectionTitle}"/>
-       <Label Content="Connection _method" Target="{Binding ElementName=Transport}" Foreground="{StaticResource Muted}" Padding="0,0,0,8"/>
-       <ComboBox x:Name="Transport" SelectionChanged="TransportChanged" AutomationProperties.Name="Connection method"/>
-       <TextBlock Text="Wi-Fi pairs over your local network. USB accessory connects directly without USB debugging. ADB requires USB debugging. Stop streaming before switching methods." Style="{StaticResource Description}"/>
-       <TextBlock Text="USB accessory service" FontWeight="SemiBold" Margin="0,24,0,0"/>
+       <TextBlock Text="Connection setup" Style="{StaticResource SectionTitle}"/>
+       <TextBlock Text="USB accessory service" FontWeight="SemiBold" Margin="0,16,0,0"/>
        <TextBlock x:Name="UsbServiceStatus" Text="Checking service…" Style="{StaticResource Description}"/>
-       <TextBlock Text="Enabling this service replaces the tablet's Windows file-transfer driver. Disable it and reconnect the cable to restore file transfer. Windows will ask for administrator permission." Style="{StaticResource Description}"/>
+       <TextBlock Text="Enabling this service replaces the Android device's Windows file-transfer driver. Disable it and reconnect the cable to restore file transfer. Windows will ask for administrator permission." Style="{StaticResource Description}"/>
        <Button x:Name="UsbServerToggle" Content="Enable USB accessory service" Click="UsbServer_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/>
        <Button x:Name="UsbRepairButton" Content="Repair USB accessory service" Click="UsbRepair_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
        <TextBlock Text="If another device is missing, select File transfer on Android and repair the service to install this app's latest USB bindings. Supported startup models: POCO/Xiaomi and Vivo T1 Pro 5G." Style="{StaticResource Description}"/>
-       <TextBlock Text="Wi-Fi pairing" FontWeight="SemiBold" Margin="0,24,0,0"/><TextBlock Text="Pair using the QR in Dashboard. Reset pairing revokes saved devices and stops the stream. The next connection needs a new scan." Style="{StaticResource Description}"/><Button x:Name="WifiResetButton" Content="Reset Wi-Fi pairing" Click="WifiReset_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+       <TextBlock Text="Wi-Fi pairing" FontWeight="SemiBold" Margin="0,16,0,0"/><TextBlock Text="Pair using the QR in Dashboard. Reset pairing revokes saved devices and stops the stream. The next connection needs a new scan." Style="{StaticResource Description}"/><Button x:Name="WifiResetButton" Content="Reset Wi-Fi pairing" Click="WifiReset_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
       </StackPanel></Border>
-      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Windows display driver" Style="{StaticResource SectionTitle}"/><TextBlock Text="Install or repair the virtual display driver if Windows cannot create your tablet display. This stops the current stream and requires administrator permission." Style="{StaticResource Description}"/><Button x:Name="InstallDriverButton" Content="Install or repair driver" Click="InstallDriver_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
+      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Windows display driver" Style="{StaticResource SectionTitle}"/><TextBlock Text="Install or repair the virtual display driver if Windows cannot create your Android display. This stops the current stream and requires administrator permission." Style="{StaticResource Description}"/><Button x:Name="InstallDriverButton" Content="Install or repair driver" Click="InstallDriver_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
      </StackPanel>
      <StackPanel x:Name="DiagnosticsPage" Visibility="Collapsed">
-      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Connection diagnostics" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="DiagnosticState" Text="No active session"/><TextBlock x:Name="DiagnosticDetail" Style="{StaticResource Description}"/><TextBlock Text="Check the USB cable, unlock the tablet, and approve any permission prompt. For ADB connections, allow USB debugging. For direct USB, check the accessory service in Settings." Style="{StaticResource Description}" Margin="0,16,0,0"/><Button Content="Refresh devices" Click="Refresh_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
+      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Connection diagnostics" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="DiagnosticState" Text="No active session"/><TextBlock x:Name="DiagnosticDetail" Style="{StaticResource Description}"/><TextBlock Text="Check the USB cable, unlock the Android device, and approve any permission prompt. For ADB connections, allow USB debugging. For direct USB, check the accessory service in Settings." Style="{StaticResource Description}" Margin="0,16,0,0"/><Button Content="Refresh devices" Click="Refresh_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Session logs" Style="{StaticResource SectionTitle}"/><TextBlock Text="Logs contain connection events, encoder output, and detailed errors. Include them when reporting a problem." Style="{StaticResource Description}"/><Button Content="Open session logs" Click="Logs_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
      </StackPanel>
      <StackPanel x:Name="AboutPage" Visibility="Collapsed">
-      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="addiDisplay" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="Personal preview · Version 0.7.0" Style="{StaticResource Description}"/><TextBlock Text="More room to create. Extend your Windows desktop to Android over USB or encrypted local Wi-Fi." Margin="0,20,0,0"/><TextBlock Text="This preview streams video. Native tablet touch input is not enabled. The FPS overlay can be enabled in the Android app's Settings." Style="{StaticResource Description}"/><TextBlock Text="Closing addiDisplay stops the active stream. Minimize the window to keep streaming." Style="{StaticResource Description}" Margin="0,16,0,0"/></StackPanel></Border>
+      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="addiDisplay" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="Personal preview · Version 0.7.1" Style="{StaticResource Description}"/><TextBlock Text="Extend your Windows desktop to Android over USB or encrypted local Wi-Fi." Margin="0,20,0,0"/><TextBlock Text="This preview streams video. Touch input is planned for a future release. The FPS overlay can be enabled in the Android app's Settings." Style="{StaticResource Description}"/><TextBlock Text="Closing addiDisplay stops the active stream. Minimize the window to keep streaming." Style="{StaticResource Description}" Margin="0,16,0,0"/></StackPanel></Border>
      </StackPanel>
     </StackPanel>
    </ScrollViewer>
    <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,8,0,0">
     <StackPanel><ProgressBar x:Name="OperationProgress" Height="3" IsIndeterminate="True" Foreground="{StaticResource Accent}" Visibility="Collapsed" Margin="0,0,0,10"/>
-     <TextBlock x:Name="Status" Text="Connect your Android tablet using USB to get started." FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+     <TextBlock x:Name="Status" Text="Plug in your Android device or choose Wi-Fi." FontSize="13" AutomationProperties.LiveSetting="Polite"/>
      <Button x:Name="RecoveryButton" Content="Open diagnostics" Click="Diagnostics_Click" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
     </StackPanel>
    </Border>

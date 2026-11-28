@@ -46,8 +46,8 @@ foreach($file in @('android-profile-fix-2026-10-30.json','android-profile-host-2
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\presentation-pacing-2026-10-30.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\image-quality-2026-10-30.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\usb-cable-2026-10-30.json') -Destination $reports
-$manifest=@{version='0.7.0';usbDriverVersion='0.3.2';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
+$manifest=@{version='0.7.1';usbDriverVersion='0.3.2';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $destination 'manifest.json')
-Compress-Archive -LiteralPath $destination -DestinationPath (Join-Path $root 'out\app\addiDisplay-0.7.0-win-x64.zip') -Force
+Compress-Archive -LiteralPath $destination -DestinationPath (Join-Path $root "out\app\addiDisplay-$($manifest.version)-win-x64.zip") -Force
 Write-Output "Windows app: $destination\addiDisplay.exe"
 Write-Output "Android app: $destination\addiDisplay.apk"

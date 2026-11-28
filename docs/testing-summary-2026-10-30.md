@@ -63,7 +63,7 @@ The probe captured only the already-active addiDisplay monitor. It did not recon
 | 1,000 µs | 5.011 s | 277 | 55.281 | 18.182 ms |
 | Target period, repeated | 5.015 s | 275 | 54.832 | 18.182 ms |
 
-Removing the interval alone did not raise capture throughput for this uncontrolled source. That experiment could not distinguish a low source render rate from other capture/compositor constraints. Global DWM composition timing was approximately 165 Hz; this is not a tablet-panel measurement.
+Removing the interval alone did not raise capture throughput for this uncontrolled source. That experiment could not distinguish a low source render rate from other capture/compositor constraints. Global DWM composition timing was approximately 165 Hz; this is not a device-panel measurement.
 
 ### Generated moving-pattern probes at a configured 120 Hz
 
@@ -75,7 +75,7 @@ A temporary GPU-rendered rectangle was displayed only on the non-primary virtual
 | 0 µs | 6.002 s | 981 | 163.435 | 164.102 | 6.061 / 6.061 ms |
 | Fixed-path verification: 0 µs | 12.001 s | 1894 | 157.818 | 158.068 | 6.061 / 6.061 ms |
 
-The animation's own presentation rate changed between runs, so these are not comparisons at an identical independently controlled source cadence. They demonstrate higher achievable capture delivery after removing the interval; they do not quantify its isolated effect on every source. Probe rates above the configured 120 Hz must not be interpreted as physical tablet refresh or 163 distinct displayed frames/s.
+The animation's own presentation rate changed between runs, so these are not comparisons at an identical independently controlled source cadence. They demonstrate higher achievable capture delivery after removing the interval; they do not quantify its isolated effect on every source. Probe rates above the configured 120 Hz must not be interpreted as physical device refresh or 163 distinct displayed frames/s.
 
 ### Updated live native120 stream
 

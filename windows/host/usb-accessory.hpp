@@ -57,7 +57,7 @@ public:
         if(read!=2)throw std::runtime_error("Short AOA protocol response");return data[0]|(UINT(data[1])<<8);
     }
     void startAccessory(){
-        if(!protocol())throw std::runtime_error("The tablet did not advertise Android accessory protocol support");
+        if(!protocol())throw std::runtime_error("The device did not advertise Android accessory protocol support");
         const std::array<std::string,6> strings={"addiDisplay","USB Display","addiDisplay direct USB display","1","","addiDisplay-USB-v1"};
         for(USHORT index=0;index<strings.size();++index){
             const auto& value=strings[index];ULONG transferred=0;WINUSB_SETUP_PACKET setup{0x40,52,0,index,static_cast<USHORT>(value.size()+1)};

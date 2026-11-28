@@ -26,5 +26,5 @@ pnputil /scan-devices
 if($LASTEXITCODE -ne 0){throw "USB rescan failed: $LASTEXITCODE"}
 [pscustomobject]@{version='0.3.0';removedInf=$names;disabled=(Get-Date).ToString('o');reconnectRequired=$true} |
     ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $ReportDirectory 'usb-uninstall.json')
-Write-Output 'Project USB binding removed. Unplug/replug the tablet to leave accessory mode and restore normal USB functions.'
+Write-Output 'Project USB binding removed. Unplug/replug the device to leave accessory mode and restore normal USB functions.'
 }finally{Stop-Transcript}

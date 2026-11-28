@@ -24,7 +24,7 @@ internal static class Program {
         }catch{socket.Dispose();throw;}
     }
     private static async Task<byte[]> Authenticate(SslStream client,byte[] key){
-        var name=Encoding.UTF8.GetBytes("Test tablet\n");byte[] auth=new byte[38+name.Length];"ADW1"u8.CopyTo(auth);key.CopyTo(auth,4);
+        var name=Encoding.UTF8.GetBytes("Test device\n");byte[] auth=new byte[38+name.Length];"ADW1"u8.CopyTo(auth);key.CopyTo(auth,4);
         BinaryPrimitives.WriteUInt16LittleEndian(auth.AsSpan(36),(ushort)name.Length);name.CopyTo(auth,38);
         // Deliberate fragmentation: the server must accumulate every auth byte.
         foreach(byte b in auth)await client.WriteAsync(new[]{b});
@@ -89,7 +89,7 @@ internal static class Program {
                     Check(prelude.Length==41&&Encoding.ASCII.GetString(prelude,1,32)==token,"Session token must travel inside authenticated TLS");
                     Check(BinaryPrimitives.ReadUInt32LittleEndian(prelude.AsSpan(33))==2&&BinaryPrimitives.ReadUInt32LittleEndian(prelude.AsSpan(37))==60,"PC target must reach the client");
                     using var encoder=await accepted.WaitAsync(TimeSpan.FromSeconds(3));var wire=encoder.GetStream();
-                    using(var busy=await Client(identity,server.ListeningPort))Check((await Authenticate(busy,identity.Key))[0]==1,"A second authenticated tablet must not steal the stream");
+                    using(var busy=await Client(identity,server.ListeningPort))Check((await Authenticate(busy,identity.Key))[0]==1,"A second authenticated device must not steal the stream");
                     byte[] payload=RandomNumberGenerator.GetBytes(1_000_003),received=new byte[payload.Length];
                     var writing=wire.WriteAsync(payload).AsTask();using var readLimit=new CancellationTokenSource(5000);await client.ReadExactlyAsync(received,readLimit.Token);await writing;
                     Check(SHA256.HashData(payload).SequenceEqual(SHA256.HashData(received)),"TLS relay must preserve large fragmented video payloads");

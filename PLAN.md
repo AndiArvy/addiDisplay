@@ -4,11 +4,11 @@ Build a personal Windows-to-Android USB second monitor with a Windows-recognized
 
 **Decisions agreed with the user**
 
-- First release: USB connection and native multi-touch on this PC and tablet.
+- First release: USB connection and native multi-touch on this PC and device.
 - Personal use; development driver testing and a reboot are acceptable.
 - Build our own host, Android app, protocol, and driver integration using documented platform APIs. Use Microsoft driver samples as references, retaining any required notices if code is reused.
 - Interpret native touch as an enumerated HID touchscreen associated with the virtual display. Apps must receive touch contacts, including simultaneous contacts, rather than our software translating gestures into mouse events.
-- Wi-Fi, pen pressure/tilt, audio, clipboard, multiple tablets, HDR, and public distribution are later work.
+- Wi-Fi, pen pressure/tilt, audio, clipboard, multiple devices, HDR, and public distribution are later work.
 - USB debugging/ADB was the initial USB transport. At the user's request, version 0.3.0 adds Android Open Accessory/WinUSB alongside ADB; the scoped startup driver and live results are documented in [the native USB report](docs/usb-accessory-2026-10-30.md). File transfer requires disabling that server and reconnecting the cable.
 
 **Current app milestone - 2026-10-29**
@@ -29,13 +29,13 @@ The user prioritized usable Windows and Android video apps before the native-tou
 | WDK readiness | Driver build targets and VHF headers exist. IddCx headers were not found in the inspected Windows Kits Include tree; full WDK/IddCx build readiness remains unverified |
 | Android build tools | Android SDK location not confirmed; default user-profile SDK path was inaccessible in this session |
 | ADB | Existing running ADB 33.0.1 in OBS DroidCam plugin directory; one authorized attached device |
-| Tablet | Xiaomi POCO Pad X1, model 25099RP08G, SoC SM7675, ARM64, Android 16/API 36 |
+| Device | Xiaomi POCO Pad X1, model 25099RP08G, SoC SM7675, ARM64, Android 16/API 36 |
 | Display | Physical 2136 x 3200; landscape 3200 x 2136; reported refresh modes include 60, 90, 120, and 144 Hz |
 | Touch | NVT touchscreen reports slots 0–9, supporting a target of 10 contacts; Android multi-touch features present |
 | Decode hints | Vendor codec XML includes AVC/HEVC and low-latency entries. Generic media_codecs.xml also lists Qualcomm AV1/low-latency decoders, but inspected cliffs_v0/v1 chipset files do not list AV1. Actual codec availability, hardware acceleration, and throughput require runtime probing |
 | Boot configuration | Secure Boot enabled according to registry; HVCI scenario Enabled value is 0, which is not a complete runtime security-state check |
 
-WMI/CIM hardware queries were denied, so hardware details above came from readable registry data. USB negotiated speed could not be established. Neither the tablet's maximum panel refresh rate nor GPU specifications prove achievable streaming performance.
+WMI/CIM hardware queries were denied, so hardware details above came from readable registry data. USB negotiated speed could not be established. Neither the device's maximum panel refresh rate nor GPU specifications prove achievable streaming performance.
 
 **Architecture**
 
@@ -55,9 +55,9 @@ flowchart LR
 
 2. **Touch driver: C++ / KMDF / VHF.** Expose a touchscreen HID collection, digitizer page 0x0D / touchscreen usage 0x04, with ten contacts. Implement required input/feature reports, stable contact IDs, coordinate ranges, tip state, contact count, and scan time. Keep this driver limited to validated reports and device lifecycle; all USB parsing and video work stay in user mode. VHF is the documented basis for a software HID source; the established kernel implementation is the baseline here. [Virtual HID Framework](https://learn.microsoft.com/en-us/windows-hardware/drivers/hid/virtual-hid-framework--vhf-), [touchscreen collections](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/touchscreen-required-hid-top-level-collections)
 
-3. **Display/touch association.** Persist a per-tablet GUID and give it to both `IDDCX_MONITOR_INFO.MonitorContainerId` and `VHF_CONFIG.ContainerID`. Verify actual Windows association before optimizing video. Matching Container IDs are documented for external digitizer/display association; Windows Tablet PC Settings Setup is a diagnostic/manual recovery path if needed. Do not rely on a transient display number or registry mapping hacks. [IddCx monitor information](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/iddcx/ns-iddcx-iddcx_monitor_info), [VHF configuration](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/vhf/ns-vhf-_vhf_config), [digitizer display mapping](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/digitizer-display-mapping)
+3. **Display/touch association.** Persist a per-device GUID and give it to both `IDDCX_MONITOR_INFO.MonitorContainerId` and `VHF_CONFIG.ContainerID`. Verify actual Windows association before optimizing video. Matching Container IDs are documented for external digitizer/display association; Windows' digitizer setup is a diagnostic/manual recovery path if needed. Do not rely on a transient display number or registry mapping hacks. [IddCx monitor information](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/iddcx/ns-iddcx-iddcx_monitor_info), [VHF configuration](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/vhf/ns-vhf-_vhf_config), [digitizer display mapping](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/digitizer-display-mapping)
 
-4. **Windows host: C++20.** A service handles device lifecycle, video encoding, transport, and the restricted touch-driver interface. An interactive tray controller handles Start/Stop, chosen tablet, resolution, orientation, diagnostics, and actionable connection errors. Service startup configuration should be finalized after interactive prototypes work. The initial console controller can be replaced by a small Win32 tray UI without changing the core.
+4. **Windows host: C++20.** A service handles device lifecycle, video encoding, transport, and the restricted touch-driver interface. An interactive tray controller handles Start/Stop, chosen device, resolution, orientation, diagnostics, and actionable connection errors. Service startup configuration should be finalized after interactive prototypes work. The initial console controller can be replaced by a small Win32 tray UI without changing the core.
 
 5. **Android app: Kotlin.** A fullscreen `SurfaceView` receives hardware-decoded video through `MediaCodec`; the view forwards `MotionEvent` contact data. Negotiate HEVC, AVC, or conditionally AV1 using verified runtime capabilities. Separate decoding/networking from the UI thread. Capture pointer IDs rather than pointer indexes, handle historical samples deliberately, and release all contacts on cancellation, pause, or surface loss. No Android root is expected. [MotionEvent](https://developer.android.com/reference/android/view/MotionEvent)
 
@@ -77,9 +77,9 @@ flowchart LR
 
 **Video and protocol design**
 
-- First working mode: landscape 1600 x 1068 at 60 Hz, exactly half the tablet's native dimensions. Final quality target: 3200 x 2136 at 60 Hz if measured encoder, USB, and decoder capacity permit. Portrait equivalents follow after landscape works. 90–144 Hz is an optimization milestone, not an initial promise.
+- First working mode: landscape 1600 x 1068 at 60 Hz, exactly half the device's native dimensions. Final quality target: 3200 x 2136 at 60 Hz if measured encoder, USB, and decoder capacity permit. Portrait equivalents follow after landscape works. 90–144 Hz is an optimization milestone, not an initial promise.
 - Codec decision revised after user review: HEVC/H.265 is the preferred candidate for normal use, H.264 is the bring-up/comparison baseline and fallback, and AV1 is a conditional candidate after hardware decoding is proven. NVIDIA lists hardware encoding for all three on the RTX 4060 Laptop. [NVIDIA codec support matrix](https://developer.nvidia.com/video-encode-decode-support-matrix)
-- Start with SDR, 8-bit 4:2:0 and negotiated bitrate. An initial H.264 comparison point is 15–30 Mb/s at the reduced resolution; tune each codec separately. Benchmark both equal bitrate and approximately matched visual quality using desktop text, scrolling, and motion. Select on measured end-to-end latency, quality, stability, and tablet power/temperature. Do not assume H.264 has the lowest latency or AV1 is automatically the best choice. All these 4:2:0 paths can affect colored text; a newer codec does not remove chroma subsampling.
+- Start with SDR, 8-bit 4:2:0 and negotiated bitrate. An initial H.264 comparison point is 15–30 Mb/s at the reduced resolution; tune each codec separately. Benchmark both equal bitrate and approximately matched visual quality using desktop text, scrolling, and motion. Select on measured end-to-end latency, quality, stability, and device power/temperature. Do not assume H.264 has the lowest latency or AV1 is automatically the best choice. All these 4:2:0 paths can affect colored text; a newer codec does not remove chroma subsampling.
 - Use an encoder interface that supports explicit codec/profile selection. Probe direct NVIDIA NVENC with D3D11 as the preferred backend on this PC; it exposes H.264/HEVC/AV1 and low-latency tuning without assuming Media Foundation publishes each encoder. Keep Media Foundation as an alternative for adapter comparisons/fallback. Prefer keeping composition/copy/encode on the same adapter; explicitly measure any AMD-to-NVIDIA transfer. Disable lookahead and frame reordering for initial low-latency tests and keep buffers bounded. [NVENC programming guide](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvenc-video-encoder-api-prog-guide/index.html), [Media Foundation low latency](https://learn.microsoft.com/en-us/windows/win32/medfound/codecapi-avlowlatencymode)
 - Query Android codec capabilities in the app, including actual enumerated implementations, `isHardwareAccelerated`, `isSoftwareOnly`, profiles/levels, size/rate support, and `FEATURE_LowLatency`. Test configure/start/decode with a real stream for each candidate. Request low-latency mode only when supported. Vendor XML is preliminary evidence, not a runtime guarantee; do not enable AV1 based on generic XML entries alone or silently fall back to software decoding for the interactive monitor. [Android low-latency decoding](https://source.android.com/docs/core/media/low-latency-media)
 - The preferred frame bridge copies each acquired IddCx surface into an owned, bounded GPU texture pool before releasing the IddCx buffer. Pass authenticated shared-resource handles/metadata to the service. Never retain an acquired IddCx surface beyond its documented lifetime or wait for USB inside its processing loop.
@@ -96,13 +96,13 @@ flowchart LR
 | --- | --- | --- |
 | 0. Reproducible setup | Toolchain inventory, pinned dependencies, build scripts, diagnostic Android APK, safe install/uninstall design | Build a desktop executable, Android APK, and minimal driver packages; enumerate real decoder/encoder capabilities |
 | 1. Monitor proof | Minimal IddCx driver with one stable monitor, two modes, arrival/departure and frame counters | Windows Extend works and a window can move onto the extra desktop; frame acquisition survives mode changes |
-| 2. Native touch proof | VHF touchscreen, shared monitor identity, touch diagnostic window, Android contact sender | Real tablet touches produce simultaneous PT_TOUCH contacts on the intended virtual monitor, including when the monitor is left/above the primary |
+| 2. Native touch proof | VHF touchscreen, shared monitor identity, touch diagnostic window, Android contact sender | Real device touches produce simultaneous PT_TOUCH contacts on the intended virtual monitor, including when the monitor is left/above the primary |
 | 3. Video proof | Bounded frame bridge, hardware encode, USB framing, Android decode/render | Live extended desktop visible at 1600 x 1068/60; bounded queues and measurable frame timestamps; cursor visible |
 | 4. Integrated monitor | Video + touch + mode negotiation + rotation handling | Tap, drag, scroll, pinch, and ten-contact diagnostic work with correct mapping at different Windows DPI settings |
 | 5. Recovery and performance | Disconnect watchdog, reattach, sleep/wake, crash recovery, native-resolution/native-refresh validation | Reconnect repeatedly without stuck contacts or orphan monitors; sustained use without growing queues/resources |
 | 6. Personal-use release | Tray controls, APK, reproducible packages, diagnostics bundle, setup/rollback documentation | Clean install, daily use, stop/start, and uninstall are repeatable on this hardware |
 
-Prove Phase 2 before spending substantial effort on codecs or UI. A static coordinate grid displayed by a diagnostic app on the virtual monitor is enough to establish input identity/mapping, with an initial still-frame path to the tablet if needed. An independent video test pattern can establish codec behavior without waiting for full desktop integration.
+Prove Phase 2 before spending substantial effort on codecs or UI. A static coordinate grid displayed by a diagnostic app on the virtual monitor is enough to establish input identity/mapping, with an initial still-frame path to the device if needed. An independent video test pattern can establish codec behavior without waiting for full desktop integration.
 
 **Build and repository organization**
 
