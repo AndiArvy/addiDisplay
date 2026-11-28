@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <winioctl.h>
+#include <cfg.h>
 #include <cfgmgr32.h>
 #include <memory>
 #include <string>
@@ -9,6 +10,44 @@
 #include "../common/touch-input.hpp"
 
 namespace addi {
+inline std::string unavailableTouchDriver(){
+    constexpr wchar_t service[]=L"AddiTouch";
+    constexpr ULONG flags=CM_GETIDLIST_FILTER_SERVICE|CM_GETIDLIST_FILTER_PRESENT|CM_GETIDLIST_DONOTGENERATE;
+    ULONG length=0;
+    if(CM_Get_Device_ID_List_SizeW(&length,service,flags)!=CR_SUCCESS)
+        return "Windows could not check the native touch driver.";
+    if(length<=1)return "Install the native touch driver from Settings.";
+    std::vector<wchar_t> devices(length);
+    if(CM_Get_Device_ID_ListW(service,devices.data(),length,flags)!=CR_SUCCESS)
+        return "Windows could not check the native touch driver.";
+    if(!devices[0])return "Install the native touch driver from Settings.";
+    for(auto* id=devices.data();*id;id+=wcslen(id)+1){
+        DEVINST device=0;
+        ULONG state=0,problem=0;
+        if(CM_Locate_DevNodeW(&device,id,CM_LOCATE_DEVNODE_NORMAL)!=CR_SUCCESS||
+            CM_Get_DevNode_Status(&state,&problem,device,0)!=CR_SUCCESS||!(state&DN_HAS_PROBLEM))continue;
+        if(problem==CM_PROB_UNSIGNED_DRIVER)
+            return "Windows blocked the native touch driver signature (Code 52). See the touch test guide.";
+        return "The native touch driver failed to start (Windows device code "+std::to_string(problem)+").";
+    }
+    return "The native touch driver is installed, and its control interface is unavailable.";
+}
+
+inline std::vector<wchar_t> touchInterfacePaths(){
+    GUID interfaceId=ADDI_TOUCH_INTERFACE_GUID_INIT;
+    for(int attempt=0;attempt<3;++attempt){
+        ULONG length=0;
+        if(CM_Get_Device_Interface_List_SizeW(&length,&interfaceId,nullptr,CM_GET_DEVICE_INTERFACE_LIST_PRESENT)!=CR_SUCCESS)
+            throw std::runtime_error("Windows could not check the native touch interface.");
+        if(length<=1)return {};
+        std::vector<wchar_t> paths(length);
+        const auto result=CM_Get_Device_Interface_ListW(&interfaceId,nullptr,paths.data(),length,CM_GET_DEVICE_INTERFACE_LIST_PRESENT);
+        if(result==CR_SUCCESS)return paths[0]?std::move(paths):std::vector<wchar_t>{};
+        if(result!=CR_BUFFER_SMALL)break;
+    }
+    throw std::runtime_error("Windows could not read the native touch interface.");
+}
+
 class TouchDevice {
     HANDLE handle_;
     HANDLE pointer_=nullptr;
@@ -65,13 +104,8 @@ public:
         MONITORINFOEXW info{};
         info.cbSize=sizeof(info);
         if(!GetMonitorInfoW(monitor,&info))throw std::runtime_error("The addiDisplay monitor is unavailable");
-        GUID interfaceId=ADDI_TOUCH_INTERFACE_GUID_INIT;
-        ULONG length=0;
-        if(CM_Get_Device_Interface_List_SizeW(&length,&interfaceId,nullptr,CM_GET_DEVICE_INTERFACE_LIST_PRESENT)!=CR_SUCCESS||length<=1)
-            throw std::runtime_error("Install and start the native touch driver from Settings.");
-        std::vector<wchar_t> paths(length);
-        if(CM_Get_Device_Interface_ListW(&interfaceId,nullptr,paths.data(),length,CM_GET_DEVICE_INTERFACE_LIST_PRESENT)!=CR_SUCCESS||!paths[0])
-            throw std::runtime_error("The native touch driver is unavailable.");
+        const auto paths=touchInterfacePaths();
+        if(paths.empty())throw std::runtime_error(unavailableTouchDriver());
         if(paths[wcslen(paths.data())+1])
             throw std::runtime_error("Multiple addiDisplay touch drivers are present.");
         HANDLE handle=CreateFileW(paths.data(),GENERIC_WRITE,0,nullptr,OPEN_EXISTING,0,nullptr);

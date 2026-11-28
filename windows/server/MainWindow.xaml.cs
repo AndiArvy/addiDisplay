@@ -655,7 +655,7 @@ public partial class MainWindow : Window
         bool installed = await RunSetupAsync("Installing the native touch driver…", "install-touch.ps1",
             $" -PackageDirectory \"{Path.Combine(root, "touch-driver")}\"");
         TouchState.Text = installed ? "Driver installed. Enable native touch and start addiDisplay as administrator."
-            : "Touch driver setup failed. See touch-install.log in Diagnostics.";
+            : DiagnosticDetail.Text;
         if (installed) await RunConnectionAsync();
     }
 
@@ -708,6 +708,8 @@ public partial class MainWindow : Window
                 Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(root, "tools", script)}\"{extra} -ReportDirectory \"{SessionLog.DirectoryPath}\"" };
             using var install = Process.Start(start) ?? throw new InvalidOperationException("Installer did not start.");
             await install.WaitForExitAsync();
+            if (script == "install-touch.ps1" && install.ExitCode == 52)
+                throw new InvalidOperationException("Windows blocked the native touch driver signature (Code 52). See the touch test guide.");
             if (install.ExitCode != 0) throw new InvalidOperationException("Windows setup failed. Open the session logs for details.");
             return true;
         }
