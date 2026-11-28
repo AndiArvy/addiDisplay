@@ -34,6 +34,10 @@ try {
     }
     $receipt | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $reports 'touch-install.json')
     $receipt | Format-List
+    if($receipt.problemCode -eq 52){
+        Write-Host 'Windows blocked the native touch driver signature (Code 52). See the touch test guide.'
+        exit 52
+    }
     if($result -ne 0 -and $result -ne 3010){throw "Touch driver installation failed: $result"}
     if($result -eq 3010){throw 'Windows requires a restart before it can start the touch driver'}
     if($receipt.problemCode -ne 0){throw "Touch driver did not start (PnP problem $($receipt.problemCode)). Use a Windows test system configured to load development-signed kernel drivers."}

@@ -22,6 +22,8 @@ addiDisplay 0.7.2 adds a development preview of the Windows HID touchscreen. It 
 | In the same session, reposition the virtual monitor left of or above the primary display | Input still lands on the virtual monitor. Reopen the grid after the Windows display change. |
 | Repeat over USB accessory, ADB, and Wi-Fi | Each transport supports independent touch input while displaying video. |
 
+If Settings reports **Code 52**, Windows found the driver package and blocked its signature under kernel signing policy. Check the current status with `addi-host.exe --touch-status`. A Microsoft-signed package is required for normal deployment under that policy. [Microsoft Code 52 documentation](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/cm-prob-unsigned-driver).
+
 If the Settings status reports an association error, run `tools\addi-touch-check.exe --list` while the stream is active. It prints Windows pointer devices, their mapped monitors, contact capacity, and physical range. The addiDisplay preview reports ten contacts and approximately 25,730 × 15,672 HIMETRIC. Windows **Tablet PC Settings > Setup** provides a manual way to verify or repair association. Reconnect after a mapping change. [Microsoft digitizer display mapping](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/digitizer-display-mapping).
 
 To remove the preview driver, pause the stream and run `tools\uninstall-touch.ps1` in an administrator PowerShell session. It uses the touch installation receipt to check the device and driver package. Turn off **Enable native touch** in Settings to return to video-only sessions.

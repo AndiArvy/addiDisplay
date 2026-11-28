@@ -96,7 +96,7 @@ struct DetachOnExit {
 };
 int main(int argc,char** argv){
     try {
-        std::string token,usbPath,resolution="native",quality="balanced";bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false,nativeTouch=false;int seconds=0,targetFps=120,port=27183;
+        std::string token,usbPath,resolution="native",quality="balanced";bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false,nativeTouch=false,touchStatus=false;int seconds=0,targetFps=120,port=27183;
         for(int i=1;i<argc;++i){std::string a=argv[i];
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
@@ -112,10 +112,16 @@ int main(int argc,char** argv){
             else if(a=="--port"&&i+1<argc)port=std::stoi(argv[++i]);
             else if(a=="--control")controlledTcp=true;
             else if(a=="--touch")nativeTouch=true;
-            else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--test-pattern] [--seconds N] | --list");
+            else if(a=="--touch-status")touchStatus=true;
+            else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--test-pattern] [--seconds N] | --list | --touch-status");
         }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         if(usbList){listNativeUsb();return 0;}
+        if(touchStatus){
+            const auto paths=addi::touchInterfacePaths();
+            std::cout<<"Touch: "<<(paths.empty()?addi::unavailableTouchDriver():"Windows found the native touch driver interface.")<<std::endl;
+            return 0;
+        }
         addi::qualityBitrate(quality,3200); // Validate before opening any streaming resources.
         if(port<0||port>65535)throw std::runtime_error("Invalid loopback port");
         if(resolution!="native"&&resolution!="half"&&resolution!="quarter")throw std::runtime_error("Invalid initial USB resolution");

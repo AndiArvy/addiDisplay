@@ -1,5 +1,13 @@
 **addiDisplay progress log**
 
+**2026-11-29 - Live touch failure on Windows with Secure Boot**
+
+- The Vivo V2151 was authorized over ADB and running addiDisplay 0.7.2. Both Android and Windows logs showed 2404 × 1080 at 90 FPS over ADB and USB accessory. The later USB accessory session remained active and its Android frame counter advanced during diagnosis.
+- Windows had staged AddiTouch 0.1.1, but the touchscreen devnode was in Code 52 (`CM_PROB_UNSIGNED_DRIVER`, problem status `0xC0000428`). The Code Integrity log pointed to `AddiTouch.sys`. Secure Boot was enabled. The installed binary matched the preview package by SHA-256. SignTool passed Authenticode verification and rejected the certificate chain under kernel policy. Windows enumerated zero pointer devices.
+- On the active extended monitor, a synthetic Android tap sent by ADB while USB accessory video was playing yielded zero `PT_TOUCH` events in the Windows grid. The first attempt could not locate the grid window. Looking up both its Win32 class and title resolved the issue. The diagnostic window was closed after the probe. A physical gesture and monitor mapping still await a driver that starts.
+- The host now queries live Plug and Play status when the touch interface is missing. Both session setup and `addi-host.exe --touch-status` can report Code 52. The installer preserves that result and Windows Settings and Diagnostics display it directly. The read-only host probe reproduced the exact Code 52 message on this PC. No driver reinstall, boot policy change, or ADB server restart was needed to diagnose it.
+- Native and Windows UI Release builds, both CTest suites, the installer script and its exit-code handling, 32 Wi-Fi integration checks, standalone Android checks, and QR interoperability passed. The first Windows UI fixture stalled with the live app running. A subclass could not load the compiled app resources. The passing fixture loads those resources on the real App instance and cancels the queued application startup. It checks that Code 52 appears in Settings while the displayed connection state stays Streaming.
+
 **2026-11-28 - Native HID multi-touch preview (0.7.2)**
 
 - Added the opt-in Windows touch preview over USB accessory, ADB, and paired Wi-Fi. Android tracks up to ten finger IDs on the video surface and sends complete contact frames on a separate, bounded writer. It coalesces consecutive moves and cancels gestures on overflow, settings, or focus loss. The authenticated host negotiates touch per session and keeps existing video framing for older apps and for video-only sessions.
