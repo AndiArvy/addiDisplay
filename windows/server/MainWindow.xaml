@@ -126,11 +126,15 @@
      </StackPanel>
     </StackPanel>
    </ScrollViewer>
-   <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,8,0,0">
-    <StackPanel><ProgressBar x:Name="OperationProgress" Height="3" IsIndeterminate="True" Foreground="{StaticResource Accent}" Visibility="Collapsed" Margin="0,0,0,10"/>
-     <TextBlock x:Name="Status" Text="Plug in your Android device or choose Wi-Fi." FontSize="13" AutomationProperties.LiveSetting="Polite"/>
-     <Button x:Name="RecoveryButton" Content="Open diagnostics" Click="Diagnostics_Click" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
-    </StackPanel>
+   <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,8,0,0">
+    <Grid>
+     <ProgressBar x:Name="OperationProgress" Height="3" VerticalAlignment="Top" Margin="0,4,0,0"
+                  IsIndeterminate="True" Foreground="{StaticResource Accent}" Visibility="Collapsed"/>
+     <StackPanel Margin="0,12,0,0">
+      <TextBlock x:Name="Status" Text="Plug in your Android device or choose Wi-Fi." FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+      <Button x:Name="RecoveryButton" Content="Open diagnostics" Click="Diagnostics_Click" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
+     </StackPanel>
+    </Grid>
    </Border>
   </Grid>
  </Grid>

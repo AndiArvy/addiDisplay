@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-11-28 - Stable Windows Dashboard during device discovery**
+
+- Reproduced the once-per-second Dashboard flicker in the previous packaged build. The timer marked every idle wired scan as a blocking operation, dimming controls and inserting a progress bar into the footer. The regression fixture observed five changes each to protocol-control availability and progress visibility in three scans.
+- Moved idle USB and ADB discovery and ADB connection checks off the UI thread. A scan updates the device picker or message when the result changes, and still triggers automatic connection when a device is ready. Pause, method changes, and explicit connection operations invalidate older background results. The footer gives operation progress a fixed position so it can appear without shifting the status line.
+- The new WPF regression observed zero control and progress changes in the same idle fixture. It also checked Pause during a pending scan. Both CTest suites, the full Windows UI fixtures, 31 Wi-Fi transport checks, QR interoperability, and the Java pairing, USB and presentation tests passed. Rebuilt the 0.7.1 bundle with USB driver 0.3.3. The packaged Windows self-test and all 61 archive hashes passed. The fix was verified on the Windows Dashboard with automated UI fixtures. Live Android output was unavailable during this check.
+
 **2026-11-28 - Vivo USB accessory startup without debugging**
 
 - Diagnosed why USB accessory on the Vivo T1 Pro 5G depended on the debugging setting. Windows currently reports its standalone File transfer interface as `USB\VID_2D95&PID_6002`, class WPD, using Microsoft's `wpdmtp.inf`. The previous live check used `2D95:6003&MI_00` with a separate ADB interface. Driver 0.3.2 could open the second configuration to request the AOA switch. AOA streaming itself uses a bulk interface and works independently of ADB.

@@ -97,14 +97,18 @@ public partial class MainWindow {
         UpdateButtons();
     }
 
-    private void ShowWiredStatus() => Status.Text = SelectedDevice?.State switch
+    private void ShowWiredStatus()
     {
-        "unauthorized" => "Unlock your Android device and allow USB debugging.",
-        "offline" => "ADB is waiting for your Android device to come online.",
-        _ when Devices.Items.Count > 1 => "Choose an Android device.",
-        _ when IsUsb => "Plug in your Android device. USB accessory connects automatically.",
-        _ => "Plug in your Android device with USB debugging enabled."
-    };
+        string message = SelectedDevice?.State switch
+        {
+            "unauthorized" => "Unlock your Android device and allow USB debugging.",
+            "offline" => "ADB is waiting for your Android device to come online.",
+            _ when Devices.Items.Count > 1 => "Choose an Android device.",
+            _ when IsUsb => "Plug in your Android device. USB accessory connects automatically.",
+            _ => "Plug in your Android device with USB debugging enabled."
+        };
+        if (Status.Text != message) Status.Text = message;
+    }
 
     private void ConfigurationChanged(object sender, SelectionChangedEventArgs e)
     {

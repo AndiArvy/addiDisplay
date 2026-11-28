@@ -40,7 +40,8 @@ public partial class MainWindow : Window
     private Process? host;
     private string? activeSerial;
     private bool busy, closing, closeRequested, refreshing, usbEnabled, usbStateKnown, paused, stoppingHost, restartHost;
-    private bool checkingAdb;
+    private bool checkingAdb, checkingDevices;
+    private int connectionRevision;
     private long retryAfter;
 
     public MainWindow(string[] args)
@@ -81,17 +82,10 @@ public partial class MainWindow : Window
                 FrameRate.SelectedIndex = Array.IndexOf(FrameRates, fps);
         }
         SaveProfile();
-        UpdateButtons();
+        SyncDeviceCard();
 
         Loaded += async (_, _) => { watcher.Start(); await RunConnectionAsync(); };
-        watcher.Tick += async (_, _) =>
-        {
-            if (closeRequested) { if (!busy) Close(); return; }
-            if (!paused && (host == null || !IsHostRunning || restartHost) && Environment.TickCount64 >= retryAfter)
-                await RunConnectionAsync();
-            else if (!paused && !IsUsb && !IsWifi && IsHostRunning)
-                await CheckAdbDeviceAsync();
-        };
+        watcher.Tick += async (_, _) => await WatchConnectionAsync();
         Closing += OnClosing;
     }
 
@@ -142,13 +136,19 @@ public partial class MainWindow : Window
         return result.Output;
     }
 
+    private static async Task<bool> IsUsbDriverInstalledAsync()
+    {
+        var result = await RunAsync("pnputil.exe", ["/enum-drivers", "/class", "USBDevice"]);
+        if (result.Code != 0) throw new InvalidOperationException(result.Output.Trim());
+        return result.Output.Contains("AddiUsb.inf", StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task RefreshUsbStateAsync()
     {
+        connectionRevision++;
         try
         {
-            var result = await RunAsync("pnputil.exe", ["/enum-drivers", "/class", "USBDevice"]);
-            if (result.Code != 0) throw new InvalidOperationException(result.Output.Trim());
-            usbEnabled = result.Output.Contains("AddiUsb.inf", StringComparison.OrdinalIgnoreCase);
+            usbEnabled = await IsUsbDriverInstalledAsync();
             usbStateKnown = true;
         }
         catch (Exception error)
@@ -196,18 +196,81 @@ public partial class MainWindow : Window
         await RunConnectionAsync(replace: true);
     }
 
-    private async Task DiscoverDevicesAsync()
+    private async Task WatchConnectionAsync()
     {
-        var result = IsUsb
-            ? await RunAsync(Path.Combine(root, "addi-host.exe"), ["--usb-list"])
+        if (closeRequested)
+        {
+            if (!busy) Close();
+            return;
+        }
+        if (busy || paused) return;
+        if (!IsHostRunning || restartHost)
+        {
+            if (Environment.TickCount64 < retryAfter) return;
+            if (IsWifi || host != null || restartHost) await RunConnectionAsync();
+            else await WatchWiredDevicesAsync();
+        }
+        else if (!IsUsb && !IsWifi) await CheckAdbDeviceAsync();
+    }
+
+    private async Task WatchWiredDevicesAsync()
+    {
+        if (checkingDevices || (IsUsb && usbStateKnown && !usbEnabled)) return;
+        string method = SelectedMethod;
+        int revision = connectionRevision;
+        bool ScanIsCurrent() => !busy && !paused && !closeRequested && host == null &&
+            revision == connectionRevision && method == SelectedMethod;
+        checkingDevices = true;
+        try
+        {
+            if (IsUsb && !usbStateKnown)
+            {
+                bool installed = await Task.Run(IsUsbDriverInstalledAsync);
+                if (!ScanIsCurrent()) return;
+                usbStateKnown = true;
+                usbEnabled = installed;
+                if (!installed) { ShowUsbSetup(); UpdateButtons(); return; }
+                UpdateButtons();
+            }
+
+            var devices = await Task.Run(() => ReadDevicesAsync(method));
+            if (!ScanIsCurrent()) return;
+            ApplyDeviceSnapshot(devices);
+            if (SelectedDevice is { Available: true }) await RunConnectionAsync(devicesScanned: true);
+            else ShowWaitingForDevice();
+        }
+        catch (Exception error)
+        {
+            if (ScanIsCurrent()) ReportConnectionFailure(error);
+        }
+        finally { checkingDevices = false; }
+    }
+
+    private string HostExecutable()
+    {
+        string path = Path.Combine(root, "addi-host.exe");
+        if (!File.Exists(path)) throw new FileNotFoundException("Extract the complete addiDisplay package to get the Windows host.");
+        return path;
+    }
+
+    private async Task<List<AndroidDevice>> ReadDevicesAsync(string method)
+    {
+        bool usb = method == "usb";
+        var result = usb
+            ? await RunAsync(HostExecutable(), ["--usb-list"])
             : await RunAsync(adb, ["devices", "-l"]);
         if (result.Code != 0) throw new InvalidOperationException(result.Output.Trim());
-        List<AndroidDevice> devices = IsUsb
+        List<AndroidDevice> devices = usb
             ? (JsonSerializer.Deserialize<List<UsbDevice>>(result.Output.Trim()) ?? []).Select(device => new AndroidDevice(device.Path, "usb", device.Name)).ToList()
             : ParseAdbDevices(result.Output);
-        if (IsUsb && devices.Count > 1)
+        if (usb && devices.Count > 1)
             devices = devices.OrderBy(device => device.Serial, StringComparer.OrdinalIgnoreCase)
                 .Select((device, index) => device with { Model = $"USB device {index + 1}" }).ToList();
+        return devices;
+    }
+
+    private void ApplyDeviceSnapshot(List<AndroidDevice> devices)
+    {
         string? wanted = SelectedDevice?.Serial ?? profiles.GetValueOrDefault(SelectedMethod)?.Serial;
         var preferred = devices.FirstOrDefault(device => string.Equals(device.Serial, requestedSerial ?? wanted, StringComparison.OrdinalIgnoreCase));
         var available = devices.Where(device => device.Available).ToArray();
@@ -218,8 +281,10 @@ public partial class MainWindow : Window
             : preferred is { Available: true } ? preferred
             : available.Length == 1 ? available[0]
             : preferred ?? (devices.Count == 1 ? devices[0] : null);
+        bool listChanged = !Devices.Items.Cast<AndroidDevice>().SequenceEqual(devices);
+        if (!listChanged && Equals(SelectedDevice, selected)) return;
         refreshing = true;
-        if (!Devices.Items.Cast<AndroidDevice>().SequenceEqual(devices)) Devices.ItemsSource = devices;
+        if (listChanged) Devices.ItemsSource = devices;
         Devices.SelectedItem = selected;
         refreshing = false;
         SyncDeviceCard();
@@ -233,7 +298,7 @@ public partial class MainWindow : Window
         bool lost = false;
         try
         {
-            var result = await RunAsync(adb, ["devices", "-l"], 2000);
+            var result = await Task.Run(() => RunAsync(adb, ["devices", "-l"], 2000));
             lost = result.Code == 0 && !ParseAdbDevices(result.Output).Any(device => device.Serial == serial && device.Available);
         }
         catch (Exception error) { SessionLog.Write("ADB discovery: " + error.Message); }
@@ -285,9 +350,11 @@ public partial class MainWindow : Window
         await RunConnectionAsync();
     }
 
-    private async Task RunConnectionAsync(bool replace = false)
+    private async Task RunConnectionAsync(bool replace = false, bool devicesScanned = false)
     {
         if (busy || closeRequested) return;
+        connectionRevision++;
+        retryAfter = 0;
         busy = true;
         UpdateButtons();
         try
@@ -305,22 +372,15 @@ public partial class MainWindow : Window
             if (IsUsb && !usbStateKnown) await RefreshUsbStateAsync();
             if (IsUsb && (!usbStateKnown || !usbEnabled))
             {
-                SetConnection(usbStateKnown ? ConnectionState.Detected : ConnectionState.Error);
-                Status.Text = usbStateKnown ? "Enable USB accessory once, then plug in your Android device." : "Could not check the USB driver. Open Diagnostics.";
-                retryAfter = Environment.TickCount64 + 5000;
+                ShowUsbSetup();
                 return;
             }
-            if (!IsWifi && !IsHostRunning)
-            {
-                if (!File.Exists(Path.Combine(root, "addi-host.exe")))
-                    throw new FileNotFoundException("Extract the complete addiDisplay package to get the Windows host.");
-                await DiscoverDevicesAsync();
-            }
+            if (!IsWifi && !IsHostRunning && !devicesScanned)
+                ApplyDeviceSnapshot(await ReadDevicesAsync(SelectedMethod));
             if (IsHostRunning) return;
             if (!IsWifi && SelectedDevice is not { Available: true })
             {
-                SetConnection(SelectedDevice == null ? ConnectionState.Waiting : ConnectionState.Detected);
-                ShowWiredStatus();
+                ShowWaitingForDevice();
                 return;
             }
 
@@ -332,13 +392,7 @@ public partial class MainWindow : Window
         {
             try { await StopCoreAsync(); }
             catch (Exception cleanup) { SessionLog.Write("Cleanup: " + cleanup.Message); restartHost = true; }
-            SetConnection(ConnectionState.Error);
-            DiagnosticDetail.Text = error.Message;
-            Status.Text = IsWifi ? "Wi-Fi could not start. Open Diagnostics for details."
-                : IsUsb ? "USB accessory could not connect. Check the cable or open Diagnostics."
-                : "ADB could not connect. Check USB debugging or open Diagnostics.";
-            SessionLog.Write($"Connection ({SelectedMethod}): {error.Message}");
-            retryAfter = Environment.TickCount64 + 5000;
+            ReportConnectionFailure(error);
         }
         finally
         {
@@ -347,9 +401,39 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ShowUsbSetup()
+    {
+        SetConnection(usbStateKnown ? ConnectionState.Detected : ConnectionState.Error);
+        Status.Text = usbStateKnown ? "Enable USB accessory once, then plug in your Android device." : "Could not check the USB driver. Open Diagnostics.";
+        retryAfter = Environment.TickCount64 + 5000;
+    }
+
+    private void ShowWaitingForDevice()
+    {
+        var state = SelectedDevice == null ? ConnectionState.Waiting : ConnectionState.Detected;
+        if (connectionState != state)
+        {
+            SetConnection(state);
+            UpdateButtons();
+        }
+        ShowWiredStatus();
+    }
+
+    private void ReportConnectionFailure(Exception error)
+    {
+        SetConnection(ConnectionState.Error);
+        DiagnosticDetail.Text = error.Message;
+        Status.Text = IsWifi ? "Wi-Fi could not start. Open Diagnostics for details."
+            : IsUsb ? "USB accessory could not connect. Check the cable or open Diagnostics."
+            : "ADB could not connect. Check USB debugging or open Diagnostics.";
+        SessionLog.Write($"Connection ({SelectedMethod}): {error.Message}");
+        retryAfter = Environment.TickCount64 + 5000;
+        UpdateButtons();
+    }
+
     private async Task StartHostAsync(AndroidDevice? device)
     {
-        string hostPath = Path.Combine(root, "addi-host.exe");
+        string hostPath = HostExecutable();
         string apk = Path.Combine(root, "addiDisplay.apk");
         var mode = SelectedMode;
         int fps = SelectedFps;
@@ -584,6 +668,7 @@ public partial class MainWindow : Window
 
     private async Task<bool> RunSetupAsync(string message, string script, string extra)
     {
+        connectionRevision++;
         busy = true;
         UpdateButtons();
         try
