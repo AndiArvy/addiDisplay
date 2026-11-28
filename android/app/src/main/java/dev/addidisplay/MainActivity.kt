@@ -33,6 +33,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var overlay:TextView
     private lateinit var settingsButton:Button
     private lateinit var connectButton:Button
+    private lateinit var resumeButton:Button
     private lateinit var disconnectButton:Button
     private lateinit var resolution:Spinner
     private lateinit var frameRate:Spinner
@@ -46,28 +47,38 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private var nativeUsb=false
     private var wifiMode=false
     private var autoWifi=true
+    private var searchingWifi=false
+    private var methodVersion=0
     private var wifiFailures=0
     private var nextWifiAttempt=0L
     private var wifiPairing:WifiPairing?=null
     private var selectedWifiPc:WifiDiscovery.Pc?=null
     @Volatile private var pendingWifi:java.net.Socket?=null
-    private lateinit var connectionMethod:Spinner
+    private lateinit var connectionMethod:RadioGroup
     private lateinit var wifiPanel:LinearLayout
     private lateinit var wifiAddress:EditText
     private lateinit var wifiSaved:TextView
     private var connecting=false
     private var autoUsb=true
+    private var retryNeeded=false
     private var permissionPending=false
     private val usbSelection=UsbProfileSelection()
+    private val usbLinkLock=Any()
     @Volatile private var usbLink:UsbAccessoryLink?=null
     private val usbManager by lazy {getSystemService(USB_SERVICE) as UsbManager}
     private val handler=Handler(Looper.getMainLooper())
     private val permissionAction="dev.addidisplay.USB_PERMISSION"
     private val usbReceiver=object:BroadcastReceiver(){
         override fun onReceive(context:Context,intent:Intent){
-            if(intent.action==permissionAction){permissionPending=false;if(usbManager.accessoryList?.any {UsbAccessoryLink.matches(it)&&usbManager.hasPermission(it)}==true)connect() else {autoUsb=false;status.text="USB permission was not granted. Tap Start streaming to try again."}}
+            if(intent.action==permissionAction){
+                permissionPending=false
+                if(!nativeUsb||!autoUsb)return
+                if(usbManager.accessoryList?.any {UsbAccessoryLink.matches(it)&&usbManager.hasPermission(it)}==true)connect()
+                else {autoUsb=false;status.text="USB permission is required. Resume to try again.";updateControls()}
+            }
             if(intent.action==UsbManager.ACTION_USB_ACCESSORY_DETACHED&&nativeUsb){
-                stopClient();usbLink?.close();usbLink=null;connected=false;connecting=false
+                permissionPending=false
+                stopClient();closeUsbLink();connected=false;connecting=false
                 if(::status.isInitialized){status.text="USB accessory disconnected. Reconnect the cable.";showPanel()}
             }
         }
@@ -75,7 +86,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private val usbRetry=object:Runnable {
         override fun run(){
             if(nativeUsb&&autoUsb&&resumed&&surfaceReady&&!connected&&!connecting&&!permissionPending&&usbManager.accessoryList?.any {UsbAccessoryLink.matches(it)}==true)connect()
-            if(wifiMode&&autoWifi&&wifiPairing!=null&&resumed&&surfaceReady&&!connected&&!connecting&&android.os.SystemClock.elapsedRealtime()>=nextWifiAttempt)connect()
+            if(wifiMode&&autoWifi&&!searchingWifi&&wifiPairing!=null&&resumed&&surfaceReady&&!connected&&!connecting&&android.os.SystemClock.elapsedRealtime()>=nextWifiAttempt)connect()
+            if(!nativeUsb&&!wifiMode&&autoUsb&&retryNeeded&&resumed&&surfaceReady&&!connected&&!connecting&&android.os.SystemClock.elapsedRealtime()>=nextWifiAttempt)connect()
             handler.postDelayed(this,1500)
         }
     }
@@ -115,15 +127,16 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val selectedFps=intent.getIntExtra("fps",legacy?.filter { it.isDigit() }?.toIntOrNull() ?: prefs.getInt("fps",60))
         profile=StreamProfile.create(this,selectedResolution,selectedFps)
         token=intent.getStringExtra("token") ?: prefs.getString("token","").orEmpty()
-        nativeUsb=intent.action==UsbManager.ACTION_USB_ACCESSORY_ATTACHED||(!intent.hasExtra("token")&&prefs.getString("transport","adb")=="usb")
+        nativeUsb=intent.action==UsbManager.ACTION_USB_ACCESSORY_ATTACHED||(!intent.hasExtra("token")&&prefs.getString("transport","usb")=="usb")
         wifiPairing=WifiCredentials.load(this)
-        wifiMode=!intent.hasExtra("token")&&intent.action!=UsbManager.ACTION_USB_ACCESSORY_ATTACHED&&prefs.getString("transport","adb")=="wifi"
+        wifiMode=!intent.hasExtra("token")&&intent.action!=UsbManager.ACTION_USB_ACCESSORY_ATTACHED&&prefs.getString("transport","usb")=="wifi"
         if(intent.action==Intent.ACTION_VIEW&&intent.data?.scheme=="addidisplay"){
             try{wifiPairing=WifiPairing.parse(intent.data.toString());WifiCredentials.save(this,wifiPairing!!);wifiMode=true;nativeUsb=false}catch(_:Exception){}
         }
         overlayEnabled=prefs.getBoolean("fpsOverlay",false)
         compactSettings=prefs.getBoolean("compactSettings",false)
-        prefs.edit().putString("resolution",profile.resolution).putInt("fps",profile.fps).putString("token",token).apply()
+        prefs.edit().putString("resolution",profile.resolution).putInt("fps",profile.fps).putString("token",token)
+            .putString("transport",transportKey()).apply()
         File(filesDir,"device.json").writeText(JSONObject().put("model",Build.MODEL).put("nativeWidth",profile.nativeWidth)
             .put("nativeHeight",profile.nativeHeight).put("resolution",profile.resolution).put("fps",profile.fps).toString())
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -138,25 +151,37 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val brand=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         brand.addView(ImageView(this).apply {setImageResource(R.drawable.brand_logo);contentDescription="addiDisplay logo";scaleType=ImageView.ScaleType.FIT_CENTER},LinearLayout.LayoutParams(dp(36),dp(36)))
         brand.addView(text("addiDisplay",22f,ink,true),LinearLayout.LayoutParams(-2,-2).apply {marginStart=dp(12)})
-        content.addView(brand);gap(24)
-        content.addView(text("Your tablet display",24f,ink,true));gap(8)
-        content.addView(text("${Build.MODEL} \u00b7 ${profile.nativeWidth} \u00d7 ${profile.nativeHeight} native",14f,muted));gap(16)
-        status=text("Connect this tablet to your PC using USB, then start streaming in the Windows app.",14f,muted).apply {tag="connectionStatus";accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE}
-        content.addView(status);gap(24)
-        createConnectionControls(content);gap(24)
-        content.addView(text("Resolution",14f,muted,true));gap(8)
+        content.addView(brand);gap(12)
+        status=text("",14f,muted).apply {tag="connectionStatus";accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE}
+        createConnectionControls(content);gap(10)
+        resumeButton=button("Resume connection",true).apply {setOnClickListener {
+            autoUsb=true;autoWifi=true;retryNeeded=false;wifiFailures=0;nextWifiAttempt=0;connect()
+        }}
+        content.addView(resumeButton,LinearLayout.LayoutParams(-1,-2))
+        disconnectButton=button("Pause connection").apply {visibility=View.GONE;setOnClickListener {
+            autoUsb=false;autoWifi=false;stopClient();closeUsbLink();connected=false;connecting=false
+            status.text="Connection paused.";showPanel()
+        }}
+        content.addView(disconnectButton,LinearLayout.LayoutParams(-1,-2));gap(8)
+        val advanced=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;visibility=View.GONE}
+        content.addView(button("Display settings").apply {setOnClickListener {
+            advanced.visibility=if(advanced.visibility==View.VISIBLE)View.GONE else View.VISIBLE
+            text=if(advanced.visibility==View.VISIBLE)"Hide display settings" else "Display settings"
+            if(advanced.visibility==View.VISIBLE)advanced.post {advanced.requestRectangleOnScreen(android.graphics.Rect(0,0,advanced.width,dp(140)))}
+        }},LinearLayout.LayoutParams(-1,-2));gap(8)
+        advanced.addView(text("Resolution",14f,muted,true))
         resolution=spinner(StreamProfile.divisors.map {d->
             val p=profile.copy(divisor=d);"${p.resolution.replaceFirstChar { it.uppercase() }} · ${p.width} × ${p.height}"
         },StreamProfile.divisors.indexOf(profile.divisor))
         resolution.tag="streamResolution";resolution.contentDescription="Display resolution"
-        content.addView(resolution,LinearLayout.LayoutParams(-1,dp(54)));gap(18)
-        content.addView(text("Target frame rate",14f,muted,true));gap(8)
+        advanced.addView(resolution,LinearLayout.LayoutParams(-1,dp(54)))
+        advanced.addView(text("Target frame rate",14f,muted,true))
         frameRate=spinner(StreamProfile.rates.map {"$it fps"},StreamProfile.rates.indexOf(profile.fps))
         frameRate.tag="streamFps";frameRate.contentDescription="Target frame rate"
-        content.addView(frameRate,LinearLayout.LayoutParams(-1,dp(54)));gap(10)
-        content.addView(text("Native gives the sharpest image. A lower resolution can improve performance.",12f,muted));gap(18)
-        val advanced=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;visibility=View.GONE}
-        content.addView(button("More settings").apply {setOnClickListener {advanced.visibility=if(advanced.visibility==View.VISIBLE)View.GONE else View.VISIBLE;text=if(advanced.visibility==View.VISIBLE)"Fewer settings" else "More settings"}},LinearLayout.LayoutParams(-1,dp(48)));gap(12)
+        advanced.addView(frameRate,LinearLayout.LayoutParams(-1,dp(54)))
+        advanced.addView(text("Changing resolution or refresh rate briefly restarts the display.",12f,muted))
+        connectButton=button("Apply changes",true).apply {tag="connectDisplay";setOnClickListener {applySelection();connect()}}
+        advanced.addView(connectButton,LinearLayout.LayoutParams(-1,-2))
         val toggle=Switch(this).apply {
             text="Show FPS counter";textSize=15f;setTextColor(ink);isChecked=overlayEnabled
             thumbTintList=ColorStateList.valueOf(accent)
@@ -170,17 +195,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             setOnCheckedChangeListener {_,value->compactSettings=value;prefs.edit().putBoolean("compactSettings",value).apply();updateSettingsShortcut()}
         });advanced.addView(Space(this),LinearLayout.LayoutParams(1,dp(8)))
         advanced.addView(text("Keep a small gear button in the corner. Tap it to reopen Settings.",12f,muted));advanced.addView(Space(this),LinearLayout.LayoutParams(1,dp(16)))
-        content.addView(advanced);gap(12)
-        content.addView(text("Changing display settings briefly restarts the stream.",13f,muted));gap(12)
-        connectButton=button("Start streaming",true).apply {tag="connectDisplay";setOnClickListener {
-            if(wifiMode&&wifiPairing!=null&&(selectedWifiPc==null||selectedWifiPc?.id==wifiPairing?.id)){try{wifiPairing=wifiPairing!!.withHost(wifiAddress.text.toString().trim());WifiCredentials.save(this@MainActivity,wifiPairing!!)}catch(error:Exception){status.text=error.message;return@setOnClickListener}}
-            applySelection();autoUsb=true;autoWifi=true;wifiFailures=0;nextWifiAttempt=0;connect()
-        }}
-        content.addView(connectButton,LinearLayout.LayoutParams(-1,dp(52)));gap(10)
-        disconnectButton=button("Disconnect").apply {visibility=View.GONE;setOnClickListener {
-            autoUsb=false;autoWifi=false;stopClient();connected=false;connecting=false;showPanel();status.text="Disconnected. Your Windows server is ready to reconnect.";updateControls()
-        }}
-        content.addView(disconnectButton,LinearLayout.LayoutParams(-1,dp(48)))
+        content.addView(advanced)
         val selectionListener=object:AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){if(::connectButton.isInitialized)updateControls()}
             override fun onNothingSelected(parent:AdapterView<*>?){}
@@ -191,13 +206,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         panelParams.setMargins(dp(24),dp(24),dp(24),dp(24));root.addView(panel,panelParams)
         overlay=text("— FPS",13f).apply {setPadding(dp(14),dp(10),dp(14),dp(10));background=background(0xcc0c131e.toInt(),12);visibility=View.GONE}
         root.addView(overlay,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.START).apply {setMargins(dp(20),dp(16),0,0)})
-        settingsButton=button("Settings").apply {alpha=0.85f;contentDescription="Open or close Settings";setOnClickListener {if(panel.visibility==View.VISIBLE&&connected)panel.visibility=View.GONE else showPanel();hideSystemBars()}}
+        settingsButton=button("Settings").apply {tag="displaySettingsShortcut";alpha=0.85f;contentDescription="Open or close Settings";setOnClickListener {if(panel.visibility==View.VISIBLE&&connected)panel.visibility=View.GONE else showPanel();hideSystemBars()}}
         root.addView(settingsButton,
             FrameLayout.LayoutParams(-2,dp(44),Gravity.BOTTOM or Gravity.END).apply {setMargins(0,0,dp(20),dp(16))})
         updateSettingsShortcut()
         setContentView(root)
         val filter=IntentFilter(permissionAction).apply {addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED)}
         ContextCompat.registerReceiver(this,usbReceiver,filter,ContextCompat.RECEIVER_NOT_EXPORTED)
+        updateControls()
         handler.post(usbRetry);root.post {hideSystemBars();applyProfile()}
     }
     private fun updateSettingsShortcut(){
@@ -212,11 +228,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private fun showPanel(){panel.visibility=View.VISIBLE;updateControls()}
     private fun updateControls(){
         val changed=StreamProfile.divisors.getOrNull(resolution.selectedItemPosition)!=profile.divisor||StreamProfile.rates.getOrNull(frameRate.selectedItemPosition)!=profile.fps
-        connectButton.text=if(connecting)"Connecting..." else if(connected)"Apply changes" else "Start streaming"
-        connectButton.visibility=if(connected&&!changed)View.GONE else View.VISIBLE
-        connectButton.isEnabled=!connecting;connectButton.alpha=if(connecting)0.5f else 1f
+        val canConnect=if(wifiMode)wifiPairing!=null&&selectedWifiPc?.let {it.id!=wifiPairing?.id}!=true else nativeUsb||token.isNotEmpty()
+        val automatic=if(wifiMode)autoWifi else autoUsb
+        resumeButton.text=if(automatic)"Retry connection" else "Resume connection"
+        resumeButton.visibility=if(!connecting&&!connected&&canConnect&&(!automatic||retryNeeded))View.VISIBLE else View.GONE
+        connectButton.visibility=if(connected&&changed)View.VISIBLE else View.GONE
         resolution.isEnabled=!connecting;frameRate.isEnabled=!connecting
-        disconnectButton.visibility=if(connected)View.VISIBLE else View.GONE
+        disconnectButton.visibility=if(canConnect&&automatic&&(connected||connecting))View.VISIBLE else View.GONE
+        settingsButton.visibility=if(connected)View.VISIBLE else View.GONE
         updateOverlayVisibility()
     }
     private fun updateOverlayVisibility(){if(::overlay.isInitialized)overlay.visibility=if(overlayEnabled&&connected)View.VISIBLE else View.GONE}
@@ -238,94 +257,163 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private fun logConnection(message:String){
         synchronized(filesDir){val log=File(filesDir,"connection-events.log");if(log.length()>65536)log.writeText(log.readText().takeLast(32768));log.appendText("${System.currentTimeMillis()} $message\n")}
     }
+    private fun closeUsbLink()=synchronized(usbLinkLock){usbLink?.close();usbLink=null}
+    private fun transportKey()=if(wifiMode)"wifi" else if(nativeUsb)"usb" else "adb"
     private fun stopClient():VideoClient?{generation.incrementAndGet();pendingWifi?.close();pendingWifi=null;val old=client?:previousClient;client=null;previousClient=old;old?.stop();return old}
     private fun connect(){
-        if(wifiMode&&!autoWifi)return
-        if((nativeUsb||wifiMode)&&connecting)return
+        if(connecting||!surfaceReady||!resumed||!(if(wifiMode)autoWifi else autoUsb))return
         val old=stopClient();connected=false;updateControls()
-        if(!surfaceReady||!resumed)return
         val accessory=if(nativeUsb)usbManager.accessoryList?.firstOrNull {UsbAccessoryLink.matches(it)} else null
-        if(nativeUsb&&accessory==null){status.text="Waiting for the Windows USB accessory connection.";showPanel();return}
+        if(nativeUsb&&accessory==null){status.text="Select USB accessory on your PC and plug in the cable.";showPanel();return}
         if(accessory!=null&&!usbManager.hasPermission(accessory)){
             if(!permissionPending){permissionPending=true;usbManager.requestPermission(accessory,PendingIntent.getBroadcast(this,0,Intent(permissionAction).setPackage(packageName),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))}
-            status.text="Allow addiDisplay to use the USB accessory on this tablet.";showPanel();return
+            status.text="Allow addiDisplay to use the USB accessory.";showPanel();return
         }
-        if(wifiMode&&selectedWifiPc?.let {it.id!=wifiPairing?.id}==true){autoWifi=false;showPanel();requestWifiPairing(selectedWifiPc!!);return}
-        if(wifiMode&&wifiPairing==null){status.text="Start the Wi-Fi server on your PC, then scan its pairing QR here.";showPanel();return}
-        if(!nativeUsb&&!wifiMode&&token.isEmpty()){status.text="Open addiDisplay on your PC, select this tablet, and click Start streaming.";showPanel();return}
-        connecting=true;updateControls()
+        if(wifiMode&&selectedWifiPc?.let {it.id!=wifiPairing?.id}==true){
+            autoWifi=false;status.text="Scan the QR for ${selectedWifiPc?.name} to connect.";showPanel();return
+        }
+        val pairing=if(wifiMode)wifiPairing else null
+        if(wifiMode&&pairing==null){status.text="Select Wi-Fi on your PC and scan its pairing QR here.";showPanel();return}
+        if(!nativeUsb&&!wifiMode&&token.isEmpty()){status.text="Select ADB on your PC and allow USB debugging.";showPanel();return}
+        connecting=true;retryNeeded=false;updateControls()
         val request=generation.get();val selected=profile;val surface=surfaceView.holder.surface
+        val reconnectCount=wifiFailures
+        val requestedToken=token
         status.text="Connecting · ${selected.width} × ${selected.height} at ${selected.fps} fps…"
         worker.execute {
             try {
                 old?.awaitStop();if(generation.get()!=request)return@execute
                 check(surface.isValid){"Display surface changed. Reconnecting..."}
-                var chosen=selected;var sessionToken=token;var usb:StreamConnection?=null
-                if(wifiMode){
-                    var pairing=wifiPairing?:error("Pair this PC first")
-                    if(wifiFailures>0&&wifiFailures%3==0){
+                var chosen=selected;var sessionToken=requestedToken;var usb:StreamConnection?=null
+                if(pairing!=null){
+                    var endpoint=pairing
+                    if(reconnectCount>0&&reconnectCount%3==0){
                         val found=WifiDiscovery.find().firstOrNull {it.id==pairing.id}
-                        if(found!=null){pairing=pairing.forDiscoveredPc(found.id,found.host,found.port)!!;wifiPairing=pairing;WifiCredentials.save(this@MainActivity,pairing);runOnUiThread {if(generation.get()==request){wifiAddress.setText(found.host);updateWifiSaved()}}}
+                        val updated=found?.let { pairing.forDiscoveredPc(it.id,it.host,it.port) }
+                        if(updated!=null){
+                            endpoint=updated
+                            runOnUiThread {if(generation.get()==request){
+                                wifiPairing=updated
+                                try{WifiCredentials.save(this@MainActivity,updated)}catch(error:Exception){logConnection("Saving updated PC address: ${error.message}")}
+                                wifiAddress.setText(updated.host);updateWifiSaved()
+                            }}
+                        }
                     }
                     if(generation.get()!=request)return@execute
-                    val session=WifiConnection.open(this@MainActivity,pairing,Build.MODEL){pending->pendingWifi=pending;if(generation.get()!=request)pending?.close()}
+                    val session=WifiConnection.open(this@MainActivity,endpoint,Build.MODEL){pending->pendingWifi=pending;if(generation.get()!=request)pending?.close()}
                     val target=usbSelection.negotiate(session.token,session.divisor,session.fps)
                     chosen=selected.copy(divisor=target[0],fps=target[1]);sessionToken=session.token;usb=session.connection
                     runOnUiThread {if(generation.get()==request){profile=chosen;resolution.setSelection(StreamProfile.divisors.indexOf(chosen.divisor));frameRate.setSelection(StreamProfile.rates.indexOf(chosen.fps));applyProfile()}}
                 }
                 if(accessory!=null){
-                    val link=usbLink ?: UsbAccessoryLink(usbManager,accessory).also {usbLink=it}
+                    val link=synchronized(usbLinkLock){
+                        if(generation.get()!=request)return@execute
+                        usbLink ?: UsbAccessoryLink(usbManager,accessory).also {usbLink=it}
+                    }
                     val session=link.begin(selected,usbSelection);chosen=session.profile;sessionToken=session.token;usb=session.connection
                     runOnUiThread {if(generation.get()==request){profile=chosen;resolution.setSelection(StreamProfile.divisors.indexOf(chosen.divisor));frameRate.setSelection(StreamProfile.rates.indexOf(chosen.fps));applyProfile()}}
                 }
                 if(generation.get()!=request){usb?.close();return@execute}
-                prefs.edit().putString("transport",if(wifiMode)"wifi" else if(accessory!=null)"usb" else "adb").putString("resolution",chosen.resolution).putInt("fps",chosen.fps).apply()
-                logConnection("Connecting ${chosen.id} via ${if(wifiMode)"wifi-tls" else if(accessory!=null)"usb-accessory" else "adb"}")
+                logConnection("Connecting ${chosen.id} via ${if(pairing!=null)"wifi-tls" else if(accessory!=null)"usb-accessory" else "adb"}")
                 val connection=VideoClient(surface,chosen,sessionToken,filesDir,
-                    {message,active->runOnUiThread {if(!isDestroyed&&generation.get()==request){logConnection(message);connecting=false;connected=active;if(wifiMode){if(active)wifiFailures=0 else scheduleWifiRetry()};status.text=message;panel.visibility=if(active)View.GONE else View.VISIBLE;updateControls();hideSystemBars()}}},
+                    {message,active->runOnUiThread {if(!isDestroyed&&generation.get()==request){logConnection(message);connecting=false;connected=active;retryNeeded=!active;if(!nativeUsb){if(active)wifiFailures=0 else scheduleNetworkRetry()};status.text=message;panel.visibility=if(active)View.GONE else View.VISIBLE;updateControls();hideSystemBars()}}},
                     {fps->runOnUiThread {if(!isDestroyed&&generation.get()==request)overlay.text="%.0f FPS  ·  %d × %d".format(fps,chosen.width,chosen.height)}},usb)
-                client=connection;if(generation.get()==request)connection.start() else connection.stop()
+                runOnUiThread {
+                    if(!isDestroyed&&generation.get()==request){
+                        prefs.edit().putString("resolution",chosen.resolution).putInt("fps",chosen.fps).apply()
+                        client=connection
+                        connection.start()
+                    } else connection.stop()
+                }
             }catch(error:Exception){
                 logConnection("Reconnect: ${error.message}")
-                runOnUiThread {if(!isDestroyed&&generation.get()==request){connecting=false;connected=false;if(wifiMode)scheduleWifiRetry();status.text=if(wifiMode)"Wi-Fi: ${error.message}. Start the PC server, choose its Wi-Fi or hotspot address, and use Allow Wi-Fi through Firewall on the PC." else error.message;showPanel();updateControls()}}
+                runOnUiThread {if(!isDestroyed&&generation.get()==request){connecting=false;connected=false;retryNeeded=true;if(!nativeUsb)scheduleNetworkRetry();status.text=if(wifiMode)"Waiting for the PC. Check that Wi-Fi is selected in both apps and both devices are on the same network." else error.message;showPanel()}}
             }
         }
     }
-    private fun scheduleWifiRetry(){
+    private fun scheduleNetworkRetry(){
         wifiFailures=(wifiFailures+1).coerceAtMost(1000000)
         val delay=longArrayOf(1000,2000,4000,8000)[(wifiFailures-1).coerceIn(0,3)]
         nextWifiAttempt=android.os.SystemClock.elapsedRealtime()+delay
     }
+    private fun methodId()=if(wifiMode)3 else if(nativeUsb)1 else 2
+
+    private fun setMethod(id:Int){
+        if(id!=methodId())methodVersion++
+        nativeUsb=id==1;wifiMode=id==3
+        if(connectionMethod.checkedRadioButtonId!=id)connectionMethod.check(id)
+        wifiPanel.visibility=if(wifiMode)View.VISIBLE else View.GONE
+        prefs.edit().putString("transport",transportKey()).apply()
+    }
+
     private fun createConnectionControls(content:LinearLayout){
-        content.addView(text("Connection method",14f,muted,true))
-        connectionMethod=spinner(listOf("USB accessory · direct","ADB · developer connection","Wi-Fi · local network"),if(wifiMode)2 else if(nativeUsb)0 else 1)
-        connectionMethod.contentDescription="Connection method";content.addView(connectionMethod,LinearLayout.LayoutParams(-1,dp(54)))
+        connectionMethod=RadioGroup(this).apply {
+            orientation=RadioGroup.HORIZONTAL
+            contentDescription="Connection method"
+            listOf("USB accessory","ADB","Wi-Fi").forEachIndexed {index,label->
+                addView(RadioButton(this@MainActivity).apply {
+                    id=index+1;text=label;textSize=14f;setTextColor(ink)
+                    buttonTintList=ColorStateList.valueOf(accent)
+                    minHeight=dp(48);setPadding(dp(2),0,dp(4),0)
+                },RadioGroup.LayoutParams(0,-2,if(index==0)1.55f else 1f))
+            }
+            check(methodId())
+        }
+        content.addView(connectionMethod,LinearLayout.LayoutParams(-1,-2))
+        content.addView(status)
         wifiPanel=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;visibility=if(wifiMode)View.VISIBLE else View.GONE}
-        wifiPanel.addView(text("Start the Wi-Fi server in Windows, then scan its pairing QR. Both devices need the same local network.",13f,muted))
         wifiSaved=text("",13f,muted);wifiPanel.addView(wifiSaved)
+        val actions=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
+        actions.addView(button("Scan QR",true).apply {setOnClickListener {scanWifiPairing()}},LinearLayout.LayoutParams(0,-2,1f))
+        actions.addView(button("Find nearby PCs").apply {tag="findWifiPcs";setOnClickListener {findWifiPcs()}},LinearLayout.LayoutParams(0,-2,1f))
+        wifiPanel.addView(actions)
+        val network=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;visibility=View.GONE}
+        wifiPanel.addView(button("Wi-Fi options").apply {setOnClickListener {
+            network.visibility=if(network.visibility==View.VISIBLE)View.GONE else View.VISIBLE
+            text=if(network.visibility==View.VISIBLE)"Hide Wi-Fi options" else "Wi-Fi options"
+        }},LinearLayout.LayoutParams(-1,-2))
         wifiAddress=EditText(this).apply {
-            hint="PC address, for example 192.168.1.10";contentDescription="Paired PC address";setTextColor(ink);setHintTextColor(muted)
+            hint="PC address";contentDescription="Paired PC address";setTextColor(ink);setHintTextColor(muted)
             inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine();setText(wifiPairing?.host.orEmpty())
-        };wifiPanel.addView(wifiAddress,LinearLayout.LayoutParams(-1,dp(54)))
-        wifiPanel.addView(button("Scan pairing QR",true).apply {setOnClickListener {scanWifiPairing()}},LinearLayout.LayoutParams(-1,dp(50)))
-        wifiPanel.addView(button("Paste pairing code").apply {setOnClickListener {pasteWifiPairing()}},LinearLayout.LayoutParams(-1,dp(50)))
-        wifiPanel.addView(button("Find nearby PCs").apply {tag="findWifiPcs";setOnClickListener {findWifiPcs()}},LinearLayout.LayoutParams(-1,dp(50)))
-        wifiPanel.addView(button("Forget paired PC").apply {setOnClickListener {
-            autoWifi=false;stopClient();wifiPairing=null;selectedWifiPc=null;WifiCredentials.forget(this@MainActivity);connected=false;connecting=false;wifiAddress.setText("");updateWifiSaved();showPanel();status.text="PC forgotten. Scan a pairing QR to connect again."
-        }},LinearLayout.LayoutParams(-1,dp(50)))
+        }
+        network.addView(wifiAddress,LinearLayout.LayoutParams(-1,dp(50)))
+        network.addView(button("Connect to this address").apply {setOnClickListener {connectToWifiAddress()}},LinearLayout.LayoutParams(-1,-2))
+        network.addView(button("Paste pairing code").apply {setOnClickListener {pasteWifiPairing()}},LinearLayout.LayoutParams(-1,-2))
+        network.addView(button("Forget paired PC").apply {setOnClickListener {
+            autoWifi=false;stopClient();wifiPairing=null;selectedWifiPc=null;WifiCredentials.forget(this@MainActivity)
+            connected=false;connecting=false;wifiAddress.setText("");updateWifiSaved()
+            status.text="PC forgotten. Scan a pairing QR to connect again.";showPanel()
+        }},LinearLayout.LayoutParams(-1,-2))
+        wifiPanel.addView(network)
         content.addView(wifiPanel);updateWifiSaved()
-        connectionMethod.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){
-                val previous=if(wifiMode)2 else if(nativeUsb)0 else 1;if(position==previous)return
-                stopClient();usbLink?.close();usbLink=null;connected=false;connecting=false;nativeUsb=position==0;wifiMode=position==2
-                autoUsb=true;autoWifi=true;wifiFailures=0;nextWifiAttempt=0;wifiPanel.visibility=if(wifiMode)View.VISIBLE else View.GONE
-                prefs.edit().putString("transport",if(wifiMode)"wifi" else if(nativeUsb)"usb" else "adb").apply()
-                if(::panel.isInitialized){showPanel();connect()}
+        connectionMethod.setOnCheckedChangeListener {_,id->
+            if(id!=methodId()){
+                stopClient();closeUsbLink();connected=false;connecting=false;retryNeeded=false
+                autoUsb=true;autoWifi=true;wifiFailures=0;nextWifiAttempt=0
+                setMethod(id);status.text=when(id){
+                    1->"Select USB accessory on your PC and plug in the cable."
+                    2->"Select ADB on your PC and allow USB debugging."
+                    else->"Select Wi-Fi on your PC."
+                }
+                showPanel();connect()
             }
-            override fun onNothingSelected(parent:AdapterView<*>?){}
         }
     }
+
+    private fun connectToWifiAddress(){
+        val paired=wifiPairing
+        if(paired==null||selectedWifiPc?.let {it.id!=paired.id}==true){
+            status.text="Pair this PC before connecting to its address."
+            return
+        }
+        try{
+            val updated=paired.withHost(wifiAddress.text.toString().trim())
+            WifiCredentials.save(this,updated);wifiPairing=updated;updateWifiSaved()
+            stopClient();connected=false;connecting=false;autoWifi=true;wifiFailures=0;nextWifiAttempt=0;connect()
+        }catch(error:Exception){status.text=error.message}
+    }
+
     private fun scanWifiPairing(){
         IntentIntegrator(this).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt("Scan the addiDisplay pairing QR on your PC")
             .setBeepEnabled(false).setOrientationLocked(false).initiateScan()
@@ -344,9 +432,9 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
     private fun updateWifiSaved(){if(::wifiSaved.isInitialized)wifiSaved.text=selectedWifiPc?.takeIf {it.id!=wifiPairing?.id}?.let {"Selected PC · ${it.name} · pairing needed"}?:wifiPairing?.let {"Paired PC · ${it.host}:${it.port}"}?:"No paired PC yet"}
     private fun selectWifiPc(pc:WifiDiscovery.Pc){
-        stopClient();usbLink?.close();usbLink=null;connecting=false;connected=false;autoWifi=false
-        wifiMode=true;nativeUsb=false;selectedWifiPc=pc;wifiPanel.visibility=View.VISIBLE;connectionMethod.setSelection(2)
-        wifiAddress.setText(pc.host);wifiFailures=0;nextWifiAttempt=0;prefs.edit().putString("transport","wifi").apply();showPanel()
+        stopClient();closeUsbLink();connecting=false;connected=false;autoWifi=false
+        selectedWifiPc=pc;setMethod(3)
+        wifiAddress.setText(pc.host);wifiFailures=0;nextWifiAttempt=0;showPanel()
         try{
             val paired=wifiPairing?.forDiscoveredPc(pc.id,pc.host,pc.port)
             if(paired==null){updateWifiSaved();requestWifiPairing(pc);return}
@@ -359,23 +447,28 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         try{
             val scanned=WifiPairing.parse(code);val selected=selectedWifiPc
             val pairing=if(selected!=null&&selected.id==scanned.id)scanned.withEndpoint(selected.host,selected.port) else scanned
-            WifiCredentials.save(this,pairing);stopClient();usbLink?.close();usbLink=null
+            WifiCredentials.save(this,pairing);stopClient();closeUsbLink()
             if(selected?.id!=pairing.id)selectedWifiPc=null
-            wifiPairing=pairing;wifiMode=true;nativeUsb=false;autoWifi=true;connected=false;connecting=false;wifiFailures=0;nextWifiAttempt=0
-            wifiAddress.setText(pairing.host);wifiPanel.visibility=View.VISIBLE;connectionMethod.setSelection(2);updateWifiSaved()
-            prefs.edit().putString("transport","wifi").apply();status.text="PC paired. Connecting over encrypted Wi-Fi…";connect()
+            wifiPairing=pairing;autoWifi=true;connected=false;connecting=false;wifiFailures=0;nextWifiAttempt=0
+            wifiAddress.setText(pairing.host);setMethod(3);updateWifiSaved()
+            status.text="PC paired. Connecting over encrypted Wi-Fi…";connect()
         }catch(_:Exception){status.text="Could not save pairing. Scan the addiDisplay QR on your PC or paste its complete pairing code."}
     }
     private fun findWifiPcs(){
+        if(searchingWifi)return
+        searchingWifi=true
         status.text="Looking for nearby PCs…"
+        val method=methodVersion
         worker.execute {
             val found=try{WifiDiscovery.find()}catch(_:Exception){emptyList()}
-            runOnUiThread {if(!isDestroyed&&resumed){
-                if(found.isEmpty()){status.text="No PC found. Start its Wi-Fi server and use Allow Wi-Fi through Firewall on the PC. Choose its Wi-Fi or hotspot address when scanning the QR.";return@runOnUiThread}
+            runOnUiThread {
+                searchingWifi=false
+                if(isDestroyed||!resumed||!wifiMode||methodVersion!=method)return@runOnUiThread
+                if(found.isEmpty()){status.text="No PC found. Select Wi-Fi in addiDisplay on the PC, or scan its pairing QR.";return@runOnUiThread}
                 AlertDialog.Builder(this).setTitle("Select a PC to connect")
                     .setItems(found.map {"${if(wifiPairing?.id==it.id)"Connect to" else "Pair and connect to"} ${it.name}\n${it.host}:${it.port}"}.toTypedArray()){_,index->selectWifiPc(found[index])}
                     .setNegativeButton("Cancel",null).show()
-            }}
+            }
         }
     }
     @Deprecated("Legacy scanner callback")
@@ -387,15 +480,15 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent);setIntent(intent)
         if(intent.action==UsbManager.ACTION_USB_ACCESSORY_ATTACHED){
-            stopClient();usbLink?.close();usbLink=null;connecting=false;nativeUsb=true;wifiMode=false;autoUsb=true;wifiPanel.visibility=View.GONE;connectionMethod.setSelection(0);connect()
+            stopClient();closeUsbLink();connected=false;connecting=false;autoUsb=true;retryNeeded=false;setMethod(1);showPanel();connect()
         }
         if(intent.action==Intent.ACTION_VIEW&&intent.data?.scheme=="addidisplay")acceptPairing(intent.data.toString())
     }
     override fun onResume(){super.onResume();resumed=true;if(surfaceReady)connect()}
-    override fun onPause(){resumed=false;stopClient();if(connecting){usbLink?.close();usbLink=null};connecting=false;connected=false;super.onPause()}
+    override fun onPause(){resumed=false;stopClient();if(connecting)closeUsbLink();connecting=false;connected=false;super.onPause()}
     override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(hasFocus)hideSystemBars()}
     override fun surfaceCreated(holder:SurfaceHolder){surfaceReady=true;applyProfile();connect()}
     override fun surfaceChanged(holder:SurfaceHolder,format:Int,width:Int,height:Int){}
     override fun surfaceDestroyed(holder:SurfaceHolder){surfaceReady=false;stopClient();connecting=false;connected=false}
-    override fun onDestroy(){handler.removeCallbacks(usbRetry);unregisterReceiver(usbReceiver);stopClient();usbLink?.close();usbLink=null;worker.shutdown();super.onDestroy()}
+    override fun onDestroy(){handler.removeCallbacks(usbRetry);unregisterReceiver(usbReceiver);stopClient();closeUsbLink();worker.shutdown();super.onDestroy()}
 }

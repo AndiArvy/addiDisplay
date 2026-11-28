@@ -2,7 +2,7 @@
 
 ## Result
 
-Windows app **0.2.2** now delivers approximately **120 streamed and capture frames/s** at native 3200 × 2136 in the measured active-content intervals. The Android viewer remains **0.2.1**, using the existing compatible protocol. Its decoder counters also reach approximately 120 outputs/s. The tablet reports a 120 Hz active display mode.
+Windows app **0.2.2** now delivers approximately **120 streamed and capture frames/s** at native 3200 × 2136 in the measured active-content intervals. The Android viewer remains **0.2.1**, using the existing compatible protocol. Its decoder counters also reach approximately 120 outputs/s. The device reports a 120 Hz active display mode.
 
 The final native run recorded 84 stable reporting intervals spanning **250 seconds**, averaging **119.998 streamed FPS**, **119.978 capture FPS**, and **119.993 Android decoder outputs/s** in its session snapshot, with zero raw drops. All nine native/half/quarter × 60/90/120 configurations passed short generated-motion checks after the final change. Two corrected receiver-termination/reconnect checks passed without restarting the Windows host. Software counters do not prove physical scanout, unique image pixels, visual smoothness, or end-to-end input latency. The user judges cursor and browser-animation appearance.
 
@@ -35,7 +35,7 @@ An initial benchmark ran alongside the existing live encoder and measured about 
 | Four-buffer pipeline, P3 with multipass explicitly disabled | 128.54 FPS | Small margin on this workload; not selected as the 120 FPS profile |
 | Four-buffer pipeline, P1, single pass | 304.44 FPS | Substantial generated-input headroom; selected for 120 FPS targets |
 
-For smaller generated inputs, pipelined P3 measured about 402 FPS at half resolution and 1190 FPS at quarter resolution. P1 measured about 1147 and 3638 FPS respectively. Those rates were uncapped encoder benchmarks, not application stream rates or achievable tablet refresh rates.
+For smaller generated inputs, pipelined P3 measured about 402 FPS at half resolution and 1190 FPS at quarter resolution. P1 measured about 1147 and 3638 FPS respectively. Those rates were uncapped encoder benchmarks, not application stream rates or achievable device refresh rates.
 
 The first asynchronous end-of-stream flush returned **NVENC status 8**. A separately registered flush completion event corrected the EOS implementation. Subsequent benchmark completion and all nine graceful app/mode restarts passed.
 
@@ -63,7 +63,7 @@ The user reported judging both browser FPS tests and cursor motion. A temporary 
 
 Two initial diagnostic runs produced zero animation samples: the page remained `document.hidden=true`, even after the helper explicitly showed its window. The first summary calculation also divided by zero; this was changed to an explicit diagnostic error. Those failed attempts are preserved in the structured evidence, not interpreted as browser frame-rate measurements.
 
-With Chrome's diagnostic active-page emulation enabled and native-window occlusion disabled for that isolated process, nine stable one-second samples averaged **164.9997 rAF callbacks/s**, with a range of **164.9835–165.0099**. The window reported the virtual screen and devicePixelRatio 1.5. This supplies a source cadence above 120 for a diagnostic animation. It is **not** a result for the user's default browser configuration, a physical tablet refresh measurement, or proof that every browser FPS test will render at that rate. Normal browser settings were not changed.
+With Chrome's diagnostic active-page emulation enabled and native-window occlusion disabled for that isolated process, nine stable one-second samples averaged **164.9997 rAF callbacks/s**, with a range of **164.9835–165.0099**. The window reported the virtual screen and devicePixelRatio 1.5. This supplies a source cadence above 120 for a diagnostic animation. It is **not** a result for the user's default browser configuration, a physical device refresh measurement, or proof that every browser FPS test will render at that rate. Normal browser settings were not changed.
 
 ## Final nine-mode checks
 

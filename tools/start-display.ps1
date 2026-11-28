@@ -20,7 +20,7 @@ if(Test-Path $sessionFile){
     if($process -and $process.Path -eq $hostExe){throw 'addiDisplay is running; use tools/stop-display.ps1 first'}
 }
 & $Adb -s $Serial get-state
-if($LASTEXITCODE -ne 0){throw 'Tablet is not connected/authorized'}
+if($LASTEXITCODE -ne 0){throw 'Device is not connected/authorized'}
 if($InstallApk){
     & $Adb -s $Serial install -r (Join-Path $root 'android\app\build\outputs\apk\debug\app-debug.apk')
     if($LASTEXITCODE -ne 0){throw 'APK installation failed'}
@@ -39,5 +39,5 @@ $process=Start-Process -FilePath $hostExe -ArgumentList $hostArgs -WorkingDirect
 if($LASTEXITCODE -ne 0){throw 'USB reverse forwarding failed; run stop-display.ps1'}
 & $Adb -s $Serial shell am force-stop dev.addidisplay
 & $Adb -s $Serial shell am start -W -n dev.addidisplay/.MainActivity --es resolution $Resolution --ei fps $Fps --es token $token | Select-String 'Status:|Activity:|TotalTime:'
-if($LASTEXITCODE -ne 0){throw 'Could not launch tablet app; run stop-display.ps1'}
+if($LASTEXITCODE -ne 0){throw 'Could not launch device app; run stop-display.ps1'}
 Write-Output "Started addiDisplay host PID $($process.Id), profile $Profile. Logs: $stdout"

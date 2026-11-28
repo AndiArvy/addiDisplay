@@ -42,7 +42,7 @@
                       "clientAuthentication":  "256-bit random credential inside TLS",
                       "windowsIdentityStorage":  "CurrentUser DPAPI",
                       "androidCredentialStorage":  "Android Keystore AES-GCM",
-                      "activeTablets":  1,
+                      "activeDevices":  1,
                       "pendingTlsWorkers":  4,
                       "handshakeDeadlineSeconds":  8,
                       "relayWriteDeadlineSeconds":  5,
@@ -71,7 +71,7 @@
                              "Initial GUI executable self-test read raced process exit; explicit process wait confirmed success"
                          ],
     "remainingLimitations":  [
-                                 "No live phone/tablet LAN stream, camera permission/scan, Android Keystore persistence or Android instrumentation execution in this task",
+                                 "No live Android device LAN stream, camera permission/scan, Android Keystore persistence or Android instrumentation execution in this task",
                                  "No router/firewall installation, phone deployment, USB debugging change, or actual LAN listener was started by automated tests",
                                  "30 nonfatal lint warnings remain, including intentional private certificate pinning, dependency/platform/scanner deprecations, existing branding/resources and untranslated strings",
                                  "Fixed-bitrate TCP preview; no bandwidth adaptation, IPv6, internet traversal, background streaming, audio or native touch",

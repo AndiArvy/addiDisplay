@@ -32,5 +32,15 @@ public static class SessionLog {
     public static readonly string DirectoryPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"addiDisplay");
     public static readonly string FilePath=Path.Combine(DirectoryPath,"server.log");
     private static readonly object Gate=new();
-    public static void Write(string message){lock(Gate){Directory.CreateDirectory(DirectoryPath);if(File.Exists(FilePath)&&new FileInfo(FilePath).Length>2_000_000)File.Move(FilePath,FilePath+".previous",true);File.AppendAllText(FilePath,$"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}\n");}}
+    public static void Write(string message){
+        lock(Gate){
+            try{
+                Directory.CreateDirectory(DirectoryPath);
+                if(File.Exists(FilePath)&&new FileInfo(FilePath).Length>2_000_000)File.Move(FilePath,FilePath+".previous",true);
+                File.AppendAllText(FilePath,$"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}\n");
+            }catch(Exception error) when(error is IOException or UnauthorizedAccessException){
+                System.Diagnostics.Debug.WriteLine(error.Message);
+            }
+        }
+    }
 }
