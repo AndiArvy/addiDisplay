@@ -4,7 +4,7 @@ Class=HIDClass
 ClassGuid={745A17A0-74D3-11D0-B6FE-00A0C90F57DA}
 Provider=%Provider%
 CatalogFile=AddiTouch.cat
-DriverVer=10/28/2026,0.1.0.0
+DriverVer=11/28/2026,0.1.1.0
 PnpLockDown=1
 [Manufacturer]
 %Provider%=Models,NTamd64.10.0...22000

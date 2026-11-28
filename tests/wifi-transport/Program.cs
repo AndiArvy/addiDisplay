@@ -93,8 +93,12 @@ internal static class Program {
                     byte[] payload=RandomNumberGenerator.GetBytes(1_000_003),received=new byte[payload.Length];
                     var writing=wire.WriteAsync(payload).AsTask();using var readLimit=new CancellationTokenSource(5000);await client.ReadExactlyAsync(received,readLimit.Token);await writing;
                     Check(SHA256.HashData(payload).SequenceEqual(SHA256.HashData(received)),"TLS relay must preserve large fragmented video payloads");
-                    byte[] control=Encoding.ASCII.GetBytes("stop-test");await client.WriteAsync(control);byte[] back=new byte[control.Length];await wire.ReadExactlyAsync(back,readLimit.Token);
-                    Check(control.SequenceEqual(back),"Client control must reach the native loopback stream");
+                    byte[] control=new byte[52];
+                    "ADI1"u8.CopyTo(control);control[4]=1;control[6]=3;control[8]=12;
+                    control[16]=45;control[24]=1;control[28]=1;control[40]=1;control[45]=1;
+                    await client.WriteAsync(control.AsMemory(0,19));await client.WriteAsync(control.AsMemory(19));
+                    byte[] back=new byte[control.Length];await wire.ReadExactlyAsync(back,readLimit.Token);
+                    Check(control.SequenceEqual(back),"Fragmented touch frames must reach the native loopback stream");
                 }
                 await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(3));
                 var acceptedAgain=native.AcceptTcpClientAsync();
@@ -116,7 +120,7 @@ internal static class Program {
     private static async Task NativeIntegration(WifiIdentity identity,string executable){
         string token=new('b',32);var ready=new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(string argument in new[]{"--token",token,"--test-pattern","--port","0","--control","--quality","wireless"})info.ArgumentList.Add(argument);
+        foreach(string argument in new[]{"--token",token,"--test-pattern","--port","0","--control","--quality","wireless","--touch"})info.ArgumentList.Add(argument);
         using var host=new Process {StartInfo=info};
         host.OutputDataReceived+=(_,e)=>{if(e.Data?.StartsWith("Listening on loopback:")==true)ready.TrySetResult(int.Parse(e.Data.Split(':')[1].Split(';')[0]));};
         host.ErrorDataReceived+=(_,_)=>{};
@@ -126,6 +130,7 @@ internal static class Program {
             await using var server=new WifiServer(identity,port,token,4,60,(_,_)=>{},IPAddress.Loopback,0,false);
             using var client=await Client(identity,server.ListeningPort);await Authenticate(client,identity.Key);
             byte[] hello=new byte[88];"ADI1"u8.CopyTo(hello);hello[4]=1;hello[6]=1;hello[8]=48;hello[24]=1;hello[28]=1;Encoding.ASCII.GetBytes(token).CopyTo(hello,40);
+            hello[32]=1; // Touch-capable client. Test pattern sessions must stay video-only.
             BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(72),2560);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(76),1600);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(80),4);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(84),60);
             await client.WriteAsync(hello);using var limit=new CancellationTokenSource(15000);
             int video=0,keyframes=0;long previousPts=-1;var flowing=Stopwatch.StartNew();
@@ -138,7 +143,10 @@ internal static class Program {
                 byte[] payload=new byte[size];await client.ReadExactlyAsync(payload,limit.Token);
                 int type=BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(6));if(type==10)throw new Exception("Native encoder: "+Encoding.UTF8.GetString(payload));
                 if(type==11)throw new Exception("Native stream stopped while the authenticated control socket was idle");
-                if(type==6)Check(BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4))==640&&BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(8))==400,"Native negotiated dimensions over TLS");
+                if(type==6){
+                    Check(BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4))==640&&BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(8))==400,"Native negotiated dimensions over TLS");
+                    Check(BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(16))==payload.Length-20,"Test pattern must retain the video-only configuration even when both sides opt into touch");
+                }
                 if(type==7){
                     long pts=BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(32));
                     if(pts<=previousPts)throw new Exception("Video PTS must advance across missed slots");
