@@ -2,6 +2,8 @@
 
 Build a personal Windows-to-Android USB second monitor with a Windows-recognized multi-touch digitizer. Implementation is authorized and in progress. See PROGRESS.md for executed work and validation.
 
+Version 0.7.2 wires native HID touch into the three existing transports and packages a development-signed driver with a Windows `PT_TOUCH` diagnostic. See the [native touch test guide](docs/native-touch-testing.md) for the first on-device validation matrix.
+
 **Decisions agreed with the user**
 
 - First release: USB connection and native multi-touch on this PC and device.

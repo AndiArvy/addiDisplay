@@ -11,6 +11,8 @@ namespace addi {
 constexpr std::uint32_t magic = 0x31494441; // ADI1 in little endian
 constexpr std::size_t header_size = 40;
 constexpr std::uint32_t max_payload = 16 * 1024 * 1024;
+constexpr std::uint32_t native_touch = 1;
+constexpr std::size_t max_touch_payload = 4 + 10 * 8;
 enum class Type : std::uint16_t { hello=1, capabilities, touch, cancel, heartbeat, config, video, codec_config, stats, error, stop };
 struct Header {
     Type type{};

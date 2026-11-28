@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
 import android.view.Surface
+import android.view.MotionEvent
 import org.json.JSONObject
 import java.io.DataInputStream
 import java.io.File
@@ -16,6 +17,7 @@ import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
@@ -26,16 +28,34 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
     @Volatile private var running = true
     @Volatile private var socket: Socket? = null
     @Volatile private var activeConnection:StreamConnection?=null
+    @Volatile private var touchSender:TouchSender?=null
     private val thread = Thread({ receive() }, "addi-video-receive")
+    private var usbCloseThread:Thread?=null
     fun start() = thread.start()
-    fun stop() { running = false; try { (activeConnection?:usbConnection)?.close();socket?.close() } catch (_: Exception) {} }
+    fun stop() { running = false; touchSender?.finish(); closeTransport() }
+    fun touch(event:MotionEvent,width:Int,height:Int)=touchSender?.touch(event,width,height)==true
+    fun cancelTouch(){touchSender?.cancel()}
     fun awaitStop() { if(thread.isAlive) thread.join(5000);check(!thread.isAlive){"Previous stream is still stopping. Try reconnecting."} }
+    private fun closeTransport():Thread? {
+        if(usbConnection?.name=="usb-accessory"){
+            // The USB STOP follows any in-flight touch write. Keep this off the UI
+            // thread and drop the descriptor if a stalled write prevents STOP.
+            return synchronized(this){
+                usbCloseThread ?: Thread({
+                    val deadline=usbCloseDeadline.schedule({ usbConnection.abort() },1500,TimeUnit.MILLISECONDS)
+                    try {usbConnection.close()} finally {deadline.cancel(false)}
+                },"addi-usb-stop").also {usbCloseThread=it;it.start()}
+            }
+        }
+        try { (activeConnection?:usbConnection)?.close() } catch (_: Exception) {}
+        try { socket?.close() } catch (_: Exception) {}
+        return null
+    }
     private fun hello(): ByteArray {
         require(token.length == 32 && token.all { it in "0123456789abcdefABCDEF" }) { "Start the connection from Windows first" }
-        val b = ByteBuffer.allocate(88).order(ByteOrder.LITTLE_ENDIAN)
-        b.putInt(0x31494441).putShort(1).putShort(1).putInt(48).putInt(0).putLong(0).putInt(1).putInt(1).putLong(0)
+        val b = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN)
         b.put(token.toByteArray(Charsets.US_ASCII)).putInt(profile.nativeWidth).putInt(profile.nativeHeight).putInt(profile.divisor).putInt(profile.fps)
-        return b.array()
+        return StreamWire.encode(1,0,1,1,b.array(),StreamWire.NATIVE_TOUCH.toLong())
     }
     private fun receive() {
         var codec: MediaCodec? = null
@@ -69,16 +89,19 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                 StreamConnection(DataInputStream(tcp.getInputStream()),tcp.getOutputStream(),"adb"){tcp.close()}
             }
             activeConnection=connection
-            connection.output.write(hello());connection.output.flush()
+            connection.write(hello())
             val input=connection.input
             val config = StreamWire.read(input)
             if(config.type == 10) error("Windows: " + config.payload.toString(Charsets.UTF_8).take(1024))
-            require(config.type == 6 && config.session != 0L && config.payload.size >= 20) { "Missing video configuration" }
+            require(config.type == 6 && config.session != 0L && config.generation > 0 && config.payload.size >= 20) { "Missing video configuration" }
             val b = ByteBuffer.wrap(config.payload).order(ByteOrder.LITTLE_ENDIAN)
             require(b.int == 1) { "Unsupported codec" }
             val width = b.int; val height = b.int; val fps = b.int; val csdSize = b.int
-            require(width == profile.width && height == profile.height && fps == profile.fps && csdSize > 0 && csdSize == b.remaining()) { "Unexpected stream mode" }
+            val extensionSize=b.remaining().toLong()-csdSize
+            require(width == profile.width && height == profile.height && fps == profile.fps && csdSize > 0 &&
+                (extensionSize==0L||extensionSize==4L)) { "Unexpected stream mode" }
             val csd = ByteArray(csdSize); b.get(csd)
+            val touchEnabled=b.remaining()==4 && (b.int and StreamWire.NATIVE_TOUCH) != 0
             val candidates = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.filter { info ->
                 !info.isEncoder && !info.isAlias && info.isHardwareAccelerated && info.supportedTypes.contains("video/hevc") &&
                     info.getCapabilitiesForType("video/hevc").let { caps ->
@@ -142,8 +165,9 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                             } finally { decoderCredits?.release() }
                         }
                     }
-                } catch (e: Exception) { if (running) { drainFailure.set(e); try { socket?.close() } catch (_: Exception) {} } }
+                } catch (e: Exception) { if (running) { drainFailure.set(e); touchSender?.finish(); closeTransport() } }
             },"addi-video-output").also { it.start() }
+            if(running && touchEnabled)touchSender=TouchSender(connection,config.session,config.generation)
             status("Connected via ${when(connection.name){"usb-accessory"->"USB accessory";"wifi-tls"->"Wi-Fi (encrypted)";else->"ADB"}}: ${profile.label}",true)
             var sequence = config.sequence
             var lastStats=System.nanoTime();var lastDecoded=0L
@@ -208,8 +232,12 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
         } catch (e: Exception) { if (running) { failureMessage = if(e is java.io.EOFException) "Windows closed the connection. Reconnect or restart the Windows host." else (e.message ?: e.toString()); status("Connection stopped: $failureMessage",false) } }
         finally {
             running = false
-            try { activeConnection?.close() } catch (_: Exception) {}
-            try { socket?.close() } catch (_: Exception) {}
+            val sender=touchSender
+            touchSender=null
+            sender?.finish()
+            val closer=closeTransport()
+            closer?.join(2500)
+            sender?.awaitStop()
             drain?.join(2000)
             try { codec?.stop() } catch (_: Exception) {}
             try { codec?.release() } catch (_: Exception) {}
@@ -221,5 +249,9 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                 .put("received",received).put("outputBuffersReleased",decoded.get()).put("elapsedSeconds",elapsed)
                 .put("averageOutputFps",if(elapsed>0)decoded.get()/elapsed else 0).put("error",failureMessage).toString(2))
         }
+    }
+    private companion object {
+        val usbCloseDeadline=ScheduledThreadPoolExecutor(1){work->Thread(work,"addi-usb-stop-deadline").apply {isDaemon=true}}
+            .apply {removeOnCancelPolicy=true}
     }
 }

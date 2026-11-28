@@ -20,32 +20,8 @@ try {
     })
     if($existing.Count -gt 1){throw 'Multiple addiDisplay devices exist; inspect before installing'}
     if($existing.Count -eq 0){
-        Add-Type -TypeDefinition @"
-using System;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-using System.Text;
-public static class AddiRootDevice {
-    [StructLayout(LayoutKind.Sequential)] struct DeviceInfo { public uint Size;public Guid Class;public uint Instance;public IntPtr Reserved; }
-    [DllImport("setupapi.dll",SetLastError=true)] static extern IntPtr SetupDiCreateDeviceInfoList(ref Guid guid,IntPtr parent);
-    [DllImport("setupapi.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool SetupDiCreateDeviceInfo(IntPtr set,string name,ref Guid guid,string description,IntPtr parent,uint flags,ref DeviceInfo info);
-    [DllImport("setupapi.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool SetupDiSetDeviceRegistryProperty(IntPtr set,ref DeviceInfo info,uint property,byte[] data,uint length);
-    [DllImport("setupapi.dll",SetLastError=true)] static extern bool SetupDiCallClassInstaller(uint function,IntPtr set,ref DeviceInfo info);
-    [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr set);
-    public static void Create(){
-        Guid guid=new Guid("4d36e968-e325-11ce-bfc1-08002be10318");IntPtr set=SetupDiCreateDeviceInfoList(ref guid,IntPtr.Zero);
-        if(set==new IntPtr(-1))throw new Win32Exception();
-        try {
-            DeviceInfo info=new DeviceInfo();info.Size=(uint)Marshal.SizeOf(typeof(DeviceInfo));
-            if(!SetupDiCreateDeviceInfo(set,"Display",ref guid,"addiDisplay Virtual Monitor",IntPtr.Zero,1,ref info))throw new Win32Exception();
-            byte[] ids=Encoding.Unicode.GetBytes("Root\\ADDI_DISPLAY\0\0");
-            if(!SetupDiSetDeviceRegistryProperty(set,ref info,1,ids,(uint)ids.Length))throw new Win32Exception();
-            if(!SetupDiCallClassInstaller(0x19,set,ref info))throw new Win32Exception();
-        }finally{SetupDiDestroyDeviceInfoList(set);}
-    }
-}
-"@
-        [AddiRootDevice]::Create()
+        . (Join-Path $PSScriptRoot 'root-device.ps1')
+        New-AddiRootDevice '4d36e968-e325-11ce-bfc1-08002be10318' 'Display' 'addiDisplay Virtual Monitor' 'Root\ADDI_DISPLAY'
     }
     pnputil /add-driver (Join-Path $package 'AddiDisplay.inf') /install
     $result=$LASTEXITCODE

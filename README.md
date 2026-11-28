@@ -2,11 +2,11 @@
 
 Choose **USB accessory**, **ADB**, or **Wi-Fi** directly in the Windows Dashboard. The selected method starts automatically, and you can switch methods while a display is active. On Android, the same choices are visible on the connection screen.
 
-USB and local Wi-Fi extended-desktop app for this Windows PC and Android. The 0.7.1 package is `out/app/addiDisplay-0.7.1-win-x64.zip`, with `addiDisplay.exe` and `addiDisplay.apk` in the same folder.
+USB and local Wi-Fi extended-desktop app for this Windows PC and Android. The 0.7.2 package is `out/app/addiDisplay-0.7.2-win-x64.zip`, with `addiDisplay.exe` and `addiDisplay.apk` in the same folder.
 
-The current app is a **video preview**. Native HID multi-touch is still a separate, unfinished milestone. It does not emulate touch as mouse input.
+**Native HID multi-touch preview** supports up to ten fingers on a Windows test system that can load the bundled development-signed kernel driver. It is opt-in under Windows Settings. See the [setup and device test guide](docs/native-touch-testing.md).
 
-Windows and Android apps 0.7.1 support encrypted Wi-Fi, direct Android Open Accessory/WinUSB, and ADB connections. The bounded encoder pipeline, speed-oriented 120 FPS profile, and [Android profile persistence fix](docs/android-profile-fix-2026-10-30.md) remain enabled.
+Windows and Android support encrypted Wi-Fi, direct Android Open Accessory/WinUSB, and ADB connections. The bounded encoder pipeline, speed-oriented 120 FPS profile, and [Android profile persistence fix](docs/android-profile-fix-2026-10-30.md) remain enabled.
 
 ## Use
 
@@ -50,7 +50,7 @@ Windows 0.2.2 reaches approximately **120 streamed and capture frames/s** at nat
 - Local build/driver diagnostics: `out/reports/`; generated files and signing material are excluded from Git.
 - Technical architecture: [PLAN.md](PLAN.md), [protocol](docs/protocol.md), [driver status](docs/driver-status.md).
 
-Driver setup installs only `Root\ADDI_DISPLAY` and its development certificate. It does not change boot settings. The display driver was loaded with Secure Boot enabled on this PC. The touch driver is not installed. To remove this app's display device, run the packaged `tools/uninstall-display.ps1` in Administrator PowerShell; `-RemoveCertificate` also removes this project's machine trust entries. The certificate/private key are for personal development, not public distribution.
+Display driver setup installs `Root\ADDI_DISPLAY` and its development certificate. Touch driver setup is separate and targets `Root\ADDI_TOUCH`. To remove the display device, run the packaged `tools/uninstall-display.ps1` in Administrator PowerShell. Use `-RemoveCertificate` to also remove the shared project certificate from the machine trust stores after removing the development drivers.
 
 ADB mode reuses the existing ADB installation/server. It never kills the shared ADB server. An ADB installation is required only for that connection mode or development tooling. This release targets an NVIDIA NVENC-capable Windows PC and an Android hardware HEVC decoder.
 
@@ -63,7 +63,7 @@ python tools/bootstrap.py
 powershell -ExecutionPolicy Bypass -File tools/build-apps.ps1
 ```
 
-To prepare this build alongside an open existing app, add `-DestinationDirectory out/app/addiDisplay-0.7.1`. Run `tools/test-wireless.ps1` for the local TLS/native-encoder, Java, and Windows UI regression checks.
+To prepare this build alongside an open existing app, add `-DestinationDirectory out/app/addiDisplay-0.7.2`. Run `tools/test-wireless.ps1` for the local TLS/native-encoder, Java, and Windows UI regression checks.
 
 The package is assembled under `out/app/addiDisplay`. `build-windows.ps1` runs protocol/mode/contact validation. `addiDisplay.exe --self-test` checks device-derived Windows option models without opening a window. No screen captures or visual inspection are part of the current validation workflow.
 

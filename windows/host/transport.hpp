@@ -1,7 +1,7 @@
 #pragma once
 #include <winsock2.h>
 #include "usb-accessory.hpp"
-#include "../common/protocol.hpp"
+#include "touch.hpp"
 #include <memory>
 #include <thread>
 #include <chrono>
@@ -87,11 +87,37 @@ private:
     Channel& channel_;
     std::thread worker_;
 public:
-    explicit SessionControl(Channel& channel):channel_(channel),worker_([this]{
+    SessionControl(Channel& channel,std::uint64_t session,std::unique_ptr<addi::TouchDevice> touch):
+        channel_(channel),worker_([this,session,device=std::move(touch)]() mutable {
+        addi::TouchInput input(session,1);
+        const bool touchNegotiated=bool(device);
         try {
-            std::array<unsigned char,addi::header_size> wire{};channel_.receive(wire);auto header=addi::decode(wire);
-            if(header.type!=addi::Type::stop||header.payload_size)throw std::runtime_error("Unexpected stream control packet");
+            for(;;){
+                std::array<unsigned char,addi::header_size> wire{};
+                channel_.receive(wire);
+                const auto header=addi::decode(wire);
+                if(header.type==addi::Type::stop&&!header.payload_size)break;
+                if(!touchNegotiated||header.payload_size>addi::max_touch_payload)
+                    throw std::runtime_error("Unexpected stream control packet");
+                std::array<unsigned char,addi::max_touch_payload> bytes{};
+                auto payload=std::span(bytes).first(header.payload_size);
+                channel_.receive(payload);
+                auto frame=input.accept(header,payload);
+                if(!device)continue;
+                try{
+                    if(header.type==addi::Type::touch)device->submit(frame);
+                    if(header.type==addi::Type::cancel)device->cancel();
+                    if(header.type==addi::Type::heartbeat&&input.any())device->heartbeat();
+                }catch(const std::exception& error){
+                    std::cout<<"Touch: "<<error.what()<<std::endl;
+                    // Keep video running. Discard the remainder of this session's input.
+                    device.reset();
+                }
+            }
+        }catch(const std::invalid_argument& error){
+            if(device)std::cout<<"Touch: "<<error.what()<<std::endl;
         }catch(...){}
+        device.reset();
         stopped=true;
     }){}
     ~SessionControl(){stopped=true;if(channel_.usb)channel_.usb->cancelRead();else shutdown(channel_.socket,SD_RECEIVE);if(worker_.joinable())worker_.join();}

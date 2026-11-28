@@ -1,4 +1,5 @@
 #include "protocol.hpp"
+#include "touch-input.hpp"
 #include "modes.hpp"
 #include "quality.hpp"
 #include "frame_timeline.hpp"
@@ -88,6 +89,35 @@ int main() {
         for(int i=0;i<10;++i){touch[4+i*8]=static_cast<std::uint8_t>(i);touch[5+i*8]=1;}
         contacts.accept(h,touch); check(contacts.any());
         ++h.sequence; touch[12]=0; rejects([&]{contacts.accept(h,touch);});
+        touch[12]=1;
+        addi::TouchInput input(h.session,h.generation);
+        addi::put(touch,6,65535,2);addi::put(touch,8,32768,2);
+        auto ioctl=input.accept(h,touch);
+        check(input.any()&&ioctl.count==10&&ioctl.version==1&&ioctl.sequence==h.sequence&&ioctl.generation==h.generation);
+        check(ioctl.contacts[0].id==0&&ioctl.contacts[0].phase==1&&ioctl.contacts[0].x==65535&&ioctl.contacts[0].y==32768);
+        for(unsigned i=0;i<10;++i)check(ioctl.contacts[i].id==i&&ioctl.contacts[i].reserved==0);
+        auto heartbeat=addi::Header{addi::Type::heartbeat,0,h.session,h.sequence+1,h.generation,0};
+        auto stale=heartbeat;++stale.session;
+        rejects([&]{input.accept(stale,{});});
+        input.accept(heartbeat,{});
+        check(input.any());
+        rejects([&]{input.accept(heartbeat,{});});
+        auto cancel=heartbeat;cancel.type=addi::Type::cancel;++cancel.sequence;
+        auto malformed=cancel;malformed.payload_size=1;
+        rejects([&]{input.accept(malformed,std::span(touch).first(1));});
+        check(input.any());
+        input.accept(cancel,{});
+        check(!input.any());
+        auto next=h;next.sequence=cancel.sequence+1;
+        touch[5]=2;
+        rejects([&]{input.accept(next,touch);});
+        touch[5]=1;
+        input.accept(next,touch);
+        check(input.any());
+        ++next.sequence;
+        for(unsigned i=0;i<10;++i)touch[5+i*8]=3;
+        input.accept(next,touch);
+        check(!input.any());
         std::cout << checks << " protocol and touch checks passed\n";
         return 0;
     } catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
