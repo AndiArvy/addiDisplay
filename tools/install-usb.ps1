@@ -33,7 +33,7 @@ try {
     })
     $oem=@($devices | ForEach-Object {(Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_DriverInfPath).Data} | Sort-Object -Unique)
     if(-not $oem.Count){throw 'USB package staged but no supported interface is bound. Select File transfer and reconnect. This package supports the reviewed POCO/Xiaomi and Vivo startup IDs; other models need a matching driver binding.'}
-    [pscustomobject]@{version='0.3.2';original=$before;installedInf=$oem;instances=@($devices.InstanceId);installed=(Get-Date).ToString('o')} |
+    [pscustomobject]@{version='0.3.3';original=$before;installedInf=$oem;instances=@($devices.InstanceId);installed=(Get-Date).ToString('o')} |
         ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 (Join-Path $reports 'usb-install.json')
     Write-Output 'Direct USB driver installed. File transfer is replaced by the project USB startup interface until this package is removed.'
 }finally{Stop-Transcript}

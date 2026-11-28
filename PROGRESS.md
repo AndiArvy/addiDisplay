@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-11-28 - Vivo USB accessory startup without debugging**
+
+- Diagnosed why USB accessory on the Vivo T1 Pro 5G depended on the debugging setting. Windows currently reports its standalone File transfer interface as `USB\VID_2D95&PID_6002`, class WPD, using Microsoft's `wpdmtp.inf`. The previous live check used `2D95:6003&MI_00` with a separate ADB interface. Driver 0.3.2 could open the second configuration to request the AOA switch. AOA streaming itself uses a bulk interface and works independently of ADB.
+- USB driver 0.3.3 adds the observed standalone `6002` hardware ID. The app bundle remains 0.7.1. Updated the driver receipt, release manifest, and setup docs. The existing enable and disable controls install the project WinUSB binding and remove it to restore File transfer. Broader support can use the same lifecycle with a binding for the device chosen during setup.
+- Both CTest suites passed, including 18 USB model checks covering both Vivo startup IDs and exclusion of ADB and unrelated interfaces. PowerShell parser checks, INF and catalog validation, signing, and signature verification passed. The rebuilt archive includes driver 0.3.3 and the existing Windows and Android apps. Package integrity was checked against 61 manifest hashes.
+- Readback after packaging still showed the Vivo using `wpdmtp.inf`. Installing the new driver and exercising streaming with debugging off remain pending device validation.
+
 **2026-11-28 - Automatic connections and simpler device setup in 0.7.1**
 
 - Windows Dashboard exposes USB accessory, ADB, and Wi-Fi directly. Switching methods stops the previous host and starts the selected one. USB accessory watches for a supported device and starts AOA automatically after one-time driver and Android app setup. If the selected USB path disappears, the native host returns control to discovery. ADB watches for an authorized device, installs or updates the bundled app when needed, and launches it. Wi-Fi keeps its authenticated listener active while selected, including between Android sessions. Pause and Resume are available in the same card. The selected method and each method's display preferences are remembered.
