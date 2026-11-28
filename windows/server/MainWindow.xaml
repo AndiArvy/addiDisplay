@@ -21,7 +21,7 @@
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom">
      <RadioButton x:Name="AboutNav" GroupName="Page" Tag="About" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="About addiDisplay" AutomationProperties.Name="About addiDisplay"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/><TextBlock x:Name="AboutLabel" Text="About" Margin="12,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></StackPanel></RadioButton>
-     <TextBlock x:Name="VersionLabel" Text="Preview · 0.7.1" Foreground="{StaticResource Muted}" FontSize="12" Margin="12,8,0,0"/>
+     <TextBlock x:Name="VersionLabel" Text="Preview · 0.7.2" Foreground="{StaticResource Muted}" FontSize="12" Margin="12,8,0,0"/>
     </StackPanel>
    </DockPanel>
   </Border>
@@ -116,13 +116,20 @@
        <TextBlock Text="Wi-Fi pairing" FontWeight="SemiBold" Margin="0,16,0,0"/><TextBlock Text="Pair using the QR in Dashboard. Reset pairing revokes saved devices and stops the stream. The next connection needs a new scan." Style="{StaticResource Description}"/><Button x:Name="WifiResetButton" Content="Reset Wi-Fi pairing" Click="WifiReset_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Windows display driver" Style="{StaticResource SectionTitle}"/><TextBlock Text="Install or repair the virtual display driver if Windows cannot create your Android display. This stops the current stream and requires administrator permission." Style="{StaticResource Description}"/><Button x:Name="InstallDriverButton" Content="Install or repair driver" Click="InstallDriver_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
+      <Border Style="{StaticResource CardStyle}"><StackPanel>
+       <TextBlock Text="Native touch preview" Style="{StaticResource SectionTitle}"/>
+       <TextBlock Text="Use up to ten fingers on the Android display. The development driver requires a Windows test system that can load it. Run addiDisplay as administrator to use touch." Style="{StaticResource Description}"/>
+       <CheckBox x:Name="NativeTouch" Content="Enable native touch" Checked="NativeTouchChanged" Unchecked="NativeTouchChanged" Margin="0,12,0,0"/>
+       <TextBlock x:Name="TouchState" Style="{StaticResource Description}" Margin="0,8,0,0"/>
+       <Button x:Name="InstallTouchButton" Content="Install touch driver" Click="InstallTouch_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+      </StackPanel></Border>
      </StackPanel>
      <StackPanel x:Name="DiagnosticsPage" Visibility="Collapsed">
       <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Connection diagnostics" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="DiagnosticState" Text="No active session"/><TextBlock x:Name="DiagnosticDetail" Style="{StaticResource Description}"/><TextBlock Text="Check the USB cable, unlock the Android device, and approve any permission prompt. For ADB connections, allow USB debugging. For direct USB, check the accessory service in Settings." Style="{StaticResource Description}" Margin="0,16,0,0"/><Button Content="Refresh devices" Click="Refresh_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Session logs" Style="{StaticResource SectionTitle}"/><TextBlock Text="Logs contain connection events, encoder output, and detailed errors. Include them when reporting a problem." Style="{StaticResource Description}"/><Button Content="Open session logs" Click="Logs_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
      </StackPanel>
      <StackPanel x:Name="AboutPage" Visibility="Collapsed">
-      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="addiDisplay" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="Personal preview · Version 0.7.1" Style="{StaticResource Description}"/><TextBlock Text="Extend your Windows desktop to Android over USB or encrypted local Wi-Fi." Margin="0,20,0,0"/><TextBlock Text="This preview streams video. Touch input is planned for a future release. The FPS overlay can be enabled in the Android app's Settings." Style="{StaticResource Description}"/><TextBlock Text="Closing addiDisplay stops the active stream. Minimize the window to keep streaming." Style="{StaticResource Description}" Margin="0,16,0,0"/></StackPanel></Border>
+      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="addiDisplay" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="Personal preview · Version 0.7.2" Style="{StaticResource Description}"/><TextBlock Text="Extend your Windows desktop to Android over USB or encrypted local Wi-Fi." Margin="0,20,0,0"/><TextBlock Text="Enable native touch in Windows Settings. The FPS overlay can be enabled in Android Settings." Style="{StaticResource Description}"/><TextBlock Text="Closing addiDisplay stops the active stream. Minimize the window to keep streaming." Style="{StaticResource Description}" Margin="0,16,0,0"/></StackPanel></Border>
      </StackPanel>
     </StackPanel>
    </ScrollViewer>

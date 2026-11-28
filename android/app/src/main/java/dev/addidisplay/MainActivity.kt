@@ -1,5 +1,6 @@
 package dev.addidisplay
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -14,6 +15,7 @@ import android.os.Looper
 import android.os.Bundle
 import android.os.Build
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -142,7 +144,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.statusBarColor=Color.rgb(11,19,32);window.navigationBarColor=Color.rgb(11,19,32)
         val root=FrameLayout(this).apply {setBackgroundColor(Color.rgb(11,19,32))}
-        surfaceView=SurfaceView(this).also {it.holder.addCallback(this)}
+        surfaceView=createDisplaySurface()
         root.addView(surfaceView,FrameLayout.LayoutParams(-1,-1))
         val content=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL;setPadding(dp(24),dp(24),dp(24),dp(24));background=background(Color.rgb(21,34,53),14)
@@ -216,6 +218,18 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         updateControls()
         handler.post(usbRetry);root.post {hideSystemBars();applyProfile()}
     }
+    // The video surface forwards raw contact frames to Windows. Local controls are separate views.
+    @SuppressLint("ClickableViewAccessibility")
+    private fun createDisplaySurface()=SurfaceView(this).apply {
+        holder.addCallback(this@MainActivity)
+        setOnTouchListener {view,event->
+            connected && resumed && hasWindowFocus() && panel.visibility!=View.VISIBLE &&
+                client?.touch(event,view.width,view.height)==true
+        }
+        addOnLayoutChangeListener {_,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom->
+            if(left!=oldLeft||top!=oldTop||right!=oldRight||bottom!=oldBottom)client?.cancelTouch()
+        }
+    }
     private fun updateSettingsShortcut(){
         if(!::settingsButton.isInitialized)return
         settingsButton.text=if(compactSettings)"\u2699" else "Settings"
@@ -225,7 +239,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         settingsButton.layoutParams=settingsButton.layoutParams.apply {width=if(compactSettings)dp(48) else -2}
     }
     private fun hideSystemBars(){window.insetsController?.apply {systemBarsBehavior=WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE;hide(WindowInsets.Type.systemBars())}}
-    private fun showPanel(){panel.visibility=View.VISIBLE;updateControls()}
+    private fun showPanel(){client?.cancelTouch();panel.visibility=View.VISIBLE;updateControls()}
     private fun updateControls(){
         val changed=StreamProfile.divisors.getOrNull(resolution.selectedItemPosition)!=profile.divisor||StreamProfile.rates.getOrNull(frameRate.selectedItemPosition)!=profile.fps
         val canConnect=if(wifiMode)wifiPairing!=null&&selectedWifiPc?.let {it.id!=wifiPairing?.id}!=true else nativeUsb||token.isNotEmpty()
@@ -308,7 +322,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 if(accessory!=null){
                     val link=synchronized(usbLinkLock){
                         if(generation.get()!=request)return@execute
-                        usbLink ?: UsbAccessoryLink(usbManager,accessory).also {usbLink=it}
+                        usbLink?.takeIf {it.isOpen} ?: UsbAccessoryLink(usbManager,accessory).also {usbLink=it}
                     }
                     val session=link.begin(selected,usbSelection);chosen=session.profile;sessionToken=session.token;usb=session.connection
                     runOnUiThread {if(generation.get()==request){profile=chosen;resolution.setSelection(StreamProfile.divisors.indexOf(chosen.divisor));frameRate.setSelection(StreamProfile.rates.indexOf(chosen.fps));applyProfile()}}
@@ -486,7 +500,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
     override fun onResume(){super.onResume();resumed=true;if(surfaceReady)connect()}
     override fun onPause(){resumed=false;stopClient();if(connecting)closeUsbLink();connecting=false;connected=false;super.onPause()}
-    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(hasFocus)hideSystemBars()}
+    override fun onConfigurationChanged(configuration:Configuration){super.onConfigurationChanged(configuration);client?.cancelTouch()}
+    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(hasFocus)hideSystemBars() else client?.cancelTouch()}
     override fun surfaceCreated(holder:SurfaceHolder){surfaceReady=true;applyProfile();connect()}
     override fun surfaceChanged(holder:SurfaceHolder,format:Int,width:Int,height:Int){}
     override fun surfaceDestroyed(holder:SurfaceHolder){surfaceReady=false;stopClient();connecting=false;connected=false}

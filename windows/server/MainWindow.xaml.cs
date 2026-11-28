@@ -21,7 +21,7 @@ public record UsbDevice(string Path, string Name);
 public record DisplayPreferences(string? Serial, string Resolution, int Fps, string Quality);
 public record SavedSettings(string? Serial = null, string Resolution = "native", int Fps = 60,
     string Transport = "usb", string Quality = "balanced", bool AllowPublicWifi = false,
-    Dictionary<string, DisplayPreferences>? Profiles = null);
+    Dictionary<string, DisplayPreferences>? Profiles = null, bool NativeTouch = false);
 
 public partial class MainWindow : Window
 {
@@ -60,6 +60,8 @@ public partial class MainWindow : Window
         if (Methods.Contains(settings.Transport))
             profiles.TryAdd(settings.Transport, new(settings.Serial, settings.Resolution, settings.Fps, settings.Quality));
         WifiPublicAccess.IsChecked = settings.AllowPublicWifi;
+        NativeTouch.IsChecked = settings.NativeTouch;
+        TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
 
         string? Option(string key)
         {
@@ -181,7 +183,7 @@ public partial class MainWindow : Window
         string method = SelectedMethod;
         string? serial = SelectedDevice?.Serial ?? profiles.GetValueOrDefault(method)?.Serial;
         profiles[method] = new(serial, SelectedMode.Key, SelectedFps, SelectedQuality.Key);
-        settings = new(serial, SelectedMode.Key, SelectedFps, method, SelectedQuality.Key, settings.AllowPublicWifi, profiles);
+        settings = new(serial, SelectedMode.Key, SelectedFps, method, SelectedQuality.Key, settings.AllowPublicWifi, profiles, settings.NativeTouch);
     }
 
     private async void TransportChanged(object sender, SelectionChangedEventArgs e)
@@ -439,6 +441,7 @@ public partial class MainWindow : Window
         int fps = SelectedFps;
         string? serial = SelectedMethod == "adb" ? device?.Serial : null;
         SetConnection(ConnectionState.Connecting);
+        TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
         Status.Text = IsWifi ? "Starting the encrypted Wi-Fi server…" : "Connecting to your Android device…";
         if (serial != null)
         {
@@ -458,6 +461,7 @@ public partial class MainWindow : Window
         List<string> args = ["--token", token, "--quality", settings.Quality];
         if (IsUsb) args.AddRange(["--usb", "--usb-path", device!.Serial, "--resolution", mode.Key, "--fps", fps.ToString(), "--usb-auto"]);
         if (IsWifi) args.AddRange(["--port", "0", "--control"]);
+        if (settings.NativeTouch) args.Add("--touch");
         foreach (var arg in args) info.ArgumentList.Add(arg);
 
         var ready = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -518,6 +522,11 @@ public partial class MainWindow : Window
     private void ProcessLine(string line, bool error, Process owner)
     {
         if (host != owner || stoppingHost) return;
+        if (line.StartsWith("Touch: "))
+        {
+            TouchState.Text = line[7..];
+            return;
+        }
         if (error)
         {
             ResetMetrics();
@@ -617,6 +626,7 @@ public partial class MainWindow : Window
                 catch (Exception error) { SessionLog.Write("ADB cleanup: " + error.Message); }
             }
             ResetMetrics();
+            TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
             restartHost = false;
         }
         finally { stoppingHost = false; }
@@ -627,6 +637,25 @@ public partial class MainWindow : Window
         if (busy) return;
         bool installed = await RunSetupAsync("Installing the Windows display driver…", "install-display.ps1",
             $" -PackageDirectory \"{Path.Combine(root, "driver")}\"");
+        if (installed) await RunConnectionAsync();
+    }
+
+    private async void NativeTouchChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || busy) return;
+        settings = settings with { NativeTouch = NativeTouch.IsChecked == true };
+        SaveSettings();
+        TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
+        if (IsHostRunning && !paused) await RunConnectionAsync(replace: true);
+    }
+
+    private async void InstallTouch_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy) return;
+        bool installed = await RunSetupAsync("Installing the native touch driver…", "install-touch.ps1",
+            $" -PackageDirectory \"{Path.Combine(root, "touch-driver")}\"");
+        TouchState.Text = installed ? "Driver installed. Enable native touch and start addiDisplay as administrator."
+            : "Touch driver setup failed. See touch-install.log in Diagnostics.";
         if (installed) await RunConnectionAsync();
     }
 

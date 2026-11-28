@@ -14,7 +14,7 @@ Video PTS are stream-relative presentation times in microseconds. The sender use
 | 16 | 8 | Session identity |
 | 24 | 4 | Sequence number |
 | 28 | 4 | Configuration generation |
-| 32 | 8 | Monotonic timestamp in microseconds |
+| 32 | 8 | Monotonic timestamp in microseconds, or feature bits in the Android hello |
 
 Types: 1 hello, 2 capabilities, 3 touch, 4 cancel, 5 heartbeat, 6 configuration, 7 video, 8 codec configuration, 9 statistics, 10 error, 11 stop.
 
@@ -22,7 +22,7 @@ The 0.2 hello payload is 48 bytes: a 32-character ASCII hex session token, then 
 
 Configuration: uint32 codec (1 = HEVC), width, height, FPS, codec-data length, followed by VPS/SPS/PPS bytes. Video: an Annex B HEVC access unit, with presentation timestamp in the header. Each connection creates a new session. Profile changes close the old stream and configure a new encoder/decoder. All requested combinations are allowed through capability negotiation; actual encoder/decoder initialization can still fail.
 
-Error: up to 1024 UTF-8 bytes describing a host failure, emitted only after token authentication. Session/sequence 0 is allowed for this terminal message, including before video configuration. The device displays it and closes the connection. Heartbeats and native touch transport are reserved for the next milestone.
+Error: up to 1024 UTF-8 bytes describing a host failure, emitted only after token authentication. Session/sequence 0 is allowed for this terminal message, including before video configuration. The device displays it and closes the connection.
 
 The token is generated per Windows server start and passed to Android over the authorized ADB connection or the OS-permission-gated accessory descriptor; it is excluded from logs/session receipts. This is a local USB trust model, not a public network protocol.
 
@@ -30,11 +30,17 @@ Native USB starts with a host hello (type 1, session 0, 40-byte payload): ASCII 
 
 In 0.3.1 the hello's host target is the default for that Windows host. An explicit Android selection overrides it for subsequent handshakes with the same token, including automatic retries and activity resume. A changed Windows token resets the override so a new PC-side Apply takes precedence. No token is written to connection-event logs. The selected mode is still sent through the standard Android hello; no new wire message or driver update is required.
 
-Touch payload: uint16 count, uint16 zero, followed by count 8-byte records. Each record is uint8 slot (0-9), uint8 phase (1 down, 2 move, 3 up), uint16 normalized X, uint16 normalized Y, uint16 pressure. The first VHF version ignores pressure. Every previously active contact must appear, including stationary fingers and contacts going up. No duplicate slots, implicit disappearance, move-before-down, or repeated down is accepted. Input mutations are transactional: invalid frames leave the previous contact state intact.
+**Native touch (0.7.2)**
+
+Android sets bit 0 at header offset 32 in its hello to advertise support for native touch. The authenticated Windows host enables touch when the user opted in and the HID device is available and associated with the virtual monitor. It then appends a uint32 feature mask (bit 0 set) after the codec data in its configuration response. The codec-data length excludes that mask. Legacy Android and video-only sessions receive the existing configuration layout. Android sends touch only after receiving the feature bit.
+
+The touch payload has uint16 count, uint16 zero, followed by count 8-byte records. Each record is uint8 slot (0-9), uint8 phase (1 down, 2 move, 3 up), uint16 normalized X, uint16 normalized Y, uint16 pressure reserved for future use. Every previously active contact appears, including stationary fingers and contacts going up. Duplicate slots, implicit disappearance, move-before-down, and repeated down are rejected. Input mutations are transactional.
+
+Touch, cancel, and heartbeat travel on the transport's return direction on a dedicated Android writer and Windows reader. They use the video session ID and configuration generation and share a strictly increasing **client** sequence starting at 1. Cancel and heartbeat have empty payloads. Android keeps only the newest queued consecutive move and sends heartbeats about every 120 ms while contacts are held. Queue exhaustion cancels the gesture. The driver releases contacts about 500 ms after the last contact frame or heartbeat. Explicit cancellation, session teardown, and driver file cleanup also release contacts. The zero-payload stop message retains its existing behavior for backward compatibility.
 
 Sequence numbers must strictly increase inside a session/generation. Restart the session before wraparound. Cancel outstanding contacts before resetting session/generation. A producer heartbeat preserves stationary contacts; producer failure must release them. Cross-device latency cannot be obtained by subtracting unrelated clocks without estimating their offset.
 
-The UI exposes all nine combinations of native/half/quarter resolution and 60/90/120 FPS. The driver and transport derive the same even dimensions. Capability reports are advisory and must not disable native120. Future touch reconfiguration must cancel outstanding contacts before switching session/generation.
+The UI exposes all nine combinations of native/half/quarter resolution and 60/90/120 FPS. The driver and transport derive the same even dimensions. Capability reports are advisory. Reconfiguration ends the previous touch session before switching video mode.
 
 **Wi-Fi envelope (0.7.0)**
 

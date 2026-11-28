@@ -10,13 +10,14 @@ dotnet @arguments
 if($LASTEXITCODE -ne 0){throw 'Wi-Fi TLS transport checks failed'}
 $output=Join-Path $root 'out\tests\java'
 New-Item -ItemType Directory -Force $output | Out-Null
-$sources=@('WifiPairing','UsbProfileSelection','UsbPacketInputStream','PresentationClock') | ForEach-Object {Join-Path $root "android\app\src\main\java\dev\addidisplay\$_.java"}
-$tests=@('WifiPairingTest','UsbProfileSelectionTest','UsbPacketInputStreamTest','PresentationClockTest')
+$sources=@('WifiPairing','UsbProfileSelection','UsbPacketInputStream','PresentationClock','TouchContacts') | ForEach-Object {Join-Path $root "android\app\src\main\java\dev\addidisplay\$_.java"}
+$tests=@('WifiPairingTest','UsbProfileSelectionTest','UsbPacketInputStreamTest','PresentationClockTest','TouchContactsTest')
 $sources+=$tests | ForEach-Object {Join-Path $root "tests\$_.java"}
 & (Join-Path $JavaHome 'bin\javac.exe') -d $output @sources
 if($LASTEXITCODE -ne 0){throw 'Standalone Java checks did not compile'}
 foreach($test in $tests){
-    & (Join-Path $JavaHome 'bin\java.exe') -cp $output $test
+    $class=if($test -eq 'TouchContactsTest'){'dev.addidisplay.TouchContactsTest'}else{$test}
+    & (Join-Path $JavaHome 'bin\java.exe') -cp $output $class
     if($LASTEXITCODE -ne 0){throw "Java check failed: $test"}
 }
 $qrCore=@(& rg --files (Join-Path $root '.tools\gradle-cache\caches\modules-2\files-2.1\com.google.zxing\core\3.4.1') | Where-Object {$_ -like '*core-3.4.1.jar'})

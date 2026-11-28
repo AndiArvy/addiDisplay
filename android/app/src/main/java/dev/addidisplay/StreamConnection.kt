@@ -14,6 +14,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 data class StreamPacket(val type:Int,val session:Long,val sequence:Long,val generation:Int,val pts:Long,val payload:ByteArray)
 object StreamWire {
+    const val NATIVE_TOUCH = 1
+    fun encode(type:Int,session:Long,sequence:Int,generation:Int,payload:ByteArray,helloFeatures:Long=0) =
+        ByteBuffer.allocate(40+payload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putInt(0x31494441);putShort(1);putShort(type.toShort());putInt(payload.size);putInt(0)
+            putLong(session);putInt(sequence);putInt(generation);putLong(helloFeatures);put(payload)
+        }.array()
     fun read(input:DataInputStream):StreamPacket {
         val header=ByteArray(40);input.readFully(header)
         return parse(input,header)
@@ -39,12 +45,16 @@ object StreamWire {
         }
         error("USB session boundary not found. Reconnect the cable.")
     }
-    fun stop()=ByteBuffer.allocate(40).order(ByteOrder.LITTLE_ENDIAN).apply {
-        putInt(0x31494441);putShort(1);putShort(11);putInt(0);putInt(0);putLong(0);putInt(2);putInt(1);putLong(0)
-    }.array()
+    fun stop()=encode(11,0,2,1,byteArrayOf())
 }
-class StreamConnection(val input:DataInputStream,val output:OutputStream,val name:String,private val closeAction:()->Unit):Closeable {
+class StreamConnection(val input:DataInputStream,private val output:OutputStream,val name:String,private val closeAction:()->Unit):Closeable {
     private val closed=AtomicBoolean(false)
+    fun write(packet:ByteArray)=synchronized(output){
+        check(!closed.get()){"Stream is closed"}
+        output.write(packet)
+        output.flush()
+    }
+    internal var abort:()->Unit={}
     override fun close(){if(closed.compareAndSet(false,true))closeAction()}
 }
 class UsbAccessoryLink(manager:UsbManager,val accessory:UsbAccessory):Closeable {
@@ -54,6 +64,7 @@ class UsbAccessoryLink(manager:UsbManager,val accessory:UsbAccessory):Closeable 
     private val input=DataInputStream(UsbPacketInputStream(FileInputStream(descriptor.fileDescriptor)))
     private val output=FileOutputStream(descriptor.fileDescriptor)
     private val closed=AtomicBoolean(false)
+    val isOpen get()=!closed.get()
     data class Session(val connection:StreamConnection,val token:String,val profile:StreamProfile)
     fun begin(profile:StreamProfile,selection:UsbProfileSelection):Session {
         check(!closed.get()){ "USB accessory was disconnected" }
@@ -71,7 +82,7 @@ class UsbAccessoryLink(manager:UsbManager,val accessory:UsbAccessory):Closeable 
                 val selected=profile.copy(divisor=target[0],fps=target[1])
                 val connection=StreamConnection(input,output,"usb-accessory"){
                     if(!closed.get())synchronized(output){try{output.write(StreamWire.stop());output.flush()}catch(_:Exception){}}
-                }
+                }.also {it.abort={close()}}
                 return Session(connection,token,selected)
             }
         }

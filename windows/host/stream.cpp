@@ -96,7 +96,7 @@ struct DetachOnExit {
 };
 int main(int argc,char** argv){
     try {
-        std::string token,usbPath,resolution="native",quality="balanced";bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false;int seconds=0,targetFps=120,port=27183;
+        std::string token,usbPath,resolution="native",quality="balanced";bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false,nativeTouch=false;int seconds=0,targetFps=120,port=27183;
         for(int i=1;i<argc;++i){std::string a=argv[i];
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
@@ -111,6 +111,7 @@ int main(int argc,char** argv){
             else if(a=="--quality"&&i+1<argc)quality=argv[++i];
             else if(a=="--port"&&i+1<argc)port=std::stoi(argv[++i]);
             else if(a=="--control")controlledTcp=true;
+            else if(a=="--touch")nativeTouch=true;
             else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--test-pattern] [--seconds N] | --list");
         }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -205,7 +206,7 @@ int main(int argc,char** argv){
                 paired=true;
                 if(directUsb)client.usb->handshakeRead(false);
                 auto requested=addi::requestedMode(std::span(body).subspan(32));
-                if(controlledTcp){
+                if(controlledTcp||(!directUsb&&nativeTouch&&(hello.timestamp_us&addi::native_touch))){
                     // The bounded hello read is over. A healthy control channel
                     // is normally idle; shutdown(SD_RECEIVE) cancels it on stop.
                     DWORD idleTimeout=0;
@@ -213,7 +214,6 @@ int main(int argc,char** argv){
                         throw std::runtime_error("Cannot clear authenticated TCP control idle timeout");
                 }
                 std::cout<<"Device: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight<<std::endl;
-                std::unique_ptr<SessionControl> control;if(directUsb||controlledTcp)control=std::make_unique<SessionControl>(client);
                 UINT width=requested.width,height=requested.height,fps=requested.fps;
                 if(!pattern)addi::configureDriver(requested.nativeWidth,requested.nativeHeight);
                 ComPtr<IDXGIFactory1> factory;winrt::check_hresult(CreateDXGIFactory1(IID_PPV_ARGS(&factory)));
@@ -234,11 +234,24 @@ int main(int argc,char** argv){
                     capture=startMonitorCapture(device.Get(),detach.name,width,height,fps);
                     std::cout<<"Capture: min_interval_us="<<capture->intervalTicks()/10.0
                         <<" interval_control="<<(capture->intervalSupported()?"supported":"unavailable")<<std::endl;}
-                auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size());
+                std::unique_ptr<addi::TouchDevice> touch;
+                if(nativeTouch&&!pattern){
+                    if(!(hello.timestamp_us&addi::native_touch))
+                        std::cout<<"Touch: Update the Android app to enable native touch."<<std::endl;
+                    else try{touch=addi::TouchDevice::open(currentMonitor(detach.name));}
+                    catch(const std::exception& error){std::cout<<"Touch: "<<error.what()<<std::endl;}
+                }
+                const bool touchEnabled=bool(touch);
+                auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(touchEnabled?4:0));
                 addi::put(config,0,1,4);addi::put(config,4,width,4);addi::put(config,8,height,4);addi::put(config,12,fps,4);addi::put(config,16,csd.size(),4);
                 std::copy(csd.begin(),csd.end(),config.begin()+20);
+                if(touchEnabled)addi::put(config,20+csd.size(),addi::native_touch,4);
                 UINT64 session=GetTickCount64();UINT sequence=1;
+                std::unique_ptr<SessionControl> control;
+                if(directUsb||controlledTcp||touchEnabled)
+                    control=std::make_unique<SessionControl>(client,session,std::move(touch));
                 sendPacket(client,addi::Type::config,config,session,sequence++,0);
+                if(touchEnabled)std::cout<<"Touch: Native HID input is active."<<std::endl;
                 std::cout<<"Connected: "<<width<<'x'<<height<<" @ "<<fps<<" HEVC"<<std::endl;
                 std::cout<<"Encoder: async slots="<<encoder.capacity()<<" preset="<<(fps==120?"P1":"P3")
                     <<" multi_pass="<<encoder.multiPass()<<" gop=infinite pacing=slot_grid quality="<<quality<<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
@@ -298,7 +311,8 @@ int main(int argc,char** argv){
                     if(frame)frame.Close();
                 }
                 encoder.finish();
-                if(directUsb||controlledTcp)sendPacket(client,addi::Type::stop,{},0,0,0);
+                if(control)sendPacket(client,addi::Type::stop,{},0,0,0);
+                if(touchEnabled)std::cout<<"Touch: Waiting for a display session."<<std::endl;
             }catch(const winrt::hresult_error& e){reportError(winrt::to_string(e.message()));}
             catch(const std::exception& e){
                 if((!directUsb||paired)&&!stopping)reportError(e.what());
