@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.4-preview.1"><img src="https://img.shields.io/badge/Release-Development%20Preview-1260BC?style=for-the-badge&amp;logo=github" alt="GitHub development preview release"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.4-preview.2"><img src="https://img.shields.io/badge/Release-Development%20Preview-1260BC?style=for-the-badge&amp;logo=github" alt="GitHub development preview release"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-11%20x64-1768C2?style=for-the-badge" alt="Windows 11 x64"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Android-12%2B-2A7CBB?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Android 12 or later"></a>
   <a href="LICENSE">License</a>
@@ -23,7 +23,7 @@
   <a href="#support-addidisplay">Support addiDisplay</a>
 </p>
 
-> **Development preview.** The downloadable package pairs Windows 0.7.3 with Android 0.7.2. Use it on a Windows test system that accepts its development-signed display driver. The Android APK is debug-signed.
+> **Development preview.** The downloadable package pairs Windows 0.7.4 with Android 0.7.3. Use it on a Windows test system that accepts its development-signed display driver. The Android APK is debug-signed.
 
 ## Requirements
 
@@ -35,13 +35,13 @@
 
 ## Download and install
 
-Open [addiDisplay Blue UI Preview](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.4-preview.1) and use the files under **Assets**.
+Open [addiDisplay 0.7.4 Preview](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.4-preview.2) and use the files under **Assets**.
 
 | Download | Contents |
 | --- | --- |
-| [**Windows x64 bundle**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.1/addiDisplay-v0.7.4-preview.1-win-x64.zip) | Windows app, native host, development drivers, and the Android APK |
-| [**Android APK**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.1/addiDisplay-v0.7.4-preview.1-android.apk) | The same Android app as a separate download for your phone or tablet |
-| [**SHA-256 checksums**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.1/SHA256SUMS.txt) | Hashes for both downloads |
+| [**Windows x64 bundle**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.2/addiDisplay-v0.7.4-preview.2-win-x64.zip) | Windows app, native host, development drivers, and the Android APK |
+| [**Android APK**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.2/addiDisplay-v0.7.4-preview.2-android.apk) | The same Android app as a separate download for your phone or tablet |
+| [**SHA-256 checksums**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.2/SHA256SUMS.txt) | Hashes for both downloads |
 
 ### Install on Windows
 
@@ -116,7 +116,7 @@ python tools/bootstrap.py
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-apps.ps1
 ```
 
-If you downloaded the source ZIP, run the last two commands from the extracted source folder. Bootstrap downloads the pinned build dependencies into `.tools/`. The build runs the native CTest suites and assembles the development files under `out/app/addiDisplay/` and the ZIP at `out/app/addiDisplay-0.7.3-win-x64.zip`.
+If you downloaded the source ZIP, run the last two commands from the extracted source folder. Bootstrap downloads the pinned build dependencies into `.tools/`. The build runs the native CTest suites and assembles the development files under `out/app/addiDisplay/` and the ZIP at `out/app/addiDisplay-0.7.4-win-x64.zip`.
 
 For the TLS, QR, Android Java, and Windows UI regression checks, install ripgrep and run `tools/test-wireless.ps1` after building. See the [build and release guide](docs/releasing.md).
 
@@ -132,13 +132,15 @@ When [reporting an issue](https://github.com/AndiArvy/addiDisplay/issues), inclu
 
 ## Project documentation
 
-- [Blue UI preview notes](docs/releases/blue-ui-preview.md) · [v0.7.3 development notes](docs/releases/v0.7.3.md)
+- [Developer and support preview notes](docs/releases/developer-links-preview.md) · [Blue UI preview notes](docs/releases/blue-ui-preview.md) · [v0.7.3 development notes](docs/releases/v0.7.3.md)
 - [Architecture](PLAN.md) · [Protocol](docs/protocol.md) · [Driver status](docs/driver-status.md)
 - [Testing summary](docs/testing-summary-2026-10-30.md) · [Wi-Fi performance](docs/wifi-performance-2026-11-19.md) · [Development history](PROGRESS.md)
 
 ## Support addiDisplay
 
-If addiDisplay is useful to you, you can support its development by [sponsoring AndiArvy on GitHub](https://github.com/sponsors/AndiArvy).
+addiDisplay is developed by [AndiArvy](https://github.com/AndiArvy). To open the developer profile or sponsor the project from the app, use **About** on Windows or **Settings > About addiDisplay** on Android. You can also [support addiDisplay on GitHub](https://github.com/sponsors/AndiArvy).
+
+![Windows About page with AndiArvy on GitHub and Support on GitHub buttons](docs/images/windows-about-support.png)
 
 ## License
 

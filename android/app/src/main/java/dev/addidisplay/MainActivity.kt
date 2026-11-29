@@ -5,11 +5,13 @@ import android.app.Activity
 import android.app.AlertDialog
 import androidx.core.content.ContextCompat
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
@@ -313,6 +315,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             updateOverlayVisibility()
         },LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(6)})
         advanced.addView(text("Counts decoded frames, including repeats.",12f,secondary=true))
+        addAboutSettings(advanced)
         content.addView(advanced)
         val selectionListener=object:AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){if(::connectButton.isInitialized)updateControls()}
@@ -434,6 +437,26 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         content.addView(opacity)
         content.addView(text("Display", 17f, bold = true).apply { isAccessibilityHeading = true },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(8) })
+    }
+
+    private fun addAboutSettings(content: LinearLayout) {
+        content.addView(text(getString(R.string.about_addidisplay), 17f, bold = true).apply {
+            isAccessibilityHeading = true
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(8) })
+        content.addView(button(getString(R.string.github_developer)).apply {
+            setOnClickListener { openAboutLink("https://github.com/AndiArvy") }
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        content.addView(button(getString(R.string.github_support), primary = true).apply {
+            setOnClickListener { openAboutLink("https://github.com/sponsors/AndiArvy") }
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun openAboutLink(address: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, getString(R.string.no_browser, address), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun updateSettingsShortcut() {

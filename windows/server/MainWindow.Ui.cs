@@ -142,7 +142,7 @@ public partial class MainWindow {
         PageDescription.Text=page switch {
             "Settings"=>"Appearance, connection preferences, and Windows setup.",
             "Diagnostics"=>"Connection help and session details.",
-            "About"=>"Version and supported features.",_=>"Use your Android device as a second display."
+            "About"=>"Version, developer, and project support.",_=>"Use your Android device as a second display."
         };
         ContentScroll.ScrollToTop();
     }
@@ -162,6 +162,16 @@ public partial class MainWindow {
         }
     }
     private void Diagnostics_Click(object sender,RoutedEventArgs e)=>DiagnosticsNav.IsChecked=true;
+    private void OpenAboutLink_Click(object sender, RoutedEventArgs e)
+    {
+        string address = (string)((Button)sender).Tag;
+        try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true }); }
+        catch (Exception error)
+        {
+            Status.Text = $"Could not open a browser. Go to {address}.";
+            SessionLog.Write("Opening GitHub link: " + error.Message);
+        }
+    }
     private void DisplaySettings_Click(object sender,RoutedEventArgs e){
         try{Process.Start(new ProcessStartInfo("ms-settings:display"){UseShellExecute=true});}
         catch(Exception error){Status.Text="Open Settings > System > Display in Windows to arrange your screens.";SessionLog.Write(error.Message);}
