@@ -79,6 +79,8 @@ public partial class MainWindow {
         WiredCard.Visibility = IsWifi ? Visibility.Collapsed : Visibility.Visible;
         InstallDriverButton.IsEnabled = !busy;
         InstallTouchButton.IsEnabled = !busy;
+        InstallTouchButton.Visibility = TouchMethod.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+        TouchMethod.IsEnabled = !busy;
         NativeTouch.IsEnabled = !busy;
         UsbServerToggle.Content = !usbStateKnown ? "Check USB accessory driver" : usbEnabled ? "Disable USB accessory" : "Enable USB accessory";
         UsbServiceStatus.Text = !usbStateKnown ? "Check whether the USB driver is installed." : usbEnabled ? "Enabled" : "One-time setup required.";
