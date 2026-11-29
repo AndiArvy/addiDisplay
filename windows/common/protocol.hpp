@@ -1,0 +1,110 @@
+﻿#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <span>
+#include <stdexcept>
+#include <vector>
+
+namespace addi {
+constexpr std::uint32_t magic = 0x31494441; // ADI1 in little endian
+constexpr std::size_t header_size = 40;
+constexpr std::uint32_t max_payload = 16 * 1024 * 1024;
+constexpr std::uint32_t native_touch = 1;
+constexpr std::uint32_t wifi_feedback = 2;
+constexpr std::size_t max_touch_payload = 4 + 10 * 8;
+enum class Type : std::uint16_t { hello=1, capabilities, touch, cancel, heartbeat, config, video, codec_config, stats, error, stop };
+struct Header {
+    Type type{};
+    std::uint32_t payload_size{};
+    std::uint64_t session{};
+    std::uint32_t sequence{};
+    std::uint32_t generation{};
+    std::uint64_t timestamp_us{};
+};
+inline void put(std::span<std::uint8_t> bytes, std::size_t offset, std::uint64_t value, std::size_t count) {
+    if (offset > bytes.size() || count > bytes.size()-offset) throw std::invalid_argument("short output");
+    for (std::size_t i=0; i<count; ++i) bytes[offset+i]=static_cast<std::uint8_t>(value >> (i*8));
+}
+inline std::uint64_t get(std::span<const std::uint8_t> bytes, std::size_t offset, std::size_t count) {
+    if (offset > bytes.size() || count > bytes.size()-offset) throw std::invalid_argument("truncated packet");
+    std::uint64_t result=0;
+    for (std::size_t i=0; i<count; ++i) result |= std::uint64_t(bytes[offset+i]) << (i*8);
+    return result;
+}
+inline std::array<std::uint8_t,header_size> encode(const Header& h) {
+    std::array<std::uint8_t,header_size> b{};
+    put(b,0,magic,4); put(b,4,1,2); put(b,6,static_cast<unsigned>(h.type),2);
+    put(b,8,h.payload_size,4); put(b,12,0,4); put(b,16,h.session,8);
+    put(b,24,h.sequence,4); put(b,28,h.generation,4); put(b,32,h.timestamp_us,8);
+    return b;
+}
+inline Header decode(std::span<const std::uint8_t> b) {
+    if (b.size()!=header_size || get(b,0,4)!=magic || get(b,4,2)!=1 || get(b,12,4)!=0)
+        throw std::invalid_argument("invalid protocol header");
+    const auto type=get(b,6,2), size=get(b,8,4);
+    if (type<1 || type>11 || size>max_payload) throw std::invalid_argument("invalid type/length");
+    return {static_cast<Type>(type),static_cast<std::uint32_t>(size),get(b,16,8),
+        static_cast<std::uint32_t>(get(b,24,4)),static_cast<std::uint32_t>(get(b,28,4)),get(b,32,8)};
+}
+struct WifiFeedback {
+    unsigned renderedMilliFps,arrivalDelayMs,renderGapMs;
+    static constexpr std::size_t size=12;
+};
+inline WifiFeedback readWifiFeedback(const Header& h,std::span<const std::uint8_t> b,
+                                    std::uint64_t session,std::uint32_t previous){
+    if(h.type!=Type::stats||h.session!=session||h.generation!=1||h.timestamp_us||h.sequence<=previous||
+        h.payload_size!=WifiFeedback::size||b.size()!=WifiFeedback::size)
+        throw std::invalid_argument("Invalid Wi-Fi feedback header");
+    auto fps=get(b,0,4),delay=get(b,4,4),gap=get(b,8,4);
+    if(fps>240000||delay>10000||gap>10000)throw std::invalid_argument("Invalid Wi-Fi feedback values");
+    return {static_cast<unsigned>(fps),static_cast<unsigned>(delay),static_cast<unsigned>(gap)};
+}
+struct Point { double x; double y; };
+inline Point normalize(double x, double y, double left, double top, double width, double height, unsigned rotation) {
+    if (!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(left)||!std::isfinite(top)||
+        !std::isfinite(width)||!std::isfinite(height)||width<=0||height<=0||rotation>3)
+        throw std::invalid_argument("invalid viewport");
+    Point p{std::clamp((x-left)/width,0.0,1.0),std::clamp((y-top)/height,0.0,1.0)};
+    switch(rotation) {
+        case 1: return {p.y,1-p.x};
+        case 2: return {1-p.x,1-p.y};
+        case 3: return {1-p.y,p.x};
+        default: return p;
+    }
+}
+// Touch payload: uint16 count, uint16 reserved, then count * 8 bytes:
+// uint8 slot (0..9), uint8 phase (down=1/move=2/up=3), uint16 x/y/pressure.
+// Every previously active contact must be present, including stationary contacts.
+class Contacts {
+    std::array<bool,10> active_{};
+    std::uint64_t session_{};
+    std::uint32_t generation_{}, sequence_{};
+public:
+    void reset(std::uint64_t session, std::uint32_t generation) {
+        active_.fill(false); session_=session; generation_=generation; sequence_=0;
+    }
+    void cancel() { active_.fill(false); }
+    bool any() const { return std::any_of(active_.begin(),active_.end(),[](bool a){return a;}); }
+    void accept(const Header& h, std::span<const std::uint8_t> b) {
+        if (h.type!=Type::touch || h.session!=session_ || h.generation!=generation_ ||
+            h.sequence<=sequence_ || b.size()!=h.payload_size || b.size()<4)
+            throw std::invalid_argument("stale/invalid touch frame");
+        const auto count=get(b,0,2);
+        if (count>10 || get(b,2,2)!=0 || b.size()!=4+count*8) throw std::invalid_argument("invalid contacts");
+        auto next=active_;
+        std::array<bool,10> seen{};
+        for (std::size_t i=0;i<count;++i) {
+            const auto offset=4+i*8;
+            const auto slot=b[offset],phase=b[offset+1];
+            if (slot>=10 || seen[slot] || phase<1 || phase>3) throw std::invalid_argument("bad slot/phase");
+            if ((phase==1 && active_[slot]) || (phase!=1 && !active_[slot]))
+                throw std::invalid_argument("invalid contact lifecycle");
+            seen[slot]=true; next[slot]=(phase!=3);
+        }
+        for (std::size_t i=0;i<10;++i) if (active_[i]&&!seen[i]) throw std::invalid_argument("missing active contact");
+        active_=next; sequence_=h.sequence;
+    }
+};
+}

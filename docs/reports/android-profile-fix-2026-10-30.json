@@ -1,0 +1,91 @@
+﻿{
+    "version":  "0.3.1",
+    "recorded":  "2026-10-30T14:54:30.5349233+07:00",
+    "userConfirmedFix":  true,
+    "cause":  [
+                  "Graphics Capture startup raced monitor mode reconfiguration",
+                  "Automatic Android retry replaced the explicit local mode with the host startup mode"
+              ],
+    "changes":  [
+                    "Bounded capture startup retry with fresh monitor handles and requested-mode validation",
+                    "Local Android profile retained for the same Windows host token",
+                    "New Windows host resets local override",
+                    "Stable native-sized Android output surface",
+                    "Previous client awaited and connection state reset on surface/pause",
+                    "PC selectors reflect actual negotiated mode"
+                ],
+    "tests":  {
+                  "profilePolicyChecks":  9,
+                  "packetReaderChecks":  6,
+                  "nativeProtocolChecks":  79,
+                  "nativeReleaseCtest":  "passed",
+                  "windowsReleasePublish":  "passed",
+                  "androidProductionBuild":  "passed",
+                  "androidTestApkBuild":  "passed",
+                  "deviceInstrumentation":  "not executed: Android declined test-runner APK installation",
+                  "manualDeviceConfirmation":  "user: tested it and worked",
+                  "observedAndroidRequests":  [
+                                                  "native60",
+                                                  "native120",
+                                                  "half90",
+                                                  "native120"
+                                              ],
+                  "half90Connected":  "1600x1068 @ 90 HEVC",
+                  "recoveredCaptureStartupHresult":  "0x80070057",
+                  "captureRetryLines":  [
+                                            "2026-10-30 14:47:58 Capture startup retry=1 hresult=0x80070057",
+                                            "2026-10-30 14:47:58 Capture startup retry=2 hresult=0x80070057",
+                                            "2026-10-30 14:47:58 Capture startup retry=3 hresult=0x80070057",
+                                            "2026-10-30 14:47:58 Capture startup retry=4 hresult=0x80070057",
+                                            "2026-10-30 14:47:58 Capture startup retry=5 hresult=0x80070057",
+                                            "2026-10-30 14:48:07 Capture startup retry=1 hresult=0x80070057",
+                                            "2026-10-30 14:48:07 Capture startup retry=2 hresult=0x80070057",
+                                            "2026-10-30 14:48:07 Capture startup retry=3 hresult=0x80070057",
+                                            "2026-10-30 14:48:07 Capture startup retry=4 hresult=0x80070057",
+                                            "2026-10-30 14:48:14 Capture startup retry=1 hresult=0x80070057",
+                                            "2026-10-30 14:48:14 Capture startup retry=2 hresult=0x80070057",
+                                            "2026-10-30 14:48:15 Capture startup retry=3 hresult=0x80070057",
+                                            "2026-10-30 14:48:15 Capture startup retry=4 hresult=0x80070057",
+                                            "2026-10-30 14:48:15 Capture startup retry=5 hresult=0x80070057",
+                                            "2026-10-30 14:50:12 Capture startup retry=1 hresult=0x80070057",
+                                            "2026-10-30 14:50:12 Capture startup retry=2 hresult=0x80070057",
+                                            "2026-10-30 14:50:13 Capture startup retry=3 hresult=0x80070057",
+                                            "2026-10-30 14:50:13 Capture startup retry=4 hresult=0x80070057",
+                                            "2026-10-30 14:50:13 Capture startup retry=5 hresult=0x80070057",
+                                            "2026-10-30 14:50:21 Capture startup retry=1 hresult=0x80070057",
+                                            "2026-10-30 14:50:21 Capture startup retry=2 hresult=0x80070057",
+                                            "2026-10-30 14:50:21 Capture startup retry=3 hresult=0x80070057",
+                                            "2026-10-30 14:50:21 Capture startup retry=4 hresult=0x80070057",
+                                            "2026-10-30 14:53:13 Capture startup retry=1 hresult=0x80070057"
+                                        ],
+                  "decoderSample":  {
+                                        "profile":  "native120",
+                                        "codec":  "c2.qti.hevc.decoder.low_latency",
+                                        "received":  2280,
+                                        "transport":  "usb-accessory",
+                                        "outputBuffersReleased":  2278,
+                                        "elapsedSeconds":  18.97000869,
+                                        "averageOutputFps":  120.08428869096106,
+                                        "note":  "Decoder output released for rendering; not a physical scanout measurement."
+                                    }
+              },
+    "failedAttempts":  [
+                           "UI hierarchy dump could not get idle while FPS overlay updated; inspected controls after temporarily hiding it",
+                           "Build stopped on Kotlin marker stderr under PowerShell Stop; in-process compiler used thereafter",
+                           "Command-line compiler property parsed incorrectly; moved the setting to gradle.properties",
+                           "Test runner APK install declined: INSTALL_FAILED_USER_RESTRICTED; no automated instrumentation results claimed",
+                           "Cleanup Back action backgrounded viewer; reopened it, verified live counters, and restored FPS overlay true"
+                       ],
+    "limits":  [
+                   "No physical scanout measurement",
+                   "Full nine-mode device matrix not rerun",
+                   "Background/resume policy regression passed but automated on-device runner was not executed"
+               ],
+    "finalState":  {
+                       "hostPid":  29788,
+                       "nativeUsbStreaming":  true,
+                       "fpsOverlayRestored":  true,
+                       "driverChanges":  false
+                   },
+    "note":  "Successful user-driven mode transitions are corroborated by private Android event logs and Windows successful connection lines. ADB was used for deployment and controls/log collection; video remained native USB."
+}

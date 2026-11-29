@@ -1,0 +1,31 @@
+# Downloaded tools and build output
+.tools/
+out/
+build/
+.gradle/
+android/.kotlin/
+android/local.properties
+__pycache__/
+windows/server/bin/
+windows/server/obj/
+tests/**/bin/
+tests/**/obj/
+
+# Local IDE files and configuration
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+.env
+.env.*
+!.env.example
+
+# Local signing material
+*.pfx
+*.p12
+*.cer
+*.pem
+*.key
+*.jks
+*.keystore
