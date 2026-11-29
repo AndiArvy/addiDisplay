@@ -4,7 +4,8 @@
 
 - Reworked the English README with the project banner, five badges, build instructions, and a step-by-step guide for Windows driver setup, USB accessory, ADB, Wi-Fi, and display controls. Added four screenshots captured from Windows UI fixtures. Android instructions follow the app's controls. No Android device was attached for screenshots.
 - Added GitHub Sponsors configuration for `AndiArvy` and included the guide images in the development package. Verified 81 relative links and anchors, all four PNGs, the five badge responses, the Sponsors profile, and the packaging script's screenshot copy. The Windows UI fixture passed. GitHub's Markdown preview endpoint returned HTTP 403 for the README under 10 KB.
-- The public GitHub repository uses the reviewed source snapshot as its first commit. The local development history stays in the development workspace. The source prerelease tag is `v0.7.4-preview.1`.
+- Published [addiDisplay on GitHub](https://github.com/AndiArvy/addiDisplay) as one root commit, `4cdcdf9`, and published the [v0.7.4-preview.1 source prerelease](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.4-preview.1). Verified all 173 files in GitHub's source ZIP against the reviewed tree and confirmed the rendered README includes the screenshots and Sponsors link. Plain UTF-8 reads fixed the initial Markdown and release API errors caused by PowerShell attaching file metadata to the text values.
+- The first repository Sponsor update received a temporary GitHub error. A retry succeeded, and GitHub GraphQL confirmed that Sponsorships is enabled and resolves to AndiArvy. A subsequent website fetch was interrupted. The native setting and the README link were verified through GitHub independently.
 
 **2026-11-29 - Documentation audit for GitHub**
 
