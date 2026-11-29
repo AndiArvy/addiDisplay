@@ -4,9 +4,13 @@ import android.app.Instrumentation;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageButton;
+import android.widget.SeekBar;
 import android.widget.Spinner;
+import android.widget.Switch;
 import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -28,6 +32,7 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = (MainActivity) startActivitySync(launch);
             waitConnected();
+            verifyAppearanceAndBack();
             apply(1, 1, "half90");
             // Exercise a real background/resume with the unchanged Windows host.
             runOnMainSync(() -> activity.moveTaskToBack(true));
@@ -51,6 +56,55 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
     }
 
     private View control(String tag) { return activity.getWindow().getDecorView().findViewWithTag(tag); }
+
+    private void verifyAppearanceAndBack() {
+        int[] previousTheme = {-1};
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        waitForIdleSync();
+        runOnMainSync(() -> {
+            if (!control("displaySettingsPanel").isShown() || activity.isFinishing())
+                throw new AssertionError("Back must open settings during a stream");
+            ImageButton gear = (ImageButton) control("displaySettingsShortcut");
+            Switch compact = (Switch) control("minimizeSettingsShortcut");
+            SeekBar opacity = (SeekBar) control("settingsOpacitySlider");
+            Spinner theme = (Spinner) control("displayTheme");
+            int initialOpacity = opacity.getProgress();
+            boolean initialCompact = compact.isChecked();
+            try {
+                compact.setChecked(false);
+                int normalWidth = gear.getLayoutParams().width;
+                if (gear.getDrawable() == null || gear.getAlpha() != 1f || control("compactSettingsOpacity").isShown())
+                    throw new AssertionError("Regular settings shortcut must be an opaque gear without opacity controls");
+                compact.setChecked(true);
+                opacity.setProgress(45);
+                if (!control("compactSettingsOpacity").isShown() || gear.getLayoutParams().width >= normalWidth ||
+                    Math.abs(gear.getAlpha() - 0.45f) > 0.001f)
+                    throw new AssertionError("Compact gear must be smaller and respond to the opacity slider");
+            } finally {
+                opacity.setProgress(initialOpacity);
+                compact.setChecked(initialCompact);
+            }
+            previousTheme[0] = theme.getSelectedItemPosition();
+            theme.setSelection(1 - previousTheme[0]);
+        });
+        waitForIdleSync();
+        runOnMainSync(() -> {
+            Spinner theme = (Spinner) control("displayTheme");
+            String saved = activity.getSharedPreferences("settings", MainActivity.MODE_PRIVATE).getString("theme", "dark");
+            theme.setSelection(previousTheme[0]);
+            if (!(previousTheme[0] == 0 ? "dark" : "light").equals(saved))
+                throw new AssertionError("Theme choice must be persisted");
+        });
+        waitForIdleSync();
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        waitForIdleSync();
+        runOnMainSync(() -> {
+            if (activity.isFinishing() || control("displaySettingsPanel").isShown() ||
+                !control("displaySettingsShortcut").isShown())
+                throw new AssertionError("Back must return from settings to the active stream");
+        });
+    }
+
     private void waitConnected() throws Exception {
         long deadline = SystemClock.elapsedRealtime() + 30000;
         while (SystemClock.elapsedRealtime() < deadline) {

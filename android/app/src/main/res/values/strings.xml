@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dropdown_selection">%1$s  ▾</string>
+    <string name="fps_unavailable">— FPS</string>
+    <string name="opacity_percentage">%1$d%%</string>
+</resources>

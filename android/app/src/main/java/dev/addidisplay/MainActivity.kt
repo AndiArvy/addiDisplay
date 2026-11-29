@@ -19,8 +19,10 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.*
+import android.window.OnBackInvokedDispatcher
 import android.widget.*
 import org.json.JSONObject
 import com.google.zxing.integration.android.IntentIntegrator
@@ -30,10 +32,14 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : Activity(), SurfaceHolder.Callback {
     private lateinit var surfaceView:SurfaceView
+    private lateinit var connectionBackdrop:View
     private lateinit var panel:ScrollView
     private lateinit var status:TextView
     private lateinit var overlay:TextView
-    private lateinit var settingsButton:Button
+    private lateinit var settingsButton:ImageButton
+    private lateinit var closeSettingsButton:ImageButton
+    private lateinit var settingsSection:LinearLayout
+    private lateinit var settingsDisclosure:Button
     private lateinit var connectButton:Button
     private lateinit var resumeButton:Button
     private lateinit var disconnectButton:Button
@@ -46,6 +52,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private var connected=false
     private var overlayEnabled=false
     private var compactSettings=false
+    private var settingsOpacity=85
     private var nativeUsb=false
     private var wifiMode=false
     private var autoWifi=true
@@ -98,29 +105,120 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     @Volatile private var client:VideoClient?=null
     private var previousClient:VideoClient?=null
     private val prefs by lazy {getSharedPreferences("settings",MODE_PRIVATE)}
-    private val ink=Color.rgb(244,247,251)
-    private val muted=Color.rgb(169,185,205)
-    private val accent=Color.rgb(85,221,192)
+    private var palette = AppPalette.DARK
+    private val themeUpdates = mutableListOf<() -> Unit>()
+
+    // Recolor the existing views so appearance changes leave the video surface in place.
+    private fun <T : View> T.themed(update: T.() -> Unit): T {
+        update()
+        themeUpdates.add { update() }
+        return this
+    }
+
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
-    private fun background(color:Int,radius:Int=14)=GradientDrawable().apply {setColor(color);cornerRadius=dp(radius).toFloat();setStroke(dp(1),Color.rgb(42,58,80))}
-    private fun text(value:String,size:Float,color:Int=ink,bold:Boolean=false)=TextView(this).apply {
-        text=value;textSize=size;setTextColor(color);if(bold)typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+    private fun background(color: Int, radius: Int = 14, border: Int = palette.line) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+        setStroke(dp(1), border)
     }
+    private fun ripple(surface: Int, content: Int, radius: Int = 12, inset: Int = 0): RippleDrawable {
+        val shape = background(surface, radius, if (surface == palette.accent) surface else palette.line)
+        val layer = if (inset == 0) shape else InsetDrawable(shape, dp(inset))
+        return RippleDrawable(ColorStateList.valueOf((content and 0x00ffffff) or 0x24000000), layer, null)
+    }
+    private fun text(value:String,size:Float,secondary:Boolean=false,bold:Boolean=false)=TextView(this).apply {
+        text=value;textSize=size
+        if(bold)typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+    }.themed { setTextColor(if (secondary) palette.muted else palette.ink) }
+
     private fun button(value:String,primary:Boolean=false)=Button(this).apply {
-        text=value;isAllCaps=false;textSize=15f;setTextColor(if(primary)Color.rgb(12,32,29) else ink)
-        background=RippleDrawable(ColorStateList.valueOf(0x22ffffff),background(if(primary)accent else Color.rgb(29,46,67),8),null)
-        minHeight=dp(52);setPadding(dp(20),0,dp(20),0)
+        text=value;isAllCaps=false;textSize=15f
+        minHeight=dp(48);minimumHeight=dp(48);minWidth=0;minimumWidth=0
+    }.themed {
+        val content = if (primary) palette.onAccent else palette.ink
+        setTextColor(content)
+        background = ripple(if (primary) palette.accent else palette.control, content)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
     }
-    private fun spinner(values:List<String>,selected:Int)=Spinner(this).apply {
-        background=background(Color.rgb(29,46,67),12)
-        adapter=object:ArrayAdapter<String>(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,values){
-            private fun row(position:Int,dropdown:Boolean)=text(values[position]+if(dropdown)"" else "  \u25be",15f).apply {
-                setPadding(dp(16),dp(16),dp(12),dp(16));setBackgroundColor(Color.rgb(29,46,67));minHeight=dp(54)
-            }
-            override fun getView(position:Int,convertView:View?,parent:ViewGroup)=row(position,false)
-            override fun getDropDownView(position:Int,convertView:View?,parent:ViewGroup)=row(position,true)
+
+    private fun selectionTint() = ColorStateList(
+        arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+        intArrayOf(palette.accent, palette.muted),
+    )
+
+    private fun settingSwitch(label: String, checked: Boolean, onChanged: (Boolean) -> Unit) =
+        Switch(this).apply {
+            text = label
+            textSize = 15f
+            minHeight = dp(48)
+            isChecked = checked
+            setOnCheckedChangeListener { _, value -> onChanged(value) }
+        }.themed {
+            setTextColor(palette.ink)
+            thumbTintList = selectionTint()
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(palette.selected, palette.line),
+            )
+        }
+
+    private fun spinner(values: List<String>, selected: Int) = Spinner(this).apply {
+        minimumHeight = dp(48)
+        adapter = object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, values) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup) =
+                row(position, convertView, false)
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup) =
+                row(position, convertView, true)
+
+            private fun row(position: Int, recycled: View?, dropdown: Boolean) =
+                (recycled as? TextView ?: TextView(this@MainActivity)).apply {
+                    text = if (dropdown) values[position] else getString(R.string.dropdown_selection, values[position])
+                    textSize = 15f
+                    gravity = Gravity.CENTER_VERTICAL
+                    minHeight = dp(48)
+                    setTextColor(palette.ink)
+                    setPadding(dp(14), dp(9), dp(12), dp(9))
+                    background = if (dropdown) ripple(palette.control, palette.ink, 8) else null
+                }
         }
         setSelection(selected)
+    }.themed {
+        background = background(palette.control, 12)
+        setPopupBackgroundDrawable(background(palette.card, 12))
+        (adapter as ArrayAdapter<*>).notifyDataSetChanged()
+    }
+
+    private fun iconButton(icon: Int, description: String) = ImageButton(this).apply {
+        setImageResource(icon)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        contentDescription = description
+        tooltipText = description
+    }
+
+    private fun styleIconButton(button: ImageButton, compact: Boolean) {
+        button.imageTintList = ColorStateList.valueOf(palette.ink)
+        button.background = ripple(palette.control, palette.ink, if (compact) 10 else 14, if (compact) 6 else 0)
+        button.setPadding(dp(if (compact) 15 else 16), dp(if (compact) 15 else 16),
+            dp(if (compact) 15 else 16), dp(if (compact) 15 else 16))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun updateSystemBarTheme() {
+        if (Build.VERSION.SDK_INT < 35) {
+            window.statusBarColor = palette.canvas
+            window.navigationBarColor = palette.canvas
+        }
+        val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (palette == AppPalette.LIGHT) lightBars else 0, lightBars)
+    }
+
+    private fun setPalette(value: AppPalette) {
+        if (value == palette) return
+        palette = value
+        themeUpdates.forEach { it() }
+        updateSystemBarTheme()
+        prefs.edit().putString("theme", value.key).apply()
     }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
@@ -137,25 +235,45 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         }
         overlayEnabled=prefs.getBoolean("fpsOverlay",false)
         compactSettings=prefs.getBoolean("compactSettings",false)
+        settingsOpacity = prefs.getInt("settingsOpacity", 85).coerceIn(25, 100)
+        palette = if (prefs.getString("theme", "dark") == "light") AppPalette.LIGHT else AppPalette.DARK
         prefs.edit().putString("resolution",profile.resolution).putInt("fps",profile.fps).putString("token",token)
             .putString("transport",transportKey()).apply()
         File(filesDir,"device.json").writeText(JSONObject().put("model",Build.MODEL).put("nativeWidth",profile.nativeWidth)
             .put("nativeHeight",profile.nativeHeight).put("resolution",profile.resolution).put("fps",profile.fps).toString())
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.statusBarColor=Color.rgb(11,19,32);window.navigationBarColor=Color.rgb(11,19,32)
-        val root=FrameLayout(this).apply {setBackgroundColor(Color.rgb(11,19,32))}
+        val root=FrameLayout(this)
         surfaceView=createDisplaySurface()
         root.addView(surfaceView,FrameLayout.LayoutParams(-1,-1))
+        // Cover the idle surface while keeping its holder ready for the next connection.
+        connectionBackdrop = View(this).themed { setBackgroundColor(palette.canvas) }
+        root.addView(connectionBackdrop, FrameLayout.LayoutParams(-1, -1))
         val content=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL;setPadding(dp(24),dp(24),dp(24),dp(24));background=background(Color.rgb(21,34,53),14)
-        }
+            orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(16),dp(20),dp(20))
+        }.themed {background=background(palette.card, 20)}
         fun gap(n:Int){content.addView(Space(this),LinearLayout.LayoutParams(1,dp(n)))}
         val brand=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-        brand.addView(ImageView(this).apply {setImageResource(R.drawable.brand_logo);contentDescription="addiDisplay logo";scaleType=ImageView.ScaleType.FIT_CENTER},LinearLayout.LayoutParams(dp(36),dp(36)))
-        brand.addView(text("addiDisplay",22f,ink,true),LinearLayout.LayoutParams(-2,-2).apply {marginStart=dp(12)})
-        content.addView(brand);gap(12)
-        status=text("",14f,muted).apply {tag="connectionStatus";accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE}
-        createConnectionControls(content);gap(10)
+        brand.addView(ImageView(this).apply {
+            setImageResource(R.drawable.brand_logo)
+            importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            scaleType=ImageView.ScaleType.FIT_CENTER
+            background=background(Color.WHITE, 9, Color.WHITE)
+            clipToOutline=true
+        },LinearLayout.LayoutParams(dp(38),dp(38)))
+        brand.addView(text("addiDisplay",24f,bold=true).apply {isAccessibilityHeading=true},
+            LinearLayout.LayoutParams(0,-2,1f).apply {marginStart=dp(12)})
+        closeSettingsButton = iconButton(R.drawable.ic_close, "Close settings").apply {
+            visibility = View.GONE
+            setOnClickListener { hidePanel() }
+        }.themed { styleIconButton(this, compact = false) }
+        brand.addView(closeSettingsButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+        content.addView(brand);gap(16)
+        status=text("",14f,secondary=true).apply {
+            tag="connectionStatus"
+            accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setPadding(dp(12),dp(10),dp(12),dp(10))
+        }.themed {background=background(palette.control, 10)}
+        createConnectionControls(content);gap(12)
         resumeButton=button("Resume connection",true).apply {setOnClickListener {
             autoUsb=true;autoWifi=true;retryNeeded=false;wifiFailures=0;nextWifiAttempt=0;connect()
         }}
@@ -164,55 +282,71 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             autoUsb=false;autoWifi=false;stopClient();closeUsbLink();connected=false;connecting=false
             status.text="Connection paused.";showPanel()
         }}
-        content.addView(disconnectButton,LinearLayout.LayoutParams(-1,-2));gap(8)
+        content.addView(disconnectButton,LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
         val advanced=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;visibility=View.GONE}
-        content.addView(button("Display settings").apply {setOnClickListener {
-            advanced.visibility=if(advanced.visibility==View.VISIBLE)View.GONE else View.VISIBLE
-            text=if(advanced.visibility==View.VISIBLE)"Hide display settings" else "Display settings"
-            if(advanced.visibility==View.VISIBLE)advanced.post {advanced.requestRectangleOnScreen(android.graphics.Rect(0,0,advanced.width,dp(140)))}
-        }},LinearLayout.LayoutParams(-1,-2));gap(8)
-        advanced.addView(text("Resolution",14f,muted,true))
+        settingsSection = advanced
+        settingsDisclosure = button("Settings").apply {setOnClickListener {
+            val expand = advanced.visibility != View.VISIBLE
+            setSettingsExpanded(expand)
+            if (expand) advanced.post {
+                advanced.requestRectangleOnScreen(android.graphics.Rect(0, 0, advanced.width, dp(140)))
+            }
+        }}
+        content.addView(settingsDisclosure,LinearLayout.LayoutParams(-1,-2))
+        addAppearanceSettings(advanced)
+        advanced.addView(text("Resolution",14f,secondary=true,bold=true))
         resolution=spinner(StreamProfile.divisors.map {d->
             val p=profile.copy(divisor=d);"${p.resolution.replaceFirstChar { it.uppercase() }} · ${p.width} × ${p.height}"
         },StreamProfile.divisors.indexOf(profile.divisor))
         resolution.tag="streamResolution";resolution.contentDescription="Display resolution"
-        advanced.addView(resolution,LinearLayout.LayoutParams(-1,dp(54)))
-        advanced.addView(text("Target frame rate",14f,muted,true))
+        advanced.addView(resolution,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(4);bottomMargin=dp(10)})
+        advanced.addView(text("Target frame rate",14f,secondary=true,bold=true))
         frameRate=spinner(StreamProfile.rates.map {"$it fps"},StreamProfile.rates.indexOf(profile.fps))
         frameRate.tag="streamFps";frameRate.contentDescription="Target frame rate"
-        advanced.addView(frameRate,LinearLayout.LayoutParams(-1,dp(54)))
-        advanced.addView(text("Changing resolution or refresh rate briefly restarts the display.",12f,muted))
+        advanced.addView(frameRate,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(4);bottomMargin=dp(6)})
+        advanced.addView(text("Changing resolution or frame rate briefly restarts the display.",12f,secondary=true))
         connectButton=button("Apply changes",true).apply {tag="connectDisplay";setOnClickListener {applySelection();connect()}}
         advanced.addView(connectButton,LinearLayout.LayoutParams(-1,-2))
-        val toggle=Switch(this).apply {
-            text="Show FPS counter";textSize=15f;setTextColor(ink);isChecked=overlayEnabled
-            thumbTintList=ColorStateList.valueOf(accent)
-            setOnCheckedChangeListener {_,value->overlayEnabled=value;prefs.edit().putBoolean("fpsOverlay",value).apply();updateOverlayVisibility()}
-        }
-        advanced.addView(toggle);advanced.addView(Space(this),LinearLayout.LayoutParams(1,dp(8)))
-        advanced.addView(text("Counts decoded frames, including repeats. It does not measure unique images or panel refresh.",12f,muted));advanced.addView(Space(this),LinearLayout.LayoutParams(1,dp(16)))
-        advanced.addView(Switch(this).apply {
-            text="Minimize Settings button";textSize=15f;setTextColor(ink);isChecked=compactSettings
-            thumbTintList=ColorStateList.valueOf(accent)
-            setOnCheckedChangeListener {_,value->compactSettings=value;prefs.edit().putBoolean("compactSettings",value).apply();updateSettingsShortcut()}
-        });advanced.addView(Space(this),LinearLayout.LayoutParams(1,dp(8)))
-        advanced.addView(text("Keep a small gear button in the corner. Tap it to reopen Settings.",12f,muted));advanced.addView(Space(this),LinearLayout.LayoutParams(1,dp(16)))
+        advanced.addView(settingSwitch("Show FPS counter", overlayEnabled) { value ->
+            overlayEnabled = value
+            prefs.edit().putBoolean("fpsOverlay", value).apply()
+            updateOverlayVisibility()
+        },LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(6)})
+        advanced.addView(text("Counts decoded frames, including repeats.",12f,secondary=true))
         content.addView(advanced)
         val selectionListener=object:AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){if(::connectButton.isInitialized)updateControls()}
             override fun onNothingSelected(parent:AdapterView<*>?){}
         }
         resolution.onItemSelectedListener=selectionListener;frameRate.onItemSelectedListener=selectionListener
-        panel=ScrollView(this).apply {isFillViewport=false;addView(content);isVerticalScrollBarEnabled=false}
-        val panelParams=FrameLayout.LayoutParams(minOf(dp(560),resources.displayMetrics.widthPixels-dp(48)),-1,Gravity.CENTER)
-        panelParams.setMargins(dp(24),dp(24),dp(24),dp(24));root.addView(panel,panelParams)
-        overlay=text("— FPS",13f).apply {setPadding(dp(14),dp(10),dp(14),dp(10));background=background(0xcc0c131e.toInt(),12);visibility=View.GONE}
+        panel=ScrollView(this).apply {tag="displaySettingsPanel";addView(content)}
+        root.addView(panel, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER).apply {
+            setMargins(dp(16), dp(16), dp(16), dp(16))
+        })
+        root.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            val width = minOf(dp(600), (right - left - dp(32)).coerceAtLeast(0))
+            if (panel.layoutParams.width != width)
+                panel.layoutParams = panel.layoutParams.apply { this.width = width }
+        }
+        overlay=TextView(this).apply {
+            setText(R.string.fps_unavailable);textSize=13f;setTextColor(Color.WHITE);visibility=View.GONE
+            background=background(0xe6101f33.toInt(),10,0xff2b415e.toInt())
+            setPadding(dp(12),dp(8),dp(12),dp(8))
+        }
         root.addView(overlay,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.START).apply {setMargins(dp(20),dp(16),0,0)})
-        settingsButton=button("Settings").apply {tag="displaySettingsShortcut";alpha=0.85f;contentDescription="Open or close Settings";setOnClickListener {if(panel.visibility==View.VISIBLE&&connected)panel.visibility=View.GONE else showPanel();hideSystemBars()}}
-        root.addView(settingsButton,
-            FrameLayout.LayoutParams(-2,dp(44),Gravity.BOTTOM or Gravity.END).apply {setMargins(0,0,dp(20),dp(16))})
-        updateSettingsShortcut()
+        settingsButton=iconButton(R.drawable.ic_settings, "Open settings").apply {
+            tag="displaySettingsShortcut"
+            setOnClickListener { showPanel();hideSystemBars() }
+        }
+        root.addView(settingsButton, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END))
+        settingsButton.themed { updateSettingsShortcut() }
         setContentView(root)
+        updateSystemBarTheme()
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+                handleBack()
+            }
+        }
         val filter=IntentFilter(permissionAction).apply {addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED)}
         ContextCompat.registerReceiver(this,usbReceiver,filter,ContextCompat.RECEIVER_NOT_EXPORTED)
         updateControls()
@@ -230,16 +364,126 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             if(left!=oldLeft||top!=oldTop||right!=oldRight||bottom!=oldBottom)client?.cancelTouch()
         }
     }
-    private fun updateSettingsShortcut(){
-        if(!::settingsButton.isInitialized)return
-        settingsButton.text=if(compactSettings)"\u2699" else "Settings"
-        settingsButton.textSize=if(compactSettings)22f else 15f
-        settingsButton.minWidth=0;settingsButton.minimumWidth=0
-        settingsButton.setPadding(dp(if(compactSettings)8 else 20),0,dp(if(compactSettings)8 else 20),0)
-        settingsButton.layoutParams=settingsButton.layoutParams.apply {width=if(compactSettings)dp(48) else -2}
+    private fun addAppearanceSettings(content: LinearLayout) {
+        content.addView(text("Appearance", 17f, bold = true).apply { isAccessibilityHeading = true },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(6) })
+        content.addView(text("Theme", 14f, secondary = true, bold = true))
+        content.addView(spinner(listOf("Light", "Dark"), palette.ordinal).apply {
+            tag = "displayTheme"
+            contentDescription = "Theme"
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
+                    setPalette(AppPalette.entries[position])
+                }
+                override fun onNothingSelected(parent: AdapterView<*>) {}
+            }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(4) })
+
+        val opacity = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (compactSettings) View.VISIBLE else View.GONE
+            tag = "compactSettingsOpacity"
+        }
+        val label = text("Settings button opacity", 14f, secondary = true)
+        val value = text(getString(R.string.opacity_percentage, settingsOpacity), 14f, secondary = true)
+        val labels = LinearLayout(this).apply {
+            addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(value)
+        }
+        opacity.addView(labels)
+        val preview = iconButton(R.drawable.ic_settings, "").apply {
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            alpha = settingsOpacity / 100f
+        }.themed { styleIconButton(this, compact = true) }
+        val slider = SeekBar(this).apply {
+            tag = "settingsOpacitySlider"
+            min = 25
+            max = 100
+            progress = settingsOpacity
+            keyProgressIncrement = 5
+            contentDescription = "Settings button opacity"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                    settingsOpacity = progress
+                    value.text = getString(R.string.opacity_percentage, progress)
+                    preview.alpha = progress / 100f
+                    if (compactSettings) settingsButton.alpha = preview.alpha
+                    prefs.edit().putInt("settingsOpacity", progress).apply()
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) {}
+                override fun onStopTrackingTouch(bar: SeekBar) {}
+            })
+        }.themed {
+            progressTintList = ColorStateList.valueOf(palette.accent)
+            progressBackgroundTintList = ColorStateList.valueOf(palette.line)
+            thumbTintList = ColorStateList.valueOf(palette.accent)
+        }
+        opacity.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(slider, LinearLayout.LayoutParams(0, dp(48), 1f))
+            addView(preview, LinearLayout.LayoutParams(dp(48), dp(48)))
+        })
+        content.addView(settingSwitch("Minimize Settings button", compactSettings) { checked ->
+            compactSettings = checked
+            opacity.visibility = if (checked) View.VISIBLE else View.GONE
+            prefs.edit().putBoolean("compactSettings", checked).apply()
+            updateSettingsShortcut()
+        }.apply { tag = "minimizeSettingsShortcut" })
+        content.addView(opacity)
+        content.addView(text("Display", 17f, bold = true).apply { isAccessibilityHeading = true },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(8) })
     }
+
+    private fun updateSettingsShortcut() {
+        if (!::settingsButton.isInitialized) return
+        val size = dp(if (compactSettings) 48 else 56)
+        val margin = dp(if (compactSettings) 4 else 16)
+        styleIconButton(settingsButton, compactSettings)
+        settingsButton.alpha = if (compactSettings) settingsOpacity / 100f else 1f
+        settingsButton.layoutParams = (settingsButton.layoutParams as FrameLayout.LayoutParams).apply {
+            width = size
+            height = size
+            marginEnd = margin
+            bottomMargin = margin
+        }
+    }
+
+    private fun handleBack() {
+        when {
+            connected && panel.visibility == View.VISIBLE -> hidePanel()
+            connected -> showPanel()
+            else -> AlertDialog.Builder(this, palette.dialogTheme)
+                .setTitle("Exit addiDisplay?")
+                .setNegativeButton("Stay", null)
+                .setPositiveButton("Exit") { _, _ -> finish() }
+                .show()
+        }
+    }
+
+    @Deprecated("Used for system Back on Android 12")
+    override fun onBackPressed() {
+        handleBack()
+    }
+
     private fun hideSystemBars(){window.insetsController?.apply {systemBarsBehavior=WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE;hide(WindowInsets.Type.systemBars())}}
-    private fun showPanel(){client?.cancelTouch();panel.visibility=View.VISIBLE;updateControls()}
+    private fun setSettingsExpanded(expanded: Boolean) {
+        settingsSection.visibility = if (expanded) View.VISIBLE else View.GONE
+        settingsDisclosure.text = if (expanded) "Hide settings" else "Settings"
+    }
+
+    private fun showPanel(){
+        client?.cancelTouch()
+        if (panel.visibility != View.VISIBLE) panel.scrollTo(0, 0)
+        if (connected) setSettingsExpanded(true)
+        panel.visibility=View.VISIBLE
+        updateControls()
+    }
+    private fun hidePanel() {
+        panel.visibility = View.GONE
+        updateControls()
+    }
     private fun updateControls(){
         val changed=StreamProfile.divisors.getOrNull(resolution.selectedItemPosition)!=profile.divisor||StreamProfile.rates.getOrNull(frameRate.selectedItemPosition)!=profile.fps
         val canConnect=if(wifiMode)wifiPairing!=null&&selectedWifiPc?.let {it.id!=wifiPairing?.id}!=true else nativeUsb||token.isNotEmpty()
@@ -249,10 +493,12 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         connectButton.visibility=if(connected&&changed)View.VISIBLE else View.GONE
         resolution.isEnabled=!connecting;frameRate.isEnabled=!connecting
         disconnectButton.visibility=if(canConnect&&automatic&&(connected||connecting))View.VISIBLE else View.GONE
-        settingsButton.visibility=if(connected)View.VISIBLE else View.GONE
+        connectionBackdrop.visibility=if(connected)View.GONE else View.VISIBLE
+        settingsButton.visibility=if(connected&&panel.visibility!=View.VISIBLE)View.VISIBLE else View.GONE
+        closeSettingsButton.visibility=if(connected)View.VISIBLE else View.GONE
         updateOverlayVisibility()
     }
-    private fun updateOverlayVisibility(){if(::overlay.isInitialized)overlay.visibility=if(overlayEnabled&&connected)View.VISIBLE else View.GONE}
+    private fun updateOverlayVisibility(){overlay.visibility=if(overlayEnabled&&connected&&panel.visibility!=View.VISIBLE)View.VISIBLE else View.GONE}
     private fun applySelection(){
         profile=profile.copy(divisor=StreamProfile.divisors[resolution.selectedItemPosition],fps=StreamProfile.rates[frameRate.selectedItemPosition])
         if(nativeUsb||wifiMode)usbSelection.selectLocal(profile.divisor,profile.fps)
@@ -361,14 +607,17 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun createConnectionControls(content:LinearLayout){
+        content.addView(text("Connection method",17f,bold=true).apply {isAccessibilityHeading=true})
         connectionMethod=RadioGroup(this).apply {
             orientation=RadioGroup.HORIZONTAL
             contentDescription="Connection method"
             listOf("USB accessory","ADB","Wi-Fi").forEachIndexed {index,label->
                 addView(RadioButton(this@MainActivity).apply {
-                    id=index+1;text=label;textSize=14f;setTextColor(ink)
-                    buttonTintList=ColorStateList.valueOf(accent)
+                    id=index+1;text=label;textSize=14f
                     minHeight=dp(48);setPadding(dp(2),0,dp(4),0)
+                }.themed {
+                    setTextColor(palette.ink)
+                    buttonTintList=selectionTint()
                 },RadioGroup.LayoutParams(0,-2,if(index==0)1.55f else 1f))
             }
             check(methodId())
@@ -376,20 +625,25 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         content.addView(connectionMethod,LinearLayout.LayoutParams(-1,-2))
         content.addView(status)
         wifiPanel=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;visibility=if(wifiMode)View.VISIBLE else View.GONE}
-        wifiSaved=text("",13f,muted);wifiPanel.addView(wifiSaved)
+        wifiSaved=text("",13f,secondary=true)
+        wifiPanel.addView(wifiSaved, LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(10);bottomMargin=dp(8)})
         val actions=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL}
-        actions.addView(button("Scan QR",true).apply {setOnClickListener {scanWifiPairing()}},LinearLayout.LayoutParams(0,-2,1f))
+        actions.addView(button("Scan QR",true).apply {setOnClickListener {scanWifiPairing()}},LinearLayout.LayoutParams(0,-2,1f).apply {marginEnd=dp(8)})
         actions.addView(button("Find nearby PCs").apply {tag="findWifiPcs";setOnClickListener {findWifiPcs()}},LinearLayout.LayoutParams(0,-2,1f))
-        wifiPanel.addView(actions)
+        wifiPanel.addView(actions, LinearLayout.LayoutParams(-1,-2).apply {bottomMargin=dp(8)})
         val network=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;visibility=View.GONE}
         wifiPanel.addView(button("Wi-Fi options").apply {setOnClickListener {
             network.visibility=if(network.visibility==View.VISIBLE)View.GONE else View.VISIBLE
             text=if(network.visibility==View.VISIBLE)"Hide Wi-Fi options" else "Wi-Fi options"
         }},LinearLayout.LayoutParams(-1,-2))
         wifiAddress=EditText(this).apply {
-            hint="PC address";contentDescription="Paired PC address";setTextColor(ink);setHintTextColor(muted)
+            hint="PC address";contentDescription="Paired PC address"
             inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine();setText(wifiPairing?.host.orEmpty())
+        }.themed {
+            setTextColor(palette.ink)
+            setHintTextColor(palette.muted)
+            backgroundTintList=ColorStateList.valueOf(palette.accent)
         }
         network.addView(wifiAddress,LinearLayout.LayoutParams(-1,dp(50)))
         network.addView(button("Connect to this address").apply {setOnClickListener {connectToWifiAddress()}},LinearLayout.LayoutParams(-1,-2))
@@ -433,13 +687,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             .setBeepEnabled(false).setOrientationLocked(false).initiateScan()
     }
     private fun pasteWifiPairing(){
-        val entry=EditText(this).apply {hint="addidisplay://pair?...";setSingleLine();inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS}
-        AlertDialog.Builder(this).setTitle("Pair with your PC").setMessage("Copy the pairing code from Windows and paste it here.").setView(entry)
+        val dialog=AlertDialog.Builder(this,palette.dialogTheme)
+        val entry=EditText(dialog.context).apply {hint="addidisplay://pair?...";setSingleLine();inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS}
+        dialog.setTitle("Pair with your PC").setMessage("Copy the pairing code from Windows and paste it here.").setView(entry)
             .setPositiveButton("Pair"){_,_->acceptPairing(entry.text.toString())}.setNegativeButton("Cancel",null).show()
     }
     private fun requestWifiPairing(pc:WifiDiscovery.Pc){
         status.text="${pc.name} selected. Pair once to connect automatically."
-        AlertDialog.Builder(this).setTitle("Pair with ${pc.name}")
+        AlertDialog.Builder(this,palette.dialogTheme).setTitle("Pair with ${pc.name}")
             .setMessage("The address is filled in. Scan this PC's pairing QR or paste its pairing code to connect.")
             .setPositiveButton("Scan QR"){_,_->scanWifiPairing()}.setNeutralButton("Paste code"){_,_->pasteWifiPairing()}
             .setNegativeButton("Cancel",null).show()
@@ -479,7 +734,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 searchingWifi=false
                 if(isDestroyed||!resumed||!wifiMode||methodVersion!=method)return@runOnUiThread
                 if(found.isEmpty()){status.text="No PC found. Select Wi-Fi in addiDisplay on the PC, or scan its pairing QR.";return@runOnUiThread}
-                AlertDialog.Builder(this).setTitle("Select a PC to connect")
+                AlertDialog.Builder(this,palette.dialogTheme).setTitle("Select a PC to connect")
                     .setItems(found.map {"${if(wifiPairing?.id==it.id)"Connect to" else "Pair and connect to"} ${it.name}\n${it.host}:${it.port}"}.toTypedArray()){_,index->selectWifiPc(found[index])}
                     .setNegativeButton("Cancel",null).show()
             }
