@@ -1,0 +1,40 @@
+# Downloaded tools and build output
+.tools/
+out/
+build/
+.gradle/
+android/.kotlin/
+android/local.properties
+__pycache__/
+windows/server/bin/
+windows/server/obj/
+tests/**/bin/
+tests/**/obj/
+
+# Local IDE files and configuration
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+.env
+.env.*
+!.env.example
+
+# Local signing material
+*.pfx
+*.p12
+*.cer
+*.pem
+*.key
+*.jks
+*.keystore
+
+# Local workflow notes and plans
+[Aa][Gg][Ee][Nn][Tt][Ss].md
+[Pp][Rr][Oo][Gg][Rr][Ee][Ss][Ss].md
+[Pp][Ll][Aa][Nn].md
+[Pp][Ll][Aa][Nn][Ss].md
+*-[Pp][Ll][Aa][Nn].md
+*-[Pp][Ll][Aa][Nn][Ss].md
+/androidRedesign.md

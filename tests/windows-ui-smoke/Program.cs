@@ -1,0 +1,261 @@
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using AddiDisplay.Server;
+
+internal static class Program {
+    private static void LoadFixtureResources()
+    {
+        // WPF posts Application startup when constructed. The fixture supplies its own window.
+        var hooks = Dispatcher.CurrentDispatcher.Hooks;
+        DispatcherOperation? startup = null;
+        void CaptureStartup(object? sender, DispatcherHookEventArgs e)
+        {
+            if (e.Operation.Priority == DispatcherPriority.Send) startup = e.Operation;
+        }
+        hooks.OperationPosted += CaptureStartup;
+        App app;
+        try { app = new App(); }
+        finally { hooks.OperationPosted -= CaptureStartup; }
+        if (startup?.Abort() != true) throw new InvalidOperationException("Could not isolate the fixture from application startup.");
+        app.InitializeComponent();
+    }
+
+    [STAThread]
+    private static int Main(string[] args){
+        if (args is ["devices", "-l"] && Environment.GetEnvironmentVariable("ADDIDISPLAY_SMOKE_ADB") is string fixture)
+        {
+            File.WriteAllText(Path.Combine(fixture, $"poll-{Environment.ProcessId}"), "");
+            Thread.Sleep(120);
+            Console.WriteLine("List of devices attached\nfixture unauthorized model:Test_Android");
+            return 0;
+        }
+        LoadFixtureResources();
+        var window=new MainWindow(Array.Empty<string>());
+        var output=Path.GetFullPath(args.FirstOrDefault()??"out/ui-review");Directory.CreateDirectory(output);
+        T Named<T>(string name)=>(T)window.FindName(name);
+        void Check(bool value,string message){if(!value)throw new Exception(message);}
+        void Invoke(string name,params object[] values)=>typeof(MainWindow).GetMethod(name,BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(window,values);
+        void Field(string name,object value)=>typeof(MainWindow).GetField(name,BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(window,value);
+        Field("settingsPath",Path.Combine(output,"fixture-settings.json"));
+        Field("settings",new SavedSettings());
+        Field("profiles",new Dictionary<string,DisplayPreferences>());
+        Named<ComboBox>("Quality").SelectedIndex=0;
+        Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Quality=="balanced","Old saved settings must retain the previous quality");
+        Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.AllowPublicWifi,"Legacy settings must keep Public firewall access opt-in");
+        Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.NativeTouch,"Existing settings must keep native touch opt-in");
+        Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Theme == "dark",
+            "Existing settings must retain the previous dark appearance");
+        var theme = Named<ComboBox>("AppTheme");
+        Color ColorOf(Brush brush) => ((SolidColorBrush)brush).Color;
+        theme.SelectedIndex = 1;
+        var touchMethod=Named<ComboBox>("TouchMethod");
+        touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
+        Check(Named<Button>("InstallTouchButton").Visibility==Visibility.Collapsed,
+            "Windows touch must not request HID driver installation");
+        touchMethod.SelectedIndex=1;Invoke("UpdateButtons");
+        Check(Named<Button>("InstallTouchButton").Visibility==Visibility.Visible,
+            "HID touch must expose its driver installer");
+        touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
+        Check(QualityChoice.ForKey("unknown").Key=="balanced","Unknown saved quality must have a safe fallback");
+        Check(QualityChoice.All[1].BitrateMbps(3200)==80&&QualityChoice.All[2].BitrateMbps(1600)==72,"UI quality hints must match host bitrate policy");
+        void State(string state){var type=typeof(MainWindow).GetNestedType("ConnectionState",BindingFlags.NonPublic)!;Invoke("SetConnection",Enum.Parse(type,state));Invoke("UpdateButtons");}
+        void Capture(string name,int width,int height,double scale=1){
+            // No HWND or Loaded event: these checks never enumerate USB, install drivers, or start a stream.
+            window.Width=width;window.Height=height;
+            Invoke("LayoutNavigation",(double)width);
+            var content=(FrameworkElement)window.Content;content.Measure(new Size(width,height));content.Arrange(new Rect(0,0,width,height));content.UpdateLayout();
+            var bitmap=new RenderTargetBitmap((int)(width*scale),(int)(height*scale),96*scale,96*scale,PixelFormats.Pbgra32);bitmap.Render(content);
+            var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));using var file=File.Create(Path.Combine(output,name+".png"));png.Save(file);
+        }
+        State("Waiting");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Automatic connection must not require Start");
+        Check(Named<Button>("StopButton").IsEnabled,"Automatic detection must be pausable before a device appears");
+        Field("paused",true);
+        ((Task)typeof(MainWindow).GetMethod("RunConnectionAsync",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(window,new object[]{false,false})!).GetAwaiter().GetResult();
+        Check(Named<TextBlock>("Badge").Text=="Paused"&&Named<Button>("StartButton").Content.ToString()=="Resume connection","Pausing without a device must stop automatic discovery");
+        Field("paused",false);State("Waiting");
+        Check(Named<Button>("UsbRepairButton").IsEnabled,"USB package repair must be available even before discovery succeeds");
+        Field("busy",true);Invoke("UpdateButtons");
+        Check(!Named<Button>("UsbRepairButton").IsEnabled,"USB repair must not overlap another operation");
+        Field("busy",false);Invoke("UpdateButtons");
+        Capture("dashboard-empty",1060,830);
+        // Use the discovery guard to select a fixture without triggering device IO.
+        Field("refreshing",true);
+        Named<ComboBox>("Devices").ItemsSource=new[]{new AndroidDevice("test-device","device","Android device")};
+        Named<ComboBox>("Devices").SelectedIndex=0;
+        Named<ListBox>("Transport").SelectedIndex=1;
+        Named<ComboBox>("Resolution").ItemsSource=ModeChoice.ForSize(2560,1600);Named<ComboBox>("Resolution").SelectedIndex=0;
+        Named<ComboBox>("FrameRate").SelectedIndex=0;
+        Invoke("SyncDeviceCard");State("Ready");
+        Named<TextBlock>("DeviceDetail").Text="USB connected · 2560 × 1600 native · reported by Android";
+        Named<TextBlock>("Status").Text="Unlock your Android device to show the display.";
+        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"An available device is connected automatically");
+        Check(Named<ComboBox>("Devices").Visibility==Visibility.Collapsed,"One device must not show a selector");
+        var primary = Named<Button>("StartButton");
+        Check(ColorOf(primary.Foreground) == Color.FromRgb(8, 24, 44), "Dark mode must use dark text on blue primary buttons");
+        Check(ColorOf(window.Foreground) == Color.FromRgb(241, 246, 254), "Window text must inherit the dark palette");
+        Capture("dashboard-ready",1060,830);
+        using var owner=Process.GetCurrentProcess();Field("host",owner);
+        Field("activeResolution","native");Field("activeFps",60);Field("activeDevice","test-device");
+        State("Connecting");
+        Check(Named<ListBox>("Transport").IsEnabled,"Waiting on Android permission must allow protocol changes");
+        Check(Named<Button>("StopButton").IsEnabled,"Connecting must remain cancellable");
+        Invoke("ProcessLine","Connected: 2560x1600 @ 60 HEVC",false,owner);
+        Check(Named<TextBlock>("Badge").Text=="Streaming","Host confirmation must set Streaming");
+        Invoke("ProcessLine","Touch: Windows blocked the native touch driver signature (Code 52). See the touch test guide.",false,owner);
+        Check(Named<TextBlock>("TouchState").Text.Contains("Code 52")&&Named<TextBlock>("Badge").Text=="Streaming",
+            "A touch signature failure must appear in Settings while video remains streaming");
+        theme.SelectedIndex = 0;
+        var badge = Named<TextBlock>("Badge");
+        Check(badge.Text == "Streaming" && ColorOf(badge.Foreground) == Color.FromRgb(18, 96, 188),
+            "Changing theme must recolor the active status without changing the connection");
+        Check(ColorOf(primary.Foreground) == Colors.White && ColorOf(window.Foreground) == Color.FromRgb(11, 22, 40),
+            "Light mode must apply readable text and primary action colors");
+        Capture("dashboard-light", 1060, 830);
+        Capture("dashboard-light-compact", 640, 520);
+        Named<RadioButton>("SettingsNav").IsChecked = true;
+        Capture("settings-light", 1060, 830);
+        Named<RadioButton>("DashboardNav").IsChecked = true;
+        theme.SelectedIndex = 1;
+        Check(ColorOf(badge.Foreground) == Color.FromRgb(118, 185, 255), "Switching back must restore the dark accent");
+        Check(Named<ListBox>("Transport").IsEnabled,"Active streams must allow protocol changes");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Unchanged stream must hide Apply");
+        Named<ComboBox>("FrameRate").SelectedIndex=2;Invoke("UpdateButtons");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Visible&&Named<Button>("StartButton").IsEnabled,"Changed FPS must enable Apply");
+        Check(Named<TextBlock>("PendingChanges").Visibility==Visibility.Visible,"Pending restart must be explained");
+        Invoke("ProcessLine","avg_fps=100 captured_fps=30 recent_fps=119.8 recent_capture_fps=42.1",false,owner);
+        Check(Named<TextBlock>("ActualFps").Text.Contains("119"),"Sent metric must parse independently");
+        Check(Named<TextBlock>("CapturedFps").Text.Contains("42"),"Unique metric must parse independently");
+        Capture("dashboard-pending",1060,830);
+        Named<ComboBox>("FrameRate").SelectedIndex=0;Invoke("UpdateButtons");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting settings must hide Apply");
+        Named<ComboBox>("Quality").SelectedIndex=1;Invoke("UpdateButtons");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Visible&&Named<Button>("StartButton").IsEnabled,"Quality-only changes must enable Apply");
+        Check(Named<TextBlock>("QualityHint").Text.Contains("80 Mbps"),"Native High must explain the requested bitrate");
+        Named<ComboBox>("Quality").SelectedIndex=0;Invoke("UpdateButtons");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting quality must hide Apply");
+        Invoke("ProcessLine","Encoder: async slots=4 preset=P1 quality=high bitrate_mbps=80",false,owner);
+        Check(Named<TextBlock>("EncodingDetail").Text.Contains("High")&&Named<TextBlock>("EncodingDetail").Text.Contains("80 Mbps"),"Active quality must come from the encoder confirmation");
+        foreach(var scale in new[]{1.0,1.25,1.5,2.0})Capture($"dashboard-scale-{scale:0.00}",1060,830,scale);
+        Capture("dashboard-compact",640,600);Capture("dashboard-minimum",640,520);Capture("dashboard-wide",1600,900);
+        foreach(var page in new[]{"Settings","Diagnostics","About"}){Named<RadioButton>(page+"Nav").IsChecked=true;Check(Named<StackPanel>(page+"Page").Visibility==Visibility.Visible,"Navigation must show "+page);Capture(page.ToLowerInvariant(),1060,830);Capture(page.ToLowerInvariant()+"-compact",640,600);}
+        var developer = Named<Button>("DeveloperProfileButton");
+        var sponsor = Named<Button>("SponsorButton");
+        Check(developer.Visibility == Visibility.Visible && developer.ActualWidth > 0 &&
+            Equals(developer.Content, "AndiArvy on GitHub") &&
+            Equals(developer.Tag, "https://github.com/AndiArvy"), "About must show the developer's GitHub profile");
+        Check(sponsor.Visibility == Visibility.Visible && sponsor.ActualWidth > 0 &&
+            Equals(sponsor.Content, "Support on GitHub") &&
+            Equals(sponsor.Tag, "https://github.com/sponsors/AndiArvy"), "About must show the GitHub Sponsors button");
+        Invoke("ProcessLine","Session: fixture disconnect",true,owner);
+        Check(Named<TextBlock>("Badge").Text=="Needs attention","Errors must not retain Streaming status");
+        Check(Named<TextBlock>("ActualFps").Text=="—","Errors must clear stale metrics");
+        Check(Named<Button>("RecoveryButton").Visibility==Visibility.Visible,"Errors must provide recovery");
+        Field("host",null!);
+        Named<ComboBox>("Devices").ItemsSource=new[]{new AndroidDevice("a","unauthorized","Device A"),new AndroidDevice("b","device","Device B")};Named<ComboBox>("Devices").SelectedIndex=0;
+        State("Detected");Invoke("SyncDeviceCard");Invoke("ShowWiredStatus");
+        Check(Named<ComboBox>("Devices").Visibility==Visibility.Visible,"Multiple devices must allow switching");
+        Check(Named<TextBlock>("Status").Text.Contains("allow USB debugging"),"Unauthorized devices must show the Android permission step");
+        Named<ComboBox>("Devices").SelectedIndex=1;Named<ListBox>("Transport").SelectedIndex=0;
+        Field("usbStateKnown",true);Field("usbEnabled",false);Invoke("SyncDeviceCard");
+        Check(Named<Button>("UsbSetupButton").Visibility==Visibility.Visible,"Direct USB must offer one-time driver setup from the Dashboard");
+        Field("usbEnabled",true);Invoke("SyncDeviceCard");
+        Check(Named<Button>("UsbSetupButton").Visibility==Visibility.Collapsed,"Installed USB driver must hide its setup action");
+        Named<ListBox>("Transport").SelectedIndex=2;Field("usbEnabled",false);
+        Named<ComboBox>("Devices").ItemsSource=null;
+        Named<ComboBox>("Resolution").ItemsSource=new[]{new ModeChoice("native","Native · auto size",1,0,0)};Named<ComboBox>("Resolution").SelectedIndex=0;
+        Named<ComboBox>("Quality").SelectedItem=QualityChoice.ForKey("wireless");Invoke("SyncDeviceCard");State("Ready");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Wi-Fi is a listening mode without a Start action");
+        Check(Named<Border>("WifiCard").Visibility==Visibility.Visible,"Wi-Fi pairing controls belong to the Wi-Fi mode");
+        Check(Named<Border>("WiredCard").Visibility==Visibility.Collapsed,"Wi-Fi does not need a USB device selector");
+        Check(!Named<Button>("WifiPairButton").IsEnabled&&Named<StackPanel>("WifiPairingPanel").Visibility==Visibility.Collapsed,"Pairing secrets must stay hidden until a server is started and QR requested");
+        Check(QualityChoice.ForKey("wireless").BitrateMbps(3200)==12&&QualityChoice.ForKey("wireless").BitrateMbps(1600)==8,"Wi-Fi bitrate must match the native host");
+        Invoke("RestoreProfile","wifi");
+        Check(((QualityChoice)Named<ComboBox>("Quality").SelectedItem).Key=="auto","New Wi-Fi profiles must default to automatic quality");
+        Field("host",owner);
+        Invoke("ProcessLine","Encoder: backend=NVENC slots=4 quality=auto bitrate_mbps=8",false,owner);
+        Invoke("ProcessLine","Wi-Fi metrics: rendered_millifps=57700 bitrate_mbps=6",false,owner);
+        Check(Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F1")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),
+            "The Wi-Fi dashboard must display Android callback FPS and the updated target");
+        Invoke("ResetMetrics");
+        Check(Named<TextBlock>("AndroidRenderFps").Text=="—","Reconnect must clear Android callback FPS");
+        Field("host",null!);
+        Named<RadioButton>("DashboardNav").IsChecked=true;
+        Capture("dashboard-wifi",640,520);
+        Named<ListBox>("Transport").SelectedIndex=1;Invoke("UpdateButtons");
+        Check(Named<Border>("WifiCard").Visibility==Visibility.Collapsed,"Wi-Fi controls must hide in USB modes");
+        Invoke("RestoreProfile","adb");
+        Check(!Named<ComboBox>("Quality").Items.Cast<QualityChoice>().Any(choice=>choice.Key=="auto"),"Automatic quality must be limited to Wi-Fi");
+        VerifyIdleDiscovery(window, output);
+        Console.WriteLine("PASS: background discovery keeps controls and layout stable, pause before attach, protocol switching controls, USB setup, Wi-Fi pairing, display presets, FPS, error recovery, navigation, compact/wide layouts and DPI fixtures.");
+        return 0;
+    }
+
+    private static void VerifyIdleDiscovery(MainWindow window, string output)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var timer = (DispatcherTimer)typeof(MainWindow).GetField("watcher", flags)!.GetValue(window)!;
+        string fixture = Path.Combine(output, $"discovery-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(fixture);
+        // Only the ADB fixture is executed. The empty host path lets prior controllers run discovery too.
+        File.WriteAllText(Path.Combine(fixture, "addi-host.exe"), "");
+        typeof(MainWindow).GetField("root", flags)!.SetValue(window, fixture);
+        typeof(MainWindow).GetField("adb", flags)!.SetValue(window, Path.Combine(AppContext.BaseDirectory, "UiSmoke.exe"));
+        Environment.SetEnvironmentVariable("ADDIDISPLAY_SMOKE_ADB", fixture);
+        var selector = (ListBox)window.FindName("Transport");
+        var progress = (ProgressBar)window.FindName("OperationProgress");
+        var status = (TextBlock)window.FindName("Status");
+        int selectorChanges = 0, progressChanges = 0;
+        selector.IsEnabledChanged += (_, _) => selectorChanges++;
+        var visibility = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(UIElement.VisibilityProperty, typeof(ProgressBar));
+        visibility.AddValueChanged(progress, (_, _) => progressChanges++);
+        var frame = new DispatcherFrame();
+        Exception? failure = null;
+        timer.Interval = TimeSpan.FromMilliseconds(150);
+        window.Dispatcher.InvokeAsync(async () =>
+        {
+            try
+            {
+                timer.Start();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                while (Directory.EnumerateFiles(fixture, "poll-*").Count() < 3 || !status.Text.Contains("allow USB debugging"))
+                    await Task.Delay(30, timeout.Token);
+
+                if (selectorChanges != 0 || progressChanges != 0 || !selector.IsEnabled || progress.Visibility == Visibility.Visible)
+                    throw new InvalidOperationException($"Device discovery changed controls or progress visibility ({selectorChanges}, {progressChanges}).");
+
+                timer.Stop();
+                var stop = (Button)window.FindName("StopButton");
+                typeof(MainWindow).GetMethod("Stop_Click", flags)!.Invoke(window, [stop, new RoutedEventArgs(Button.ClickEvent)]);
+                await Task.Delay(400, timeout.Token);
+                if (((TextBlock)window.FindName("Badge")).Text != "Paused")
+                    throw new InvalidOperationException("An in-flight device scan overwrote Pause.");
+
+                var method = (ComboBox)window.FindName("GuideMethod");
+                method.SelectedIndex = 1;
+                var runGuide = (Task)typeof(MainWindow).GetMethod("RunGuideAsync", flags)!.Invoke(window, null)!;
+                await runGuide.WaitAsync(timeout.Token);
+                var export = (Button)window.FindName("ExportGuide");
+                if (!export.IsEnabled)
+                    throw new InvalidOperationException("Connection checks must enable diagnostic export.");
+                var json = (string)typeof(MainWindow).GetMethod("GuideReport", flags)!.Invoke(window, null)!;
+                using var report = System.Text.Json.JsonDocument.Parse(json);
+                var checks = report.RootElement.GetProperty("checks").EnumerateArray();
+                if (!checks.Any(check => check.GetProperty("check").GetString() == "adb" && check.GetProperty("state").GetString() == "permission")
+                    || json.Contains("Test_Android") || json.Contains("fixture") || json.Contains("addi-host.exe"))
+                    throw new InvalidOperationException("Connection guide must explain ADB authorization and export only allowlisted check results.");
+            }
+            catch (Exception error) { failure = error; }
+            finally { timer.Stop(); frame.Continue = false; }
+        });
+        Dispatcher.PushFrame(frame);
+        Environment.SetEnvironmentVariable("ADDIDISPLAY_SMOKE_ADB", null);
+        if (failure != null) throw new InvalidOperationException("Idle device discovery regression.", failure);
+    }
+}

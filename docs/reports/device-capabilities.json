@@ -1,0 +1,584 @@
+{
+  "schema": 1,
+  "manufacturer": "Xiaomi",
+  "model": "25099RP08G",
+  "androidApi": 36,
+  "soc": "SM7675",
+  "targetWidth": 3200,
+  "targetHeight": 2136,
+  "targetRefreshHz": 144,
+  "note": "Capabilities and configure/start checks only; no measured video throughput yet.",
+  "displayModes": [
+    {
+      "id": 1,
+      "width": 2136,
+      "height": 3200,
+      "refreshHz": 120.00001
+    },
+    {
+      "id": 2,
+      "width": 2136,
+      "height": 3200,
+      "refreshHz": 144.00002
+    },
+    {
+      "id": 3,
+      "width": 2136,
+      "height": 3200,
+      "refreshHz": 90
+    },
+    {
+      "id": 4,
+      "width": 2136,
+      "height": 3200,
+      "refreshHz": 60.000004
+    },
+    {
+      "id": 5,
+      "width": 2136,
+      "height": 3200,
+      "refreshHz": 50
+    },
+    {
+      "id": 6,
+      "width": 2136,
+      "height": 3200,
+      "refreshHz": 48.000004
+    },
+    {
+      "id": 7,
+      "width": 2136,
+      "height": 3200,
+      "refreshHz": 30.000002
+    }
+  ],
+  "activeModeId": 1,
+  "decoders": [
+    {
+      "name": "c2.qti.avc.decoder",
+      "mime": "video/avc",
+      "hardwareAccelerated": true,
+      "softwareOnly": false,
+      "secureRequired": false,
+      "tunneledRequired": false,
+      "lowLatency": false,
+      "widthAlignment": 2,
+      "heightAlignment": 2,
+      "nativeResolutionRates": [
+        {
+          "fps": 60,
+          "sizeAndRateSupported": true
+        },
+        {
+          "fps": 90,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 120,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 144,
+          "sizeAndRateSupported": false
+        }
+      ],
+      "nativeResolutionRateRange": "[1.0, 77.3731343283582]",
+      "performancePoints": "[PerformancePoint(4096x2160@60), PerformancePoint(3840x2160@60), PerformancePoint(1920x1088@240), PerformancePoint(1280x720@480)]",
+      "profileLevels": [
+        {
+          "profile": 1,
+          "level": 65536
+        },
+        {
+          "profile": 65536,
+          "level": 65536
+        },
+        {
+          "profile": 2,
+          "level": 65536
+        },
+        {
+          "profile": 8,
+          "level": 65536
+        },
+        {
+          "profile": 524288,
+          "level": 65536
+        }
+      ],
+      "configureStart144": "passed; no bitstream decoded"
+    },
+    {
+      "name": "c2.qti.avc.decoder.low_latency",
+      "mime": "video/avc",
+      "hardwareAccelerated": true,
+      "softwareOnly": false,
+      "secureRequired": false,
+      "tunneledRequired": false,
+      "lowLatency": true,
+      "widthAlignment": 2,
+      "heightAlignment": 2,
+      "nativeResolutionRates": [
+        {
+          "fps": 60,
+          "sizeAndRateSupported": true
+        },
+        {
+          "fps": 90,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 120,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 144,
+          "sizeAndRateSupported": false
+        }
+      ],
+      "nativeResolutionRateRange": "[1.0, 77.3731343283582]",
+      "performancePoints": "[PerformancePoint(4096x2160@60), PerformancePoint(3840x2160@60), PerformancePoint(1920x1088@240), PerformancePoint(1280x720@480)]",
+      "profileLevels": [
+        {
+          "profile": 1,
+          "level": 65536
+        },
+        {
+          "profile": 65536,
+          "level": 65536
+        },
+        {
+          "profile": 2,
+          "level": 65536
+        },
+        {
+          "profile": 8,
+          "level": 65536
+        },
+        {
+          "profile": 524288,
+          "level": 65536
+        }
+      ],
+      "configureStart144": "passed; no bitstream decoded"
+    },
+    {
+      "name": "c2.qti.avc.decoder.secure",
+      "mime": "video/avc",
+      "hardwareAccelerated": true,
+      "softwareOnly": false,
+      "secureRequired": true,
+      "tunneledRequired": false,
+      "lowLatency": true,
+      "widthAlignment": 2,
+      "heightAlignment": 2,
+      "nativeResolutionRates": [
+        {
+          "fps": 60,
+          "sizeAndRateSupported": true
+        },
+        {
+          "fps": 90,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 120,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 144,
+          "sizeAndRateSupported": false
+        }
+      ],
+      "nativeResolutionRateRange": "[1.0, 60.0]",
+      "performancePoints": "[PerformancePoint(4096x2160@60), PerformancePoint(3840x2160@60)]",
+      "profileLevels": [
+        {
+          "profile": 1,
+          "level": 65536
+        },
+        {
+          "profile": 65536,
+          "level": 65536
+        },
+        {
+          "profile": 2,
+          "level": 65536
+        },
+        {
+          "profile": 8,
+          "level": 65536
+        },
+        {
+          "profile": 524288,
+          "level": 65536
+        }
+      ]
+    },
+    {
+      "name": "c2.qti.hevc.decoder",
+      "mime": "video/hevc",
+      "hardwareAccelerated": true,
+      "softwareOnly": false,
+      "secureRequired": false,
+      "tunneledRequired": false,
+      "lowLatency": false,
+      "widthAlignment": 2,
+      "heightAlignment": 2,
+      "nativeResolutionRates": [
+        {
+          "fps": 60,
+          "sizeAndRateSupported": true
+        },
+        {
+          "fps": 90,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 120,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 144,
+          "sizeAndRateSupported": false
+        }
+      ],
+      "nativeResolutionRateRange": "[1.0, 77.94626865671641]",
+      "performancePoints": "[PerformancePoint(4096x2176@60), PerformancePoint(3840x2160@60), PerformancePoint(1920x1088@240), PerformancePoint(1280x720@480)]",
+      "profileLevels": [
+        {
+          "profile": 1,
+          "level": 131072
+        },
+        {
+          "profile": 4,
+          "level": 131072
+        },
+        {
+          "profile": 2,
+          "level": 131072
+        },
+        {
+          "profile": 4096,
+          "level": 131072
+        },
+        {
+          "profile": 8192,
+          "level": 131072
+        },
+        {
+          "profile": 8,
+          "level": 131072
+        }
+      ],
+      "configureStart144": "passed; no bitstream decoded"
+    },
+    {
+      "name": "c2.qti.hevc.decoder.low_latency",
+      "mime": "video/hevc",
+      "hardwareAccelerated": true,
+      "softwareOnly": false,
+      "secureRequired": false,
+      "tunneledRequired": false,
+      "lowLatency": true,
+      "widthAlignment": 2,
+      "heightAlignment": 2,
+      "nativeResolutionRates": [
+        {
+          "fps": 60,
+          "sizeAndRateSupported": true
+        },
+        {
+          "fps": 90,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 120,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 144,
+          "sizeAndRateSupported": false
+        }
+      ],
+      "nativeResolutionRateRange": "[1.0, 77.3731343283582]",
+      "performancePoints": "[PerformancePoint(4096x2160@60), PerformancePoint(3840x2160@60), PerformancePoint(1920x1088@240), PerformancePoint(1280x720@480)]",
+      "profileLevels": [
+        {
+          "profile": 1,
+          "level": 131072
+        },
+        {
+          "profile": 4,
+          "level": 131072
+        },
+        {
+          "profile": 2,
+          "level": 131072
+        },
+        {
+          "profile": 4096,
+          "level": 131072
+        },
+        {
+          "profile": 8192,
+          "level": 131072
+        },
+        {
+          "profile": 8,
+          "level": 131072
+        }
+      ],
+      "configureStart144": "passed; no bitstream decoded"
+    },
+    {
+      "name": "c2.qti.hevc.decoder.secure",
+      "mime": "video/hevc",
+      "hardwareAccelerated": true,
+      "softwareOnly": false,
+      "secureRequired": true,
+      "tunneledRequired": false,
+      "lowLatency": true,
+      "widthAlignment": 2,
+      "heightAlignment": 2,
+      "nativeResolutionRates": [
+        {
+          "fps": 60,
+          "sizeAndRateSupported": true
+        },
+        {
+          "fps": 90,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 120,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 144,
+          "sizeAndRateSupported": false
+        }
+      ],
+      "nativeResolutionRateRange": "[1.0, 60.0]",
+      "performancePoints": "[PerformancePoint(4096x2160@60), PerformancePoint(3840x2160@60)]",
+      "profileLevels": [
+        {
+          "profile": 1,
+          "level": 131072
+        },
+        {
+          "profile": 4,
+          "level": 131072
+        },
+        {
+          "profile": 2,
+          "level": 131072
+        },
+        {
+          "profile": 4096,
+          "level": 131072
+        },
+        {
+          "profile": 8192,
+          "level": 131072
+        },
+        {
+          "profile": 8,
+          "level": 131072
+        }
+      ]
+    },
+    {
+      "name": "c2.android.av1-dav1d.decoder",
+      "mime": "video/av01",
+      "hardwareAccelerated": false,
+      "softwareOnly": true,
+      "secureRequired": false,
+      "tunneledRequired": false,
+      "lowLatency": true,
+      "widthAlignment": 1,
+      "heightAlignment": 1,
+      "nativeResolutionRates": [
+        {
+          "fps": 60,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 90,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 120,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 144,
+          "sizeAndRateSupported": false
+        }
+      ],
+      "nativeResolutionRateRangeError": "java.lang.IllegalArgumentException: unsupported size",
+      "performancePoints": null,
+      "profileLevels": [
+        {
+          "profile": 1,
+          "level": 32768
+        },
+        {
+          "profile": 4096,
+          "level": 32768
+        },
+        {
+          "profile": 8192,
+          "level": 32768
+        },
+        {
+          "profile": 2,
+          "level": 32768
+        }
+      ]
+    },
+    {
+      "name": "c2.android.avc.decoder",
+      "mime": "video/avc",
+      "hardwareAccelerated": false,
+      "softwareOnly": true,
+      "secureRequired": false,
+      "tunneledRequired": false,
+      "lowLatency": false,
+      "widthAlignment": 2,
+      "heightAlignment": 2,
+      "nativeResolutionRates": [
+        {
+          "fps": 60,
+          "sizeAndRateSupported": true
+        },
+        {
+          "fps": 90,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 120,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 144,
+          "sizeAndRateSupported": false
+        }
+      ],
+      "nativeResolutionRateRange": "[3.7313432835820896E-5, 77.3731343283582]",
+      "performancePoints": null,
+      "profileLevels": [
+        {
+          "profile": 65536,
+          "level": 65536
+        },
+        {
+          "profile": 1,
+          "level": 65536
+        },
+        {
+          "profile": 2,
+          "level": 65536
+        },
+        {
+          "profile": 524288,
+          "level": 65536
+        },
+        {
+          "profile": 8,
+          "level": 65536
+        }
+      ]
+    },
+    {
+      "name": "c2.android.hevc.decoder",
+      "mime": "video/hevc",
+      "hardwareAccelerated": false,
+      "softwareOnly": true,
+      "secureRequired": false,
+      "tunneledRequired": false,
+      "lowLatency": false,
+      "widthAlignment": 2,
+      "heightAlignment": 2,
+      "nativeResolutionRates": [
+        {
+          "fps": 60,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 90,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 120,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 144,
+          "sizeAndRateSupported": false
+        }
+      ],
+      "nativeResolutionRateRange": "[9.363295880149813E-6, 18.726591760299627]",
+      "performancePoints": null,
+      "profileLevels": [
+        {
+          "profile": 1,
+          "level": 524288
+        },
+        {
+          "profile": 4,
+          "level": 524288
+        }
+      ]
+    },
+    {
+      "name": "c2.android.av1.decoder",
+      "mime": "video/av01",
+      "hardwareAccelerated": false,
+      "softwareOnly": true,
+      "secureRequired": false,
+      "tunneledRequired": false,
+      "lowLatency": true,
+      "widthAlignment": 1,
+      "heightAlignment": 1,
+      "nativeResolutionRates": [
+        {
+          "fps": 60,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 90,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 120,
+          "sizeAndRateSupported": false
+        },
+        {
+          "fps": 144,
+          "sizeAndRateSupported": false
+        }
+      ],
+      "nativeResolutionRateRangeError": "java.lang.IllegalArgumentException: unsupported size",
+      "performancePoints": null,
+      "profileLevels": [
+        {
+          "profile": 1,
+          "level": 32768
+        },
+        {
+          "profile": 4096,
+          "level": 32768
+        },
+        {
+          "profile": 8192,
+          "level": 32768
+        },
+        {
+          "profile": 2,
+          "level": 32768
+        }
+      ]
+    }
+  ]
+}

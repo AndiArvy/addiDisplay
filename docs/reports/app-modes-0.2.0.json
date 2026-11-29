@@ -1,0 +1,74 @@
+{
+  "testedOn": "2026-10-29",
+  "appVersion": "0.2.0",
+  "nativeWidth": 3200,
+  "nativeHeight": 2136,
+  "driverVersion": "0.2.0.0",
+  "method": "Packaged Windows app launches and Android decoder counters; Windows verifies applied source dimensions and target refresh. No visual inspection.",
+  "limitations": "Short startup samples; output buffers can contain repeated frames. These counts do not measure physical scanout, fresh capture rate, or visual correctness.",
+  "modes": [
+    {
+      "resolution": "native",
+      "requestedFps": 60,
+      "decoderOutputFps": 60.32,
+      "durationSeconds": 7.92,
+      "outputs": 478
+    },
+    {
+      "resolution": "native",
+      "requestedFps": 90,
+      "decoderOutputFps": 88.3,
+      "durationSeconds": 10.85,
+      "outputs": 958
+    },
+    {
+      "resolution": "native",
+      "requestedFps": 120,
+      "decoderOutputFps": 107.47,
+      "durationSeconds": 11.15,
+      "outputs": 1198
+    },
+    {
+      "resolution": "half",
+      "requestedFps": 60,
+      "decoderOutputFps": 60.45,
+      "durationSeconds": 7.92,
+      "outputs": 479
+    },
+    {
+      "resolution": "half",
+      "requestedFps": 90,
+      "decoderOutputFps": 89.3,
+      "durationSeconds": 9.4,
+      "outputs": 839
+    },
+    {
+      "resolution": "half",
+      "requestedFps": 120,
+      "decoderOutputFps": 111.9,
+      "durationSeconds": 10.71,
+      "outputs": 1198
+    },
+    {
+      "resolution": "quarter",
+      "requestedFps": 60,
+      "decoderOutputFps": 60.04,
+      "durationSeconds": 7.98,
+      "outputs": 479
+    },
+    {
+      "resolution": "quarter",
+      "requestedFps": 90,
+      "decoderOutputFps": 88.51,
+      "durationSeconds": 9.48,
+      "outputs": 839
+    },
+    {
+      "resolution": "quarter",
+      "requestedFps": 120,
+      "decoderOutputFps": 106.93,
+      "durationSeconds": 8.97,
+      "outputs": 959
+    }
+  ]
+}
