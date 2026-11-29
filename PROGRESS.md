@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-11-29 - GitHub About and installable development preview**
+
+- Set the GitHub About description, seven project topics, and a direct link to `v0.7.4-preview.1`. The API showed one published prerelease and one tag. The Latest release endpoint returned 404 because GitHub reserves Latest for full releases. The repository is currently Private.
+- Added English download and installation instructions to the illustrated README and updated the release notes. Repacked the checked development binaries with the current guide, standalone Android APK, and SHA-256 checksums. The Windows and Android source at the release tag matches the packaged build source. The Windows self-test, Android APK signature, all 82 ZIP payload hashes, and 36 documentation links and anchors passed.
+- The Windows bundle uses development-signed drivers and the standalone APK is debug-signed. Fresh Windows driver setup and a live Android install or stream still need device validation.
+
 **2026-11-29 - Illustrated GitHub guide and Sponsors configuration**
 
 - Reworked the English README with the project banner, five badges, build instructions, and a step-by-step guide for Windows driver setup, USB accessory, ADB, Wi-Fi, and display controls. Added four screenshots captured from Windows UI fixtures. Android instructions follow the app's controls. No Android device was attached for screenshots.

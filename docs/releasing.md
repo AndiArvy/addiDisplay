@@ -1,6 +1,6 @@
 # Preparing a GitHub release
 
-The [blue UI source preview](releases/blue-ui-preview.md) publishes the updated appearance and Android settings. Its source tag is **v0.7.4-preview.1**. The apps still identify themselves as Windows 0.7.3 and Android 0.7.2. The [v0.7.3 notes](releases/v0.7.3.md) describe the earlier development snapshot.
+The [blue UI development preview](releases/blue-ui-preview.md) publishes the updated appearance and Android settings. Its source tag is **v0.7.4-preview.1**. The apps still identify themselves as Windows 0.7.3 and Android 0.7.2. The [v0.7.3 notes](releases/v0.7.3.md) describe the earlier development snapshot.
 
 ## Publish the source prerelease
 
@@ -29,8 +29,10 @@ $hash = (Get-FileHash -LiteralPath $sourceZip -Algorithm SHA256).Hash.ToLowerInv
 
 Follow the prerequisites in the [README](../README.md#build-from-source). `tools/build-apps.ps1` produces a Windows x64 ZIP containing the development drivers, the win-x64 controller and native host, and the debug-signed Android APK. The Windows controller uses the .NET 8 Desktop Runtime. `manifest.json` lists the versions and SHA-256 digest of each packaged file.
 
+The blue UI prerelease also offers a prepared bundle and standalone APK for test systems. The [README installation steps](../README.md#download-and-install) cover both downloads. Verify the ZIP manifest, APK signature, and Windows self-test before attaching preview binaries.
+
 ## Public Windows and Android downloads
 
-Keep the source prerelease focused on source files while release signing is pending. Before publishing binaries for general installation, prepare Windows driver packages signed for the intended deployment and update the installer to consume them. The development installer trusts a local development certificate, and kernel signing policy can block the HID driver. Sign the Android release APK with a publisher-controlled key and keep that key for updates. Verify both signed builds on a clean Windows/Android setup, then generate and publish the final checksums. [Windows driver signing](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings) · [Android signing](https://developer.android.com/studio/publish/app-signing)
+Before distributing binaries for general installation, prepare Windows driver packages signed for the intended deployment and update the installer to consume them. The development installer trusts a local development certificate, and kernel signing policy can block the HID driver. Sign the Android release APK with a publisher-controlled key and keep that key for updates. Verify both signed builds on a clean Windows/Android setup, then generate and publish the final checksums. [Windows driver signing](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings) · [Android signing](https://developer.android.com/studio/publish/app-signing)
 
 Review HEVC patent coverage for the intended binary distribution. The app uses NVENC and Android MediaCodec for HEVC. The project and dependency copyright licenses do not settle codec patent coverage. [HEVC Advance FAQ](https://accessadvance.com/faq/#:~:text=We%20make%20software%20that%20is%20free)
