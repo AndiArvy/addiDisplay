@@ -4,6 +4,7 @@
 
 - Clarified source preview status in the README and added instructions for appearance, common connection failures, and public issue reports. Wrote release notes for the blue UI and updated the publication guide to distinguish `main` from the earlier `v0.7.3` tag and build optional source archives from an exact Git revision.
 - Verified 73 local Markdown links and anchors. A scan of 452 historical Git blobs found no matches for the checked common credential patterns or build and signing filenames. Older snapshots contain local paths and private network addresses. The publication guide explains the option to publish a source snapshot with fresh Git history.
+- Created the blue UI source ZIP from commit `28e51d1` in `out/release/28e51d1/`. Verified the embedded commit ID, all 168 files against the Git tree, expected checkout line endings, and the SHA-256 checksum.
 - The repository has no GitHub remote configured. Source publication can use a prerelease. Public installer distribution still needs release signing and clean-device validation.
 
 **2026-11-29 - Local development bundle for the blue UI**
