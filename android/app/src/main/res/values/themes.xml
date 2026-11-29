@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AddiDisplayTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0A1423</item>
+        <item name="android:colorAccent">#76B9FF</item>
+    </style>
+    <style name="AddiDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#1260BC</item>
+    </style>
+    <style name="AddiDialogDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#76B9FF</item>
+    </style>
+</resources>

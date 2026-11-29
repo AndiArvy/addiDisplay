@@ -1,0 +1,45 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+val brandingResources = layout.buildDirectory.dir("generated/res/branding")
+val licenseAssets = layout.buildDirectory.dir("generated/assets/licenses")
+val generateBrandingResources by tasks.registering(Copy::class) {
+    from(rootProject.file("../image")) {
+        include("logo.png", "banner.png")
+        rename { "brand_$it" }
+    }
+    into(brandingResources.map { it.dir("drawable-nodpi") })
+}
+val generateLicenseAssets by tasks.registering(Sync::class) {
+    from(rootProject.file("../LICENSE"))
+    from(rootProject.file("../docs/third-party")) {
+        into("third-party")
+    }
+    into(licenseAssets)
+}
+android {
+    namespace = "dev.addidisplay"
+    compileSdk = 35
+    buildToolsVersion = "35.0.0"
+    defaultConfig {
+        applicationId = "dev.addidisplay"
+        minSdk = 31
+        targetSdk = 35
+        versionCode = 11
+        versionName = "0.7.4"
+        testInstrumentationRunner = "dev.addidisplay.ProfileChangeInstrumentation"
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    sourceSets.getByName("main").res.srcDir(brandingResources)
+    sourceSets.getByName("main").assets.srcDir(licenseAssets)
+}
+tasks.named("preBuild") { dependsOn(generateBrandingResources, generateLicenseAssets) }
+dependencies {
+    implementation("androidx.core:core:1.15.0")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+}

@@ -1,0 +1,151 @@
+#include "protocol.hpp"
+#include "touch-input.hpp"
+#include "modes.hpp"
+#include "quality.hpp"
+#include "frame_timeline.hpp"
+#include "hevc.hpp"
+#include <iostream>
+#include <string>
+#include <limits>
+#include <functional>
+int checks=0;
+void check(bool ok) { ++checks; if(!ok) throw std::runtime_error("check "+std::to_string(checks)+" failed"); }
+void rejects(const std::function<void()>& fn) { bool rejected=false; try{fn();}catch(const std::invalid_argument&){rejected=true;} check(rejected); }
+int main() {
+    try {
+        rejects([]{addi::FrameTimeline invalid(30);});
+        for(unsigned fps:{60u,90u,120u}){
+            addi::FrameTimeline timeline(fps);
+            for(std::uint64_t slot=0;slot<600;++slot){
+                auto deadline=timeline.deadlineNs();
+                check(deadline==slot*1000000000ull/fps);
+                // Jitter changes submission time, never its intended PTS slot.
+                check(timeline.take(deadline+(slot%3)*1000000ull)==slot*1000000ull/fps);
+            }
+            auto stalled=timeline.deadlineNs()+125000000ull;
+            auto pts=timeline.take(stalled);
+            check(pts>=stalled/1000-1000000ull/fps);
+            check(timeline.deadlineNs()>stalled);
+            check(timeline.deadlineNs()-stalled<=1000000000ull/fps+1);
+            auto next=timeline.deadlineNs();
+            check(timeline.take(next)>pts);
+        }
+        check(addi::qualityBitrate("balanced",3200)==40000000u);
+        check(addi::qualityBitrate("high",3200)==80000000u);
+        check(addi::qualityBitrate("maximum",3200)==120000000u);
+        check(addi::qualityBitrate("balanced",1600)==24000000u);
+        check(addi::qualityBitrate("high",1600)==48000000u);
+        check(addi::qualityBitrate("maximum",800)==72000000u);
+        check(addi::qualityBitrate("balanced",2000)==24000000u);
+        check(addi::qualityBitrate("balanced",2002)==40000000u);
+        rejects([]{addi::qualityBitrate("unknown",3200);});
+        check(addi::qualityBitrate("wireless",3200)==12000000u);
+        check(addi::qualityBitrate("wireless",1600)==8000000u);
+        check(addi::qualityBitrate("wireless",2000)==8000000u);
+        check(addi::qualityBitrate("auto",3200)==12000000u);
+        addi::WifiQuality autoQuality(3200);
+        check(autoQuality.update(12,60,40000,120,200)==12);
+        check(autoQuality.update(12,60,40000,120,200)==9);
+        for(int i=0;i<12;++i)check(autoQuality.update(9,60,30000,8,110)==9);
+        for(int i=0;i<5;++i)check(autoQuality.update(9,60,59000,8,25)==9);
+        check(autoQuality.update(9,60,59000,8,25)==10);
+        check(autoQuality.update(4,60,40000,120,200)==4);
+        check(autoQuality.update(4,60,40000,120,200)==4);
+        std::array<unsigned char,12> feedback{};
+        addi::put(feedback,0,59940,4);addi::put(feedback,4,120,4);addi::put(feedback,8,200,4);
+        addi::Header feedbackHeader{addi::Type::stats,12,53,2,1,0};
+        auto metrics=addi::readWifiFeedback(feedbackHeader,feedback,53,1);
+        check(metrics.renderedMilliFps==59940&&metrics.arrivalDelayMs==120&&metrics.renderGapMs==200);
+        rejects([&]{addi::readWifiFeedback(feedbackHeader,feedback,53,2);});
+        rejects([&]{addi::readWifiFeedback(feedbackHeader,feedback,54,1);});
+        rejects([&]{addi::readWifiFeedback(feedbackHeader,std::span(feedback).first(8),53,1);});
+        addi::put(feedback,0,240001,4);
+        rejects([&]{addi::readWifiFeedback(feedbackHeader,feedback,53,1);});
+        const std::vector<unsigned char> accessUnit={
+            0,0,0,1,64,1,8, 0,0,1,66,1,7, 0,0,0,1,68,1,6, 0,0,1,38,1,5
+        };
+        auto hevc=addi::readHevcAnnexB(accessUnit);
+        check(hevc.annexB&&hevc.randomAccess&&hevc.configuration().size()==21);
+        check(!addi::readHevcAnnexB(std::span(accessUnit).subspan(1,2)).annexB);
+        check(addi::readHevcAnnexB(std::span(accessUnit).first(15)).configuration().empty());
+        std::array<std::uint8_t,16> modeRequest{};
+        addi::put(modeRequest,0,3200,4);addi::put(modeRequest,4,2136,4);
+        for(unsigned scale:{1u,2u,4u})for(unsigned fps:{60u,90u,120u}){
+            addi::put(modeRequest,8,scale,4);addi::put(modeRequest,12,fps,4);
+            auto mode=addi::requestedMode(modeRequest);check(mode.width==(3200/scale)&&mode.height==((2136/scale)&~1u)&&mode.fps==fps);
+        }
+        addi::put(modeRequest,0,2560,4);addi::put(modeRequest,4,1600,4);check(addi::requestedMode(modeRequest).height==400);
+        addi::put(modeRequest,8,0,4);rejects([&]{addi::requestedMode(modeRequest);});addi::put(modeRequest,8,1,4);
+        addi::put(modeRequest,12,144,4);rejects([&]{addi::requestedMode(modeRequest);});addi::put(modeRequest,12,120,4);
+        addi::put(modeRequest,0,0xffffffff,4);rejects([&]{addi::requestedMode(modeRequest);});
+        rejects([&]{addi::requestedMode(std::span(modeRequest).first(12));});
+        addi::Header h{addi::Type::touch,12,0x1122334455667788,1,3,123456};
+        auto bytes=addi::encode(h);
+        check(bytes[0]=='A'&&bytes[1]=='D'&&bytes[2]=='I'&&bytes[3]=='1');
+        auto decoded=addi::decode(bytes); check(decoded.session==h.session&&decoded.timestamp_us==123456);
+        for(std::size_t n=0;n<addi::header_size;++n) rejects([&]{addi::decode(std::span(bytes).first(n));});
+        auto bad=bytes; bad[4]=2; rejects([&]{addi::decode(bad);});
+        bad=bytes; bad[12]=1; rejects([&]{addi::decode(bad);});
+        bad=bytes; addi::put(bad,8,addi::max_payload+1,4); rejects([&]{addi::decode(bad);});
+        bad=bytes; bad[6]=12; rejects([&]{addi::decode(bad);});
+        auto stop=addi::decode(addi::encode({addi::Type::stop,0,h.session,2,1,0}));
+        check(stop.type==addi::Type::stop&&stop.payload_size==0&&stop.session==h.session);
+        check(addi::normalize(1600,1068,0,0,3200,2136,0).x==0.5);
+        check(addi::normalize(100,50,100,50,200,100,1).y==1);
+        check(addi::normalize(100,50,100,50,200,100,2).x==1);
+        check(addi::normalize(100,50,100,50,200,100,3).x==1);
+        check(addi::normalize(-10,500,0,0,100,100,0).y==1);
+        rejects([]{addi::normalize(0,0,0,0,0,100,0);});
+        rejects([]{addi::normalize(std::numeric_limits<double>::quiet_NaN(),0,0,0,100,100,0);});
+        addi::Contacts contacts; contacts.reset(h.session,h.generation);
+        std::vector<std::uint8_t> touch(12); addi::put(touch,0,1,2); touch[5]=1;
+        contacts.accept(h,touch); check(contacts.any());
+        rejects([&]{contacts.accept(h,touch);});
+        ++h.sequence; rejects([&]{contacts.accept(h,touch);}); // duplicate down
+        touch[5]=2; contacts.accept(h,touch);
+        ++h.sequence; auto old=h; ++old.generation; rejects([&]{contacts.accept(old,touch);});
+        auto truncated=touch; truncated.pop_back(); rejects([&]{contacts.accept(h,truncated);});
+        touch[4]=10; rejects([&]{contacts.accept(h,touch);}); touch[4]=0;
+        auto missing=h; missing.payload_size=4; std::array<std::uint8_t,4> empty{};
+        rejects([&]{contacts.accept(missing,empty);});
+        touch[5]=3; contacts.accept(h,touch); check(!contacts.any());
+        ++h.sequence; touch[5]=1; contacts.accept(h,touch); contacts.cancel(); check(!contacts.any());
+        // Ten simultaneous contacts; a malformed eleventh contact must leave state intact.
+        contacts.reset(h.session,h.generation); h.sequence=1; h.payload_size=84;
+        touch.assign(84,0); addi::put(touch,0,10,2);
+        for(int i=0;i<10;++i){touch[4+i*8]=static_cast<std::uint8_t>(i);touch[5+i*8]=1;}
+        contacts.accept(h,touch); check(contacts.any());
+        ++h.sequence; touch[12]=0; rejects([&]{contacts.accept(h,touch);});
+        touch[12]=1;
+        addi::TouchInput input(h.session,h.generation);
+        addi::put(touch,6,65535,2);addi::put(touch,8,32768,2);
+        auto ioctl=input.accept(h,touch);
+        check(input.any()&&ioctl.count==10&&ioctl.version==1&&ioctl.sequence==h.sequence&&ioctl.generation==h.generation);
+        check(ioctl.contacts[0].id==0&&ioctl.contacts[0].phase==1&&ioctl.contacts[0].x==65535&&ioctl.contacts[0].y==32768);
+        for(unsigned i=0;i<10;++i)check(ioctl.contacts[i].id==i&&ioctl.contacts[i].reserved==0);
+        auto heartbeat=addi::Header{addi::Type::heartbeat,0,h.session,h.sequence+1,h.generation,0};
+        auto stale=heartbeat;++stale.session;
+        rejects([&]{input.accept(stale,{});});
+        input.accept(heartbeat,{});
+        check(input.any());
+        rejects([&]{input.accept(heartbeat,{});});
+        auto cancel=heartbeat;cancel.type=addi::Type::cancel;++cancel.sequence;
+        auto malformed=cancel;malformed.payload_size=1;
+        rejects([&]{input.accept(malformed,std::span(touch).first(1));});
+        check(input.any());
+        input.accept(cancel,{});
+        check(!input.any());
+        auto next=h;next.sequence=cancel.sequence+1;
+        touch[5]=2;
+        rejects([&]{input.accept(next,touch);});
+        touch[5]=1;
+        input.accept(next,touch);
+        check(input.any());
+        ++next.sequence;
+        for(unsigned i=0;i<10;++i)touch[5+i*8]=3;
+        input.accept(next,touch);
+        check(!input.any());
+        std::cout << checks << " protocol and touch checks passed\n";
+        return 0;
+    } catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+}
