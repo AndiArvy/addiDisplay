@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-11-29 - Documentation audit for GitHub**
+
+- Clarified source preview status in the README and added instructions for appearance, common connection failures, and public issue reports. Wrote release notes for the blue UI and updated the publication guide to distinguish `main` from the earlier `v0.7.3` tag and build optional source archives from an exact Git revision.
+- Verified 73 local Markdown links and anchors. A scan of 452 historical Git blobs found no matches for the checked common credential patterns or build and signing filenames. Older snapshots contain local paths and private network addresses. The publication guide explains the option to publish a source snapshot with fresh Git history.
+- The repository has no GitHub remote configured. Source publication can use a prerelease. Public installer distribution still needs release signing and clean-device validation.
+
 **2026-11-29 - Local development bundle for the blue UI**
 
 - Published the Windows Release controller from `c6a601c` and bundled it with the matching Android debug APK under `out/app/addiDisplay-ui-blue/`. The ZIP is `out/app/addiDisplay-ui-blue-win-x64.zip`. The native host and development driver packages came from the verified v0.7.3 bundle.

@@ -1,29 +1,40 @@
 # Preparing a GitHub release
 
-The initial source prerelease is **v0.7.3**. Windows is 0.7.3 and its compatible Android app is 0.7.2. The release body is in [v0.7.3.md](releases/v0.7.3.md).
+The reviewed snapshot tagged **v0.7.3** has [its original release notes](releases/v0.7.3.md). The default branch adds the blue themes and Android settings changes, with separate [blue UI preview notes](releases/blue-ui-preview.md). Both snapshots identify their apps as Windows 0.7.3 and Android 0.7.2.
 
 ## Publish the source prerelease
 
-Create an empty GitHub repository for addiDisplay. In PowerShell, replace `OWNER` with the GitHub user or organization that owns it, then push `main` and the release tag.
+A push of `main` includes its Git history. Some older snapshots contain local machine paths and private network addresses from testing. For a repository containing only the current source snapshot, start a new Git history from the reviewed source archive.
+
+Create an empty GitHub repository for addiDisplay. To publish the existing history, replace `OWNER` with the GitHub user or organization that owns the repository and run these commands in PowerShell.
 
 ```powershell
 git remote add origin https://github.com/OWNER/addiDisplay.git
 git push -u origin main
-git push origin v0.7.3
 ```
 
-In the repository, open **Releases > Draft a new release**, select `v0.7.3`, use **addiDisplay v0.7.3** as the title, and mark it as a prerelease. Paste the [release notes](releases/v0.7.3.md) into the description. GitHub generates the source archives from the tag. You can also attach the local source ZIP and `SHA256SUMS.txt` from `out/release/v0.7.3`. [GitHub release documentation](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+In the repository, open **Releases > Draft a new release** and choose the snapshot to publish.
 
-To recreate the optional source asset with its checksum from the tagged commit:
+- **Blue UI source preview.** Create a new tag targeting the reviewed commit on `main` and use the [blue UI preview notes](releases/blue-ui-preview.md).
+- **v0.7.3 source snapshot.** Push the existing tag with `git push origin v0.7.3`, select that tag in GitHub, and use the [v0.7.3 release notes](releases/v0.7.3.md).
+
+Mark the release as a prerelease. GitHub generates the source archives from the selected tag. You can attach an additional source ZIP and checksum if they were made from the same commit. [GitHub release documentation](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+
+To create the optional source asset and its checksum, set `$sourceRef` to the release tag or the exact commit you plan to tag. The example archives the existing `v0.7.3` snapshot.
 
 ```powershell
-$releaseDir = 'out/release/v0.7.3'
+$sourceRef = 'v0.7.3'
+$sourceCommit = git rev-parse --verify "$sourceRef^{commit}"
+if ($LASTEXITCODE -ne 0) { throw 'Invalid source revision' }
+$shortCommit = $sourceCommit.Substring(0, 7)
+$releaseDir = "out/release/$shortCommit"
 New-Item -ItemType Directory -Force $releaseDir | Out-Null
-$sourceZip = Join-Path $releaseDir 'addiDisplay-v0.7.3-source.zip'
-git archive --format=zip --prefix=addiDisplay-0.7.3/ --output=$sourceZip v0.7.3
+$archiveName = "addiDisplay-$shortCommit-source.zip"
+$sourceZip = Join-Path $releaseDir $archiveName
+git archive --format=zip --prefix="addiDisplay-$shortCommit/" --output=$sourceZip $sourceCommit
 if ($LASTEXITCODE -ne 0) { throw 'Source archive failed' }
 $hash = (Get-FileHash -LiteralPath $sourceZip -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  addiDisplay-v0.7.3-source.zip" | Set-Content -Encoding ASCII (Join-Path $releaseDir 'SHA256SUMS.txt')
+"$hash  $archiveName" | Set-Content -Encoding ASCII (Join-Path $releaseDir 'SHA256SUMS.txt')
 ```
 
 ## Local development build

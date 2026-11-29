@@ -4,7 +4,9 @@
 
 addiDisplay turns an Android device into an extended display for a Windows PC. It streams HEVC video over direct USB accessory, ADB, or encrypted local Wi-Fi. Windows 0.7.3 pairs with the Android 0.7.2 app.
 
-[v0.7.3 release notes](docs/releases/v0.7.3.md) · [Build and release guide](docs/releasing.md) · [project license](LICENSE)
+**Project status.** addiDisplay is a source preview. You can build the Windows and Android apps locally to test with development-signed drivers. The default branch includes the blue light and dark themes and the Android settings updates. The `v0.7.3` tag is the earlier source snapshot.
+
+[Blue UI preview notes](docs/releases/blue-ui-preview.md) · [v0.7.3 release notes](docs/releases/v0.7.3.md) · [Build and release guide](docs/releasing.md) · [project license](LICENSE)
 
 ## Requirements
 
@@ -24,6 +26,20 @@ addiDisplay turns an Android device into an extended display for a Windows PC. I
 To use Android as a touchscreen, enable touch in Windows Settings and select **Windows touch (driver-free)**. This option uses Windows synthetic pointer input for up to ten contacts. The virtual monitor still needs the display driver. The separate HID option is documented in the [touch testing guide](docs/native-touch-testing.md).
 
 To restore normal Windows file transfer after using USB accessory mode, choose **Settings > Disable USB accessory**, approve the administrator prompt, and reconnect with **File transfer** selected on Android.
+
+## Appearance
+
+Choose **Light** or **Dark** in **Settings > Appearance** on either app. During an Android stream, tap the gear to open Settings. **Minimize Settings button** makes the gear smaller and enables the opacity slider. Android Back opens or closes Settings while streaming and asks for confirmation before exiting when disconnected.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Windows is waiting for a USB device | In USB accessory mode, unlock Android, choose **File transfer**, and check the [supported USB models](docs/usb-vivo-2026-11-19.md). In ADB mode, accept the USB debugging prompt on Android. |
+| Android cannot find or pair with the PC over Wi-Fi | Select **Wi-Fi** on both devices, check that Android can reach the PC on the local network, and use a fresh pairing QR. See [Wi-Fi setup and firewall options](docs/wifi-0.7.0.md#first-test). |
+| The HID touchscreen reports Code 52 | Use **Windows touch (driver-free)** for touch on the interactive desktop, or see the [native touch test guide](docs/native-touch-testing.md) for driver diagnostics. |
+
+To report a problem, include your Windows and Android app versions, Android model, connection method, and steps to reproduce it. Use **Diagnostics > Open session logs** on Windows for the relevant error. Remove pairing codes, private addresses, and device identifiers before sharing a log publicly.
 
 ## Build from source
 
