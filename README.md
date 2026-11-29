@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AndiArvy/addiDisplay/releases"><img src="https://img.shields.io/badge/Release-Source%20Preview-1260BC?style=for-the-badge&amp;logo=github" alt="GitHub source preview releases"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.4-preview.1"><img src="https://img.shields.io/badge/Release-Development%20Preview-1260BC?style=for-the-badge&amp;logo=github" alt="GitHub development preview release"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-11%20x64-1768C2?style=for-the-badge" alt="Windows 11 x64"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Android-12%2B-2A7CBB?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Android 12 or later"></a>
   <a href="LICENSE">License</a>
@@ -16,44 +16,56 @@
 </p>
 
 <p align="center">
+  <a href="#download-and-install">Download &amp; install</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
   <a href="#support-addidisplay">Support addiDisplay</a>
 </p>
 
-> **Source preview.** GitHub Releases provides the source code. Build and run the development package on a Windows test system that accepts its development-signed display driver. The package pairs Windows 0.7.3 with Android 0.7.2.
+> **Development preview.** The downloadable package pairs Windows 0.7.3 with Android 0.7.2. Use it on a Windows test system that accepts its development-signed display driver. The Android APK is debug-signed.
 
 ## Requirements
 
 | | What you need |
 | --- | --- |
-| **Windows** | Windows 11 x64, an NVIDIA GPU with NVENC HEVC encoding, .NET 8 Desktop Runtime (x64), and the Microsoft Visual C++ Redistributable (x64). Windows display driver setup requires administrator approval. |
+| **Windows** | Windows 11 x64, an NVIDIA GPU with NVENC HEVC encoding, [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0), and [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/). Windows display driver setup requires administrator approval. |
 | **Android** | Android 12 or later with hardware HEVC decoding. |
 | **Connection** | A USB data cable for wired use or a reachable local network for Wi-Fi. USB accessory needs a supported USB identity. ADB needs Android Platform Tools and authorized USB debugging. |
 
-## Quick start
+## Download and install
 
-### 1. Build and extract the preview
+Open [addiDisplay Blue UI Preview](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.4-preview.1) and use the files under **Assets**.
 
-1. Get the source from [GitHub Releases](https://github.com/AndiArvy/addiDisplay/releases) or clone the repository.
-2. Follow [Build from source](#build-from-source) to create the development ZIP.
-3. Extract the entire ZIP. Open `addiDisplay.exe` on Windows. The same folder contains `addiDisplay.apk` for Android.
+| Download | Contents |
+| --- | --- |
+| [**Windows x64 bundle**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.1/addiDisplay-v0.7.4-preview.1-win-x64.zip) | Windows app, native host, development drivers, and the Android APK |
+| [**Android APK**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.1/addiDisplay-v0.7.4-preview.1-android.apk) | The same Android app as a separate download for your phone or tablet |
+| [**SHA-256 checksums**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.1/SHA256SUMS.txt) | Hashes for both downloads |
 
-### 2. Set up the Windows display driver
+### Install on Windows
 
-1. In the Windows app, open **Settings** and scroll to **Windows display driver**.
-2. Select **Install or repair driver** and approve the Windows administrator prompt.
+1. Install the x64 runtimes listed under [Requirements](#requirements).
+2. Right-click the Windows ZIP and choose **Extract All**. Open `addiDisplay.exe` from the extracted folder.
+3. Open **Settings**, scroll to **Windows display driver**, and select **Install or repair driver**. Approve the administrator prompt on your test PC. This installs the virtual display driver and trusts the bundled development certificate.
 
 ![Windows Settings with the Install or repair driver button and Touch input options](docs/images/windows-display-driver.png)
 
-### 3. Connect Android
+### Install on Android
+
+1. Download the Android APK on the phone or tablet, or transfer `addiDisplay.apk` from the extracted Windows bundle to the device.
+2. Open the APK from **Downloads** and tap **Install**. If prompted, allow **Install unknown apps** for the browser or file manager you used.
+3. Open **addiDisplay**. If developer verification blocks manual installation on your test device, connect it with authorized USB debugging and run `adb install -r .\addiDisplay.apk` from the extracted Windows bundle. See [ADB setup](#adb) and the [Android developer verification FAQ](https://developer.android.com/developer-verification/guides/faq).
+
+## Quick start
+
+### 1. Connect Android
 
 Choose one connection method on the Windows **Dashboard**.
 
 #### USB accessory
 
-1. Install `addiDisplay.apk` on Android and open addiDisplay.
+1. Open addiDisplay on Android.
 2. Select **USB accessory** in both apps. Unlock Android, plug in the data cable, and choose **File transfer** if Android asks for a USB mode.
 3. Select **Enable USB accessory** on Windows if it appears. Approve the Windows setup prompt, then approve the USB accessory prompt on Android. Streaming starts automatically once both sides are ready.
 
@@ -63,7 +75,7 @@ Direct USB uses a scoped WinUSB binding. To restore normal file transfer, select
 
 #### Wi-Fi
 
-1. Install `addiDisplay.apk` on Android and connect both devices to the same local network.
+1. Connect both devices to the same local network.
 2. On Windows, select **Wi-Fi**, wait for **Listening**, and click **Pair an Android device** to show your pairing QR.
 3. On Android, open addiDisplay, then choose **Wi-Fi > Scan QR**. Allow camera access if prompted and scan the QR on your PC. The pairing is saved for later connections.
 
@@ -73,11 +85,11 @@ To pair by text, choose **Copy pairing code** on Windows and **Wi-Fi options > P
 
 #### ADB
 
-1. Install Android Platform Tools on Windows and make `adb` available on `PATH`.
+1. Install [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) on Windows and make `adb` available on `PATH`.
 2. Enable **USB debugging** in Android Developer options, connect the data cable, and accept the debugging prompt on Android.
 3. Select **ADB** in the Windows **Dashboard**. addiDisplay installs or opens its bundled Android app automatically when the device is authorized.
 
-### 4. Use the second display
+### 2. Use the second display
 
 1. Wait for **Streaming** in the Dashboard. Select **Arrange displays** if you want to change the virtual monitor position in Windows Display settings.
 2. Drag a window from your PC onto the Android display.
@@ -87,7 +99,7 @@ To pair by text, choose **Copy pairing code** on Windows and **Wi-Fi options > P
 
 The screenshots show the Windows app in example connection states.
 
-### 5. Customize appearance and touch
+### 3. Customize appearance and touch
 
 - In either app, choose **Settings > Appearance > Theme** to switch between Light and Dark.
 - While streaming on Android, tap the gear to open Settings. Enable **Minimize Settings button** for a smaller gear and a **Settings button opacity** slider. Back opens or closes Settings during a stream and confirms exit when disconnected.
