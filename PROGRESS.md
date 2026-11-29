@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-11-29 - GitHub 0.7.5 preview replacement**
+
+- Prepared the `v0.7.5-preview` release notes and updated the GitHub README installation links for Windows 0.7.5 and Android 0.7.4. The previous tag follows the same preview naming.
+- Before replacement, authenticated inspection of the private repository found only `main` and `v0.7.4-preview`, both at `e25622a`, and one published prerelease with three assets. The first lookup could not access the Git credential helper from the sandbox. The approved lookup succeeded.
+- Verified the local copies of all three previous release assets against GitHub's sizes and digests and saved the retirement metadata under ignored `out/release/`. The first package comparison found different .NET version metadata in the controller DLL because the builds used different Git revisions. The release package will embed the GitHub snapshot's source revision.
+
 **2026-11-29 - Connection guide, Wi-Fi Auto, and hardware encoder fallback**
 
 - Added the Windows connection guide on first launch and from Dashboard. It checks the display driver, encodes a 720p/60 test pattern, and checks USB binding, ADB authorization, or Wi-Fi firewall setup for the selected method. The JSON report exports only allowlisted check results and app/platform versions. The UI fixture verified ADB permission guidance and the report's exclusion of raw process output and device identifiers. Android also checks for a hardware HEVC decoder.

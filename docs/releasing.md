@@ -1,6 +1,6 @@
 # Preparing a GitHub release
 
-The [developer and support preview](releases/developer-links-preview.md) adds GitHub profile and Sponsors links in both apps. Its source tag is **v0.7.4-preview.2**. It pairs Windows 0.7.4 with Android 0.7.3. The [blue UI preview notes](releases/blue-ui-preview.md) cover the earlier `v0.7.4-preview.1` release.
+The [0.7.5 development preview](releases/v0.7.5-preview.md) adds a connection guide, Wi-Fi Auto with Android rendered FPS, and Intel and AMD hardware encoder fallback. Its source tag is **v0.7.5-preview**. It pairs Windows 0.7.5 with Android 0.7.4.
 
 ## Publish the source prerelease
 
@@ -8,10 +8,10 @@ Base releases on the `main` branch of [AndiArvy/addiDisplay](https://github.com/
 
 In GitHub, open **Releases > Draft a new release**, select the tag for the reviewed public commit, paste the release notes, and mark it as a prerelease. GitHub generates the source archives from the selected tag. An optional source ZIP and checksum should come from that same commit. [GitHub release documentation](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
-From a Git checkout, set `$sourceRef` to the release tag or the exact commit you plan to tag. This example archives the developer and support preview.
+From a Git checkout, set `$sourceRef` to the release tag or the exact commit you plan to tag. This example archives the 0.7.5 preview.
 
 ```powershell
-$sourceRef = 'v0.7.4-preview.2'
+$sourceRef = 'v0.7.5-preview'
 $sourceCommit = git rev-parse --verify "$sourceRef^{commit}"
 if ($LASTEXITCODE -ne 0) { throw 'Invalid source revision' }
 $shortCommit = $sourceCommit.Substring(0, 7)

@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.4-preview.2"><img src="https://img.shields.io/badge/Release-Development%20Preview-1260BC?style=for-the-badge&amp;logo=github" alt="GitHub development preview release"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.5-preview"><img src="https://img.shields.io/badge/Release-Development%20Preview-1260BC?style=for-the-badge&amp;logo=github" alt="GitHub development preview release"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-11%20x64-1768C2?style=for-the-badge" alt="Windows 11 x64"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Android-12%2B-2A7CBB?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Android 12 or later"></a>
   <a href="LICENSE">License</a>
@@ -23,25 +23,25 @@
   <a href="#support-addidisplay">Support addiDisplay</a>
 </p>
 
-> **Development preview.** The downloadable package pairs Windows 0.7.4 with Android 0.7.3. Use it on a Windows test system that accepts its development-signed display driver. The Android APK is debug-signed.
+> **Development preview.** The downloadable package pairs Windows 0.7.5 with Android 0.7.4. Use it on a Windows test system that accepts its development-signed display driver. The Android APK is debug-signed.
 
 ## Requirements
 
 | | What you need |
 | --- | --- |
-| **Windows** | Windows 11 x64, an NVIDIA GPU with NVENC HEVC encoding, [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0), and [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/). Windows display driver setup requires administrator approval. |
+| **Windows** | Windows 11 x64, hardware HEVC encoding through NVIDIA NVENC or an AMD/Intel driver with a Media Foundation HEVC encoder, [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0), and [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/). Windows display driver setup requires administrator approval. |
 | **Android** | Android 12 or later with hardware HEVC decoding. |
 | **Connection** | A USB data cable for wired use or a reachable local network for Wi-Fi. USB accessory needs a supported USB identity. ADB needs Android Platform Tools and authorized USB debugging. |
 
 ## Download and install
 
-Open [addiDisplay 0.7.4 Preview](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.4-preview.2) and use the files under **Assets**.
+Open [addiDisplay 0.7.5 Preview](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.5-preview) and use the files under **Assets**.
 
 | Download | Contents |
 | --- | --- |
-| [**Windows x64 bundle**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.2/addiDisplay-v0.7.4-preview.2-win-x64.zip) | Windows app, native host, development drivers, and the Android APK |
-| [**Android APK**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.2/addiDisplay-v0.7.4-preview.2-android.apk) | The same Android app as a separate download for your phone or tablet |
-| [**SHA-256 checksums**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.4-preview.2/SHA256SUMS.txt) | Hashes for both downloads |
+| [**Windows x64 bundle**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.5-preview/addiDisplay-v0.7.5-preview-win-x64.zip) | Windows app, native host, development drivers, and the Android APK |
+| [**Android APK**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.5-preview/addiDisplay-v0.7.5-preview-android.apk) | The same Android app as a separate download for your phone or tablet |
+| [**SHA-256 checksums**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.5-preview/SHA256SUMS.txt) | Hashes for both downloads |
 
 ### Install on Windows
 
@@ -118,7 +118,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-apps.ps1
 
 If you downloaded the source ZIP, run the last two commands from the extracted source folder. Bootstrap downloads the pinned build dependencies into `.tools/`. The build runs the native CTest suites and assembles the development files under `out/app/addiDisplay/` and the ZIP at `out/app/addiDisplay-0.7.5-win-x64.zip`.
 
-The current source builds Windows 0.7.5 with Android 0.7.4. On Windows, open **Connection guide** to check the virtual display driver, hardware HEVC encoder, and the selected connection method. **Save diagnostic report** exports the check results without raw logs, device IDs, network addresses, or pairing details.
+On Windows, open **Connection guide** to check the virtual display driver, hardware HEVC encoder, and the selected connection method. **Save diagnostic report** exports the check results without raw logs, device IDs, network addresses, or pairing details.
 
 The new Windows build tries NVIDIA NVENC first, then a hardware Media Foundation HEVC encoder registered by an Intel or AMD driver. In the extracted folder, run `.\addi-host.exe --encoder-check` to test 720p at 60 FPS, or add `--encoder intel` or `--encoder amd` to test a particular adapter. Choose a lower resolution or frame rate if the requested mode fails to start. [Hardware encoder requirements](https://learn.microsoft.com/en-us/windows/win32/medfound/hardware-mfts)
 
@@ -135,11 +135,11 @@ Use `tools/test-wireless.ps1 -Encoder amd` or `-Encoder intel` to target an inst
 | Android cannot find the PC over Wi-Fi | Select **Wi-Fi** in both apps, check local reachability, and scan a fresh pairing QR. Check [network and firewall setup](docs/wifi-0.7.0.md#first-test) if the connection stalls. |
 | The HID touchscreen reports Code 52 | Select **Windows touch (driver-free)** for interactive desktop input, or follow the [HID troubleshooting steps](docs/native-touch-testing.md). |
 
-When [reporting an issue](https://github.com/AndiArvy/addiDisplay/issues), include the Windows and Android app versions, your Android model, the connection method, and steps to reproduce the problem. On Windows, use **Diagnostics > Open session logs** for the relevant error. Remove pairing codes, private addresses, and device identifiers before posting logs.
+When [reporting an issue](https://github.com/AndiArvy/addiDisplay/issues), include the Windows and Android app versions, your Android model, the connection method, and steps to reproduce the problem. On Windows, use **Diagnostics > Save diagnostic report** to share check results. Remove pairing codes, private addresses, and device identifiers before sharing any raw session logs.
 
 ## Project documentation
 
-- [Developer and support preview notes](docs/releases/developer-links-preview.md) · [Blue UI preview notes](docs/releases/blue-ui-preview.md) · [v0.7.3 development notes](docs/releases/v0.7.3.md)
+- [v0.7.5 preview notes](docs/releases/v0.7.5-preview.md) · [Developer and support preview notes](docs/releases/developer-links-preview.md) · [Blue UI preview notes](docs/releases/blue-ui-preview.md) · [v0.7.3 development notes](docs/releases/v0.7.3.md)
 - [Architecture](PLAN.md) · [Protocol](docs/protocol.md) · [Driver status](docs/driver-status.md)
 - [Testing summary](docs/testing-summary-2026-10-30.md) · [Wi-Fi performance](docs/wifi-performance-2026-11-19.md) · [Development history](PROGRESS.md)
 
