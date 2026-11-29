@@ -116,7 +116,6 @@ The updated Windows app's existing `--self-test` passed. The diagnostic probe co
 - Android's Kotlin daemon could not create a marker under the sandbox-restricted user profile. Gradle's fallback compiler completed the build. Android metrics initialization also logged a profile-access warning.
 - An APK resource check initially gave WPF a non-seekable ZIP-entry stream and failed to decode it. Copying the entry to a seekable memory stream made both image checks pass. This was a verification-script issue.
 - An initial ZIP-content check assumed `/` entry separators; PowerShell's archive used `\`. Normalizing separators made the contents check pass. No missing application file was found.
-- Git's repository-ownership warning was handled per command with `-c safe.directory=D:/Project/addiDisplay`, without changing global Git configuration.
 - Existing session logs contained an earlier driver-setup failure and an APK install rejection (`INSTALL_FAILED_VERIFICATION_FAILURE`). These were observed while diagnosing, not operations performed as part of the capture fix. Later read-only package metadata confirmed Android 0.2.1 was installed, and streaming resumed.
 - No boot settings, machine certificate stores, driver installation, or shared ADB-server lifecycle were changed by this investigation.
 

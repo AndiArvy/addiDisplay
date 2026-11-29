@@ -25,7 +25,7 @@ The user prioritized usable Windows and Android video apps before the native-tou
 
 | Item | Read-only finding |
 | --- | --- |
-| Workspace | `D:\Project\addiDisplay` was empty; no applicable AGENTS.md found in checked ancestor locations |
+| Workspace | The project started in an empty workspace. |
 | Windows | Registry reports build 26200.9711 and version 25H2; the legacy ProductName string says Windows 10 Home Single Language, so use build/version for compatibility decisions |
 | CPU | AMD Ryzen 7 8845HS |
 | GPUs | AMD Radeon Graphics and NVIDIA RTX 4060 Laptop GPU |
