@@ -1,5 +1,10 @@
 **addiDisplay progress log**
 
+**2026-11-29 - Local development bundle for the blue UI**
+
+- Published the Windows Release controller from `c6a601c` and bundled it with the matching Android debug APK under `out/app/addiDisplay-ui-blue/`. The ZIP is `out/app/addiDisplay-ui-blue-win-x64.zip`. The native host and development driver packages came from the verified v0.7.3 bundle.
+- The packaged Windows self-test and APK signature verification passed. Verified the SHA-256 hashes of all 77 payload files and the manifest inside the ZIP. NuGet vulnerability metadata was unreachable. Android UI and live streaming still need device verification.
+
 **2026-11-29 - Blue light and dark themes on Windows and Android**
 
 - Adapted the background, surface, text, border, and accent roles from the portfolio palette reference to the addiDisplay logo's blue. Windows and Android now offer **Light** and **Dark** under **Settings > Appearance**. Each app saves its own choice and defaults to Dark for existing users. Theme changes apply to the existing window or activity without restarting a stream.
