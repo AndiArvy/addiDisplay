@@ -1,6 +1,7 @@
-param([switch]$SkipNativeEncoder,[string]$JavaHome='C:\Program Files\Zulu\zulu-17')
+param([switch]$SkipNativeEncoder,[string]$JavaHome=$env:JAVA_HOME)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
+if(-not $JavaHome){$JavaHome='C:\Program Files\Zulu\zulu-17'}
 $env:DOTNET_CLI_HOME=Join-Path $root '.tools\dotnet'
 $env:NUGET_PACKAGES=Join-Path $root '.tools\nuget'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
