@@ -1,5 +1,10 @@
 **addiDisplay progress log**
 
+**2026-11-29 - GitHub preview visibility check**
+
+- Authenticated GitHub API verified private visibility, one branch (main), one tag (v0.7.5-preview), and one prerelease with the Windows ZIP, Android APK, and SHA256SUMS.txt. Both refs point to 4202944. The public web fetch failed and GitHub CLI was unavailable. Git Credential Manager enabled the API check.
+- Inspected all five documentation screenshots from the matching snapshot and scanned diagnostic reports for common private addresses and identifiers. No visible pairing QR or code was found. Screenshots still show Windows 0.7.4. Asset digest metadata was read without downloading the binaries again. Visibility was left unchanged.
+
 **2026-11-29 - Public repository readiness review**
 
 - Reviewed Git snapshot `4202944`, the README installation path, and driver and Wi-Fi setup scripts. The snapshot has no parent and a targeted scan found no common GitHub or AWS token patterns or private-key headers. Diagnostic reports and screenshots still need a manual privacy review. The first report scan had a PowerShell quoting error and was retried against the snapshot.
