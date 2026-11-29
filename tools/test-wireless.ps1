@@ -1,4 +1,5 @@
-param([switch]$SkipNativeEncoder,[string]$JavaHome=$env:JAVA_HOME)
+param([switch]$SkipNativeEncoder,[string]$JavaHome=$env:JAVA_HOME,
+      [ValidateSet('auto','nvenc','intel','amd')][string]$Encoder='auto')
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if(-not $JavaHome){$JavaHome='C:\Program Files\Zulu\zulu-17'}
@@ -6,7 +7,7 @@ $env:DOTNET_CLI_HOME=Join-Path $root '.tools\dotnet'
 $env:NUGET_PACKAGES=Join-Path $root '.tools\nuget'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
 $arguments=@('run','--project',(Join-Path $root 'tests\wifi-transport\WifiTransport.csproj'),'-c','Release','--',(Join-Path $root 'out\reports\wifi-tests'))
-if(-not $SkipNativeEncoder){$arguments+=Join-Path $root 'out\build\Release\addi-host.exe'}
+if(-not $SkipNativeEncoder){$arguments+=@((Join-Path $root 'out\build\Release\addi-host.exe'),$Encoder)}
 dotnet @arguments
 if($LASTEXITCODE -ne 0){throw 'Wi-Fi TLS transport checks failed'}
 $output=Join-Path $root 'out\tests\java'

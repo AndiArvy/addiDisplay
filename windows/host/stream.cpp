@@ -1,6 +1,6 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
-#include "encoder.hpp"
+#include "stream-encoder.hpp"
 #include "capture.hpp"
 #include "../common/quality.hpp"
 #include "../common/frame_timeline.hpp"
@@ -97,7 +97,9 @@ struct DetachOnExit {
 };
 int main(int argc,char** argv){
     try {
-        std::string token,usbPath,resolution="native",quality="balanced";bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false,nativeTouch=false,softwareTouch=false,touchStatus=false;int seconds=0,targetFps=120,port=27183;
+        std::string token,usbPath,resolution="native",quality="balanced",preferredEncoder="auto";
+        bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false,nativeTouch=false,softwareTouch=false,touchStatus=false,encoderCheck=false,displayStatus=false;
+        int seconds=0,targetFps=120,port=27183;
         for(int i=1;i<argc;++i){std::string a=argv[i];
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
@@ -115,10 +117,38 @@ int main(int argc,char** argv){
             else if(a=="--touch")nativeTouch=true;
             else if(a=="--software-touch")softwareTouch=true;
             else if(a=="--touch-status")touchStatus=true;
-            else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--touch | --software-touch] [--test-pattern] [--seconds N] | --list | --touch-status");
+            else if(a=="--encoder-check")encoderCheck=true;
+            else if(a=="--display-status")displayStatus=true;
+            else if(a=="--encoder"&&i+1<argc)preferredEncoder=argv[++i];
+            else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--encoder auto|nvenc|intel|amd] [--touch | --software-touch] [--test-pattern] [--seconds N] | --encoder-check | --display-status | --list | --touch-status");
         }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         if(usbList){listNativeUsb();return 0;}
+        if(displayStatus){
+            std::cout<<(addi::displayDriverPresent()?"ready":"unavailable")<<std::endl;
+            return 0;
+        }
+        if(preferredEncoder!="auto"&&preferredEncoder!="nvenc"&&preferredEncoder!="intel"&&preferredEncoder!="amd")
+            throw std::runtime_error("Encoder must be auto, nvenc, intel, or amd");
+        if(encoderCheck){
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            addi::StreamEncoder encoder(1280,720,60,8000000,true,preferredEncoder);
+            if(encoder.configuration().empty())throw std::runtime_error("HEVC encoder did not provide decoder configuration");
+            ComPtr<ID3D11RenderTargetView> view;
+            winrt::check_hresult(encoder.device->CreateRenderTargetView(encoder.texture(),nullptr,&view));
+            const float color[]{0.25f,0.5f,0.75f,1.f};
+            encoder.context->ClearRenderTargetView(view.Get(),color);
+            auto encoded=std::make_shared<std::atomic<unsigned>>(0);
+            encoder.startOutput([encoded](addi::Encoder::Output&& frame){if(!frame.bytes.empty())++*encoded;});
+            for(unsigned attempt=0;attempt<8;++attempt){
+                encoder.submit(nullptr,attempt*1000000ull/60,attempt==0,true);
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            }
+            encoder.finish();
+            if(!encoded->load())throw std::runtime_error("HEVC encoder did not produce a test frame");
+            std::cout<<"backend="<<encoder.backend<<std::endl;
+            return 0;
+        }
         if(touchStatus){
             const auto paths=addi::touchInterfacePaths();
             std::cout<<"Touch: "<<(paths.empty()?addi::unavailableTouchDriver():"Windows found the native touch driver interface.")<<std::endl;
@@ -225,15 +255,9 @@ int main(int argc,char** argv){
                 std::cout<<"Device: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight<<std::endl;
                 UINT width=requested.width,height=requested.height,fps=requested.fps;
                 if(!pattern)addi::configureDriver(requested.nativeWidth,requested.nativeHeight);
-                ComPtr<IDXGIFactory1> factory;winrt::check_hresult(CreateDXGIFactory1(IID_PPV_ARGS(&factory)));
-                ComPtr<IDXGIAdapter1> gpu;
-                for(UINT i=0;;++i){ComPtr<IDXGIAdapter1> next;if(factory->EnumAdapters1(i,&next)==DXGI_ERROR_NOT_FOUND)break;
-                    DXGI_ADAPTER_DESC1 desc{};next->GetDesc1(&desc);if(desc.VendorId==0x10de){gpu=next;break;}}
-                if(!gpu)throw std::runtime_error("NVIDIA encoder adapter unavailable");
-                ComPtr<ID3D11Device> device;ComPtr<ID3D11DeviceContext> context;
-                winrt::check_hresult(D3D11CreateDevice(gpu.Get(),D3D_DRIVER_TYPE_UNKNOWN,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                    nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context));
-                addi::Encoder encoder(device.Get(),width,height,fps,true,fps==120,controlledTcp,addi::qualityBitrate(quality,width));
+                addi::StreamEncoder encoder(width,height,fps,addi::qualityBitrate(quality,width),controlledTcp,preferredEncoder);
+                auto& device=encoder.device;
+                auto& context=encoder.context;
                 DetachOnExit detach;std::unique_ptr<MonitorCapture> capture;
                 ComPtr<ID3D11RenderTargetView> rtv;
                 if(pattern)winrt::check_hresult(device->CreateRenderTargetView(encoder.texture(),nullptr,&rtv));
@@ -255,19 +279,22 @@ int main(int argc,char** argv){
                     catch(const std::exception& error){std::cout<<"Touch: "<<error.what()<<std::endl;}
                 }
                 const bool touchEnabled=bool(touch);
-                auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(touchEnabled?4:0));
+                const bool feedbackEnabled=controlledTcp&&!directUsb&&(hello.timestamp_us&addi::wifi_feedback);
+                const auto features=(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0);
+                auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(features?4:0));
                 addi::put(config,0,1,4);addi::put(config,4,width,4);addi::put(config,8,height,4);addi::put(config,12,fps,4);addi::put(config,16,csd.size(),4);
                 std::copy(csd.begin(),csd.end(),config.begin()+20);
-                if(touchEnabled)addi::put(config,20+csd.size(),addi::native_touch,4);
+                if(features)addi::put(config,20+csd.size(),features,4);
                 UINT64 session=GetTickCount64();UINT sequence=1;
                 std::unique_ptr<SessionControl> control;
                 if(directUsb||controlledTcp||touchEnabled)
-                    control=std::make_unique<SessionControl>(client,session,std::move(touch));
+                    control=std::make_unique<SessionControl>(client,session,std::move(touch),feedbackEnabled);
                 sendPacket(client,addi::Type::config,config,session,sequence++,0);
                 if(touchEnabled)std::cout<<"Touch: "<<(softwareTouch?"Windows touch API is active.":"Native HID input is active.")<<std::endl;
                 std::cout<<"Connected: "<<width<<'x'<<height<<" @ "<<fps<<" HEVC"<<std::endl;
-                std::cout<<"Encoder: async slots="<<encoder.capacity()<<" preset="<<(fps==120?"P1":"P3")
-                    <<" multi_pass="<<encoder.multiPass()<<" gop=infinite pacing=slot_grid quality="<<quality<<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
+                std::cout<<"Encoder: backend="<<encoder.backend<<" slots="<<encoder.capacity();
+                if(encoder.backend=="NVENC")std::cout<<" preset="<<(fps==120?"P1":"P3")<<" multi_pass="<<encoder.multiPass<<" gop=infinite";
+                std::cout<<" pacing=slot_grid quality="<<quality<<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
                 struct Statistics {
                     UINT64 frames=0,bytes=0,captured=0,previousFrames=0,previousCaptured=0,keyframes=0;
                     double encodeMs=0,submitMs=0,sendMs=0,copyMs=0;
@@ -298,9 +325,22 @@ int main(int argc,char** argv){
                 });
                 UINT64 submitted=0;auto start=Clock::now();
                 addi::FrameTimeline timeline(fps);FramePacer pacer;
+                addi::WifiQuality adaptive(width);
+                bool adjusting=feedbackEnabled&&quality=="auto";
+                if(quality=="auto"&&!feedbackEnabled)std::cout<<"Wi-Fi quality: feedback unavailable"<<std::endl;
                 while(!stopping&&(!control||!control->stopped)){
                     encoder.check();
                     if(seconds>0&&Clock::now()-hostStart>std::chrono::seconds(seconds))break;
+                    if(feedbackEnabled)if(auto feedback=control->takeFeedback()){
+                        unsigned current=encoder.bitrate()/1000000;
+                        auto next=adjusting?adaptive.update(current,fps,feedback->renderedMilliFps,feedback->arrivalDelayMs,feedback->renderGapMs):current;
+                        if(next!=current&&!encoder.setBitrate(next*1000000)){
+                            adjusting=false;
+                            std::cout<<"Wi-Fi quality: encoder could not change bitrate"<<std::endl;
+                        }
+                        std::cout<<"Wi-Fi metrics: rendered_millifps="<<feedback->renderedMilliFps
+                            <<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
+                    }
                     pacer.waitUntil(start+std::chrono::nanoseconds(timeline.deadlineNs()));
                     auto elapsedNs=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
                     UINT64 pts=timeline.take(elapsedNs);

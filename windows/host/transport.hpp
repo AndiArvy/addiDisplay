@@ -6,6 +6,9 @@
 #include <thread>
 #include <chrono>
 #include <iostream>
+#include <mutex>
+#include <optional>
+#include <utility>
 
 struct Channel {
     SOCKET socket=INVALID_SOCKET;
@@ -85,18 +88,35 @@ public:
     std::atomic<bool> stopped=false;
 private:
     Channel& channel_;
+    std::mutex feedbackMutex_;
+    std::optional<addi::WifiFeedback> feedback_;
     std::thread worker_;
 public:
-    SessionControl(Channel& channel,std::uint64_t session,std::unique_ptr<addi::TouchOutput> touch):
-        channel_(channel),worker_([this,session,device=std::move(touch)]() mutable {
+    SessionControl(Channel& channel,std::uint64_t session,std::unique_ptr<addi::TouchOutput> touch,bool feedback=false):
+        channel_(channel),worker_([this,session,feedback,device=std::move(touch)]() mutable {
         addi::TouchInput input(session,1);
         const bool touchNegotiated=bool(device);
+        std::uint32_t previousFeedback=0;
+        std::chrono::steady_clock::time_point lastFeedback{};
         try {
             for(;;){
                 std::array<unsigned char,addi::header_size> wire{};
                 channel_.receive(wire);
                 const auto header=addi::decode(wire);
                 if(header.type==addi::Type::stop&&!header.payload_size)break;
+                if(feedback&&header.type==addi::Type::stats&&header.payload_size==addi::WifiFeedback::size){
+                    std::array<unsigned char,addi::WifiFeedback::size> bytes{};
+                    channel_.receive(bytes);
+                    auto sample=addi::readWifiFeedback(header,bytes,session,previousFeedback);
+                    previousFeedback=header.sequence;
+                    auto now=std::chrono::steady_clock::now();
+                    if(now-lastFeedback>=std::chrono::milliseconds(750)){
+                        std::lock_guard lock(feedbackMutex_);
+                        feedback_=sample;
+                        lastFeedback=now;
+                    }
+                    continue;
+                }
                 if(!touchNegotiated||header.payload_size>addi::max_touch_payload)
                     throw std::runtime_error("Unexpected stream control packet");
                 std::array<unsigned char,addi::max_touch_payload> bytes{};
@@ -120,5 +140,9 @@ public:
         device.reset();
         stopped=true;
     }){}
+    std::optional<addi::WifiFeedback> takeFeedback(){
+        std::lock_guard lock(feedbackMutex_);
+        return std::exchange(feedback_,std::nullopt);
+    }
     ~SessionControl(){stopped=true;if(channel_.usb)channel_.usb->cancelRead();else shutdown(channel_.socket,SD_RECEIVE);if(worker_.joinable())worker_.join();}
 };
