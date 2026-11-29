@@ -120,7 +120,7 @@ internal static class Program {
     private static async Task NativeIntegration(WifiIdentity identity,string executable){
         string token=new('b',32);var ready=new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(string argument in new[]{"--token",token,"--test-pattern","--port","0","--control","--quality","wireless","--touch"})info.ArgumentList.Add(argument);
+        foreach(string argument in new[]{"--token",token,"--test-pattern","--port","0","--control","--quality","wireless","--software-touch"})info.ArgumentList.Add(argument);
         using var host=new Process {StartInfo=info};
         host.OutputDataReceived+=(_,e)=>{if(e.Data?.StartsWith("Listening on loopback:")==true)ready.TrySetResult(int.Parse(e.Data.Split(':')[1].Split(';')[0]));};
         host.ErrorDataReceived+=(_,_)=>{};
