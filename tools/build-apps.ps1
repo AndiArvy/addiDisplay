@@ -34,6 +34,7 @@ foreach($file in @('protocol.md','driver-status.md','testing-summary-2026-10-30.
 Copy-Item -LiteralPath (Join-Path $root 'docs\native-touch-testing.md') -Destination $docs
 Copy-Item -LiteralPath (Join-Path $root 'docs\releasing.md') -Destination $docs
 Copy-Item -LiteralPath (Join-Path $root 'docs\releases') -Destination $docs -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $root 'docs\images') -Destination $docs -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $root 'docs\usb-vivo-2026-11-19.md') -Destination $docs
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\usb-vivo-2026-11-19.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\wifi-0.7.0.md') -Destination $docs

@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-11-29 - Illustrated GitHub guide and Sponsors configuration**
+
+- Reworked the English README with the project banner, five badges, build instructions, and a step-by-step guide for Windows driver setup, USB accessory, ADB, Wi-Fi, and display controls. Added four screenshots captured from Windows UI fixtures. Android instructions follow the app's controls. No Android device was attached for screenshots.
+- Added GitHub Sponsors configuration for `AndiArvy` and included the guide images in the development package. Verified 81 relative links and anchors, all four PNGs, the five badge responses, the Sponsors profile, and the packaging script's screenshot copy. The Windows UI fixture passed. GitHub's Markdown preview endpoint returned HTTP 403 for the README under 10 KB.
+- The public GitHub repository uses the reviewed source snapshot as its first commit. The local development history stays in the development workspace. The source prerelease tag is `v0.7.4-preview.1`.
+
 **2026-11-29 - Documentation audit for GitHub**
 
 - Clarified source preview status in the README and added instructions for appearance, common connection failures, and public issue reports. Wrote release notes for the blue UI and updated the publication guide to distinguish `main` from the earlier `v0.7.3` tag and build optional source archives from an exact Git revision.

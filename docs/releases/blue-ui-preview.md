@@ -7,6 +7,6 @@ Use an Android device as a second Windows display over USB accessory, ADB, or en
 - **Android** uses a gear for both shortcut sizes. **Minimize Settings button** enables the smaller gear and a 25–100% opacity slider with a preview.
 - **Android Back** opens or closes settings during a stream and asks for confirmation before exiting when disconnected.
 
-The Windows controller keeps version 0.7.3 and the Android app keeps version 0.7.2. This is a source prerelease. Local builds use development-signed Windows drivers and a debug-signed Android APK. See the README in the source archive for prerequisites and setup.
+The Windows controller keeps version 0.7.3 and the Android app keeps version 0.7.2. This is a source prerelease. Local builds use development-signed Windows drivers and a debug-signed Android APK. See the [illustrated quick start](https://github.com/AndiArvy/addiDisplay#quick-start) for prerequisites and setup.
 
 The Windows UI fixtures passed in both themes, Android debug and instrumentation builds passed, and Android lint reported zero errors. The Android shortcut, Back flow, and streaming with this build still need direct device verification.
