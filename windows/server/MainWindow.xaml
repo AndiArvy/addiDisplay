@@ -30,7 +30,7 @@
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom">
      <RadioButton x:Name="AboutNav" GroupName="Page" Tag="About" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="About addiDisplay" AutomationProperties.Name="About addiDisplay"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/><TextBlock x:Name="AboutLabel" Text="About" Margin="12,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></StackPanel></RadioButton>
-     <TextBlock x:Name="VersionLabel" Text="Preview · 0.7.3" Foreground="{DynamicResource Muted}" FontSize="12" Margin="12,8,0,0"/>
+     <TextBlock x:Name="VersionLabel" Text="Preview · 0.7.4" Foreground="{DynamicResource Muted}" FontSize="12" Margin="12,8,0,0"/>
     </StackPanel>
    </DockPanel>
   </Border>
@@ -157,7 +157,22 @@
       <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Session logs" Style="{StaticResource SectionTitle}"/><TextBlock Text="Logs contain connection events, encoder output, and detailed errors. Include them when reporting a problem." Style="{StaticResource Description}"/><Button Content="Open session logs" Click="Logs_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
      </StackPanel>
      <StackPanel x:Name="AboutPage" Visibility="Collapsed">
-      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="addiDisplay" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="Personal preview · Version 0.7.3" Style="{StaticResource Description}"/><TextBlock Text="Extend your Windows desktop to Android over USB or encrypted local Wi-Fi." Margin="0,20,0,0"/><TextBlock Text="Enable touch input in Windows Settings. The FPS overlay can be enabled in Android Settings." Style="{StaticResource Description}"/><TextBlock Text="Closing addiDisplay stops the active stream. Minimize the window to keep streaming." Style="{StaticResource Description}" Margin="0,16,0,0"/></StackPanel></Border>
+      <Border Style="{StaticResource CardStyle}"><StackPanel>
+       <TextBlock Text="addiDisplay" FontSize="26" FontWeight="SemiBold"/>
+       <TextBlock Text="Personal preview · Version 0.7.4" Style="{StaticResource Description}"/>
+       <TextBlock Text="Extend your Windows desktop to Android over USB or encrypted local Wi-Fi." Margin="0,20,0,0"/>
+       <TextBlock Text="Enable touch input in Windows Settings. The FPS overlay can be enabled in Android Settings." Style="{StaticResource Description}"/>
+       <TextBlock Text="Closing addiDisplay stops the active stream. Minimize the window to keep streaming." Style="{StaticResource Description}" Margin="0,16,0,0"/>
+      </StackPanel></Border>
+      <Border Style="{StaticResource CardStyle}"><StackPanel>
+       <TextBlock Text="Developer and support" Style="{StaticResource SectionTitle}"/>
+       <WrapPanel>
+        <Button x:Name="DeveloperProfileButton" Content="AndiArvy on GitHub" Tag="https://github.com/AndiArvy"
+                Click="OpenAboutLink_Click" Margin="0,0,8,8"/>
+        <Button x:Name="SponsorButton" Content="Support on GitHub" Tag="https://github.com/sponsors/AndiArvy"
+                Click="OpenAboutLink_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,0,8"/>
+       </WrapPanel>
+      </StackPanel></Border>
      </StackPanel>
     </StackPanel>
    </ScrollViewer>

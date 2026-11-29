@@ -144,6 +144,14 @@ internal static class Program {
         foreach(var scale in new[]{1.0,1.25,1.5,2.0})Capture($"dashboard-scale-{scale:0.00}",1060,830,scale);
         Capture("dashboard-compact",640,600);Capture("dashboard-minimum",640,520);Capture("dashboard-wide",1600,900);
         foreach(var page in new[]{"Settings","Diagnostics","About"}){Named<RadioButton>(page+"Nav").IsChecked=true;Check(Named<StackPanel>(page+"Page").Visibility==Visibility.Visible,"Navigation must show "+page);Capture(page.ToLowerInvariant(),1060,830);Capture(page.ToLowerInvariant()+"-compact",640,600);}
+        var developer = Named<Button>("DeveloperProfileButton");
+        var sponsor = Named<Button>("SponsorButton");
+        Check(developer.Visibility == Visibility.Visible && developer.ActualWidth > 0 &&
+            Equals(developer.Content, "AndiArvy on GitHub") &&
+            Equals(developer.Tag, "https://github.com/AndiArvy"), "About must show the developer's GitHub profile");
+        Check(sponsor.Visibility == Visibility.Visible && sponsor.ActualWidth > 0 &&
+            Equals(sponsor.Content, "Support on GitHub") &&
+            Equals(sponsor.Tag, "https://github.com/sponsors/AndiArvy"), "About must show the GitHub Sponsors button");
         Invoke("ProcessLine","Session: fixture disconnect",true,owner);
         Check(Named<TextBlock>("Badge").Text=="Needs attention","Errors must not retain Streaming status");
         Check(Named<TextBlock>("ActualFps").Text=="—","Errors must clear stale metrics");
