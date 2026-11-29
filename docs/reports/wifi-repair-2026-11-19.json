@@ -1,0 +1,187 @@
+﻿{
+    "date":  "2026-11-19",
+    "appVersion":  "0.7.0 (patched)",
+    "device":  "Vivo V2151 / T1 Pro 5G",
+    "issues":  [
+                   "Wi-Fi network Public but original app firewall rules Private-only",
+                   "VPN address listed ahead of the reachable LAN address",
+                   "Native controlled TCP socket retained the five-second hello receive timeout and ended healthy streams"
+               ],
+    "changes":  [
+                    "Public-network firewall access is explicit opt-in, with Private as default",
+                    "Both firewall rules remain scoped to exact app path, LocalSubnet, and TCP 27184 / UDP 27185",
+                    "LAN and hotspot addresses ranked ahead of VPN and /32 adapters",
+                    "Receive timeout cleared only after an authenticated, validated controlled-TCP hello",
+                    "Generic host-stop text and clearer connection guidance on Android"
+                ],
+    "authorization":  {
+                          "automaticReviewInitiallyRejectedPublicAccess":  true,
+                          "userExplicitlyApprovedScopedPublicAccess":  true,
+                          "humanPasswordDeferredByUser":  true,
+                          "actualRulesChangedOnlyAfterApproval":  true
+                      },
+    "network":  {
+                    "localAddressesRedacted":  true,
+                    "prefixLength":  24,
+                    "windowsWifiCategory":  "Public",
+                    "categoryChanged":  false,
+                    "establishedTcpLocalPort":  27184,
+                    "udpDiscoveryReplyReceivedOnPhone":  true,
+                    "adbReverseMappingsPresent":  false
+                },
+    "firewall":  [
+                     {
+                         "name":  "addiDisplay-Wifi-TLS",
+                         "application":  "out/app/addiDisplay-0.7.0/addiDisplay.exe",
+                         "profiles":  [
+                                          "Private",
+                                          "Public"
+                                      ],
+                         "protocol":  "TCP",
+                         "localPort":  27184,
+                         "remoteAddress":  "LocalSubnet"
+                     },
+                     {
+                         "name":  "addiDisplay-Wifi-Discovery",
+                         "application":  "out/app/addiDisplay-0.7.0/addiDisplay.exe",
+                         "profiles":  [
+                                          "Private",
+                                          "Public"
+                                      ],
+                         "protocol":  "UDP",
+                         "localPort":  27185,
+                         "remoteAddress":  "LocalSubnet"
+                     }
+                 ],
+    "verification":  {
+                         "windowsUiPassed":  true,
+                         "legacyPublicAccessDefaultOffTest":  true,
+                         "windowsReleasePublish":  true,
+                         "androidBuild":  true,
+                         "androidInstalledWithDataPreserved":  true,
+                         "nativeHostBuild":  true,
+                         "ctestSuitesPassed":  2,
+                         "nativeProtocolChecks":  91,
+                         "usbModelChecks":  16,
+                         "initialAddressAndTransportChecks":  38,
+                         "idleRegressionBefore":  "Failed with Native stream stopped while the authenticated control socket was idle",
+                         "idleRegressionAfter":  {
+                                                     "passed":  true,
+                                                     "checks":  30,
+                                                     "transport":  "TLS 1.2/1.3 on loopback",
+                                                     "nativeIntegration":  true,
+                                                     "note":  "Automated fake-peer and optional synthetic native encoder checks; no phone, LAN firewall change, or optical measurement."
+                                                 },
+                         "continuousLiveSamplesPassed":  true,
+                         "liveNativeWidth":  2404,
+                         "liveNativeHeight":  1080,
+                         "selectedFps":  90,
+                         "quality":  "wireless",
+                         "targetBitrateMbps":  12
+                     },
+    "liveSamples":  [
+                        {
+                            "profile":  "native90",
+                            "codec":  "c2.qti.hevc.decoder.low_latency",
+                            "received":  1920,
+                            "transport":  "wifi-tls",
+                            "outputBuffersReleased":  1625,
+                            "elapsedSeconds":  22.357558377,
+                            "averageOutputFps":  72.68235522854295,
+                            "presentation":  {
+                                                 "renderedCallbackFrames":  1625,
+                                                 "renderedCallbackFps":  72.88727124522741,
+                                                 "renderedIntervalsOver1_5x":  298,
+                                                 "maxRenderedIntervalMs":  164.330976,
+                                                 "scheduler":  "pts-grid-v2",
+                                                 "targetLeadMs":  22.222222,
+                                                 "meanScheduledLeadMs":  21.983446,
+                                                 "maxScheduledLeadMs":  22.215894,
+                                                 "lateDrops":  5,
+                                                 "backlogDrops":  12,
+                                                 "duplicateDrops":  259,
+                                                 "clockResets":  11
+                                             },
+                            "note":  "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+                        },
+                        {
+                            "profile":  "native90",
+                            "codec":  "c2.qti.hevc.decoder.low_latency",
+                            "received":  2640,
+                            "transport":  "wifi-tls",
+                            "outputBuffersReleased":  2268,
+                            "elapsedSeconds":  30.507648217,
+                            "averageOutputFps":  74.34201364417811,
+                            "presentation":  {
+                                                 "renderedCallbackFrames":  2268,
+                                                 "renderedCallbackFps":  74.51004798162592,
+                                                 "renderedIntervalsOver1_5x":  387,
+                                                 "maxRenderedIntervalMs":  164.330976,
+                                                 "scheduler":  "pts-grid-v2",
+                                                 "targetLeadMs":  22.222222,
+                                                 "meanScheduledLeadMs":  22.009599,
+                                                 "maxScheduledLeadMs":  22.219066,
+                                                 "lateDrops":  5,
+                                                 "backlogDrops":  12,
+                                                 "duplicateDrops":  335,
+                                                 "clockResets":  11
+                                             },
+                            "note":  "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+                        },
+                        {
+                            "profile":  "native90",
+                            "codec":  "c2.qti.hevc.decoder.low_latency",
+                            "received":  3360,
+                            "transport":  "wifi-tls",
+                            "outputBuffersReleased":  2859,
+                            "elapsedSeconds":  38.598579933,
+                            "averageOutputFps":  74.07008249947783,
+                            "presentation":  {
+                                                 "renderedCallbackFrames":  2859,
+                                                 "renderedCallbackFps":  74.1847723460282,
+                                                 "renderedIntervalsOver1_5x":  525,
+                                                 "maxRenderedIntervalMs":  164.330976,
+                                                 "scheduler":  "pts-grid-v2",
+                                                 "targetLeadMs":  22.222222,
+                                                 "meanScheduledLeadMs":  22.011969,
+                                                 "maxScheduledLeadMs":  22.219066,
+                                                 "lateDrops":  5,
+                                                 "backlogDrops":  12,
+                                                 "duplicateDrops":  464,
+                                                 "clockResets":  11
+                                             },
+                            "note":  "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+                        }
+                    ],
+    "extendedSample":  {
+                           "profile":  "native90",
+                           "codec":  "c2.qti.hevc.decoder.low_latency",
+                           "received":  15000,
+                           "transport":  "wifi-tls",
+                           "outputBuffersReleased":  12308,
+                           "elapsedSeconds":  176.586658891,
+                           "averageOutputFps":  69.69948962903955,
+                           "presentation":  {
+                                                "renderedCallbackFrames":  12308,
+                                                "renderedCallbackFps":  69.72512653124642,
+                                                "renderedIntervalsOver1_5x":  2823,
+                                                "maxRenderedIntervalMs":  1131.554583,
+                                                "scheduler":  "pts-grid-v2",
+                                                "targetLeadMs":  22.222222,
+                                                "meanScheduledLeadMs":  21.970261,
+                                                "maxScheduledLeadMs":  22.219966,
+                                                "lateDrops":  30,
+                                                "backlogDrops":  30,
+                                                "duplicateDrops":  2612,
+                                                "clockResets":  71
+                                            },
+                           "note":  "Scheduled decoder outputs and rendered callbacks; compositor presentation/optical scanout are separate measurements."
+                       },
+    "limitations":  [
+                        "Requested FPS differs from achieved throughput; extended decoder sample averaged about 69.7 outputs/s at the 90 FPS target",
+                        "No optical scanout, visual quality, input latency or prolonged thermal measurement",
+                        "PC hotspot was not re-tested after the repair; actual live connection used the shared Wi-Fi LAN",
+                        "Camera scan and the complete live profile matrix were not repeated",
+                        "Human-entered password is future work; existing pinned TLS and paired 256-bit credential remain required"
+                    ]
+}

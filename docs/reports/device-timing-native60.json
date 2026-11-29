@@ -1,0 +1,9 @@
+{
+  "profile": "native60",
+  "samples": 300,
+  "medianIntervalMs": 20.0086,
+  "p95IntervalMs": 20.0086,
+  "averageCallbackHz": 68.10314949423315,
+  "activeRefreshHz": 120.00001,
+  "note": "UI scheduling only; not measured video decode or scanout."
+}

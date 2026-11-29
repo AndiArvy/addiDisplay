@@ -1,0 +1,124 @@
+{
+  "testedOn": "2026-10-30",
+  "nativeWidth": 3200,
+  "nativeHeight": 2136,
+  "requestedFps": 120,
+  "method": "GPU moving rectangle on the active virtual monitor; WGC timestamp counters, host stream logs, Android decoder counters. No screenshot or user-pixel inspection.",
+  "limitations": "Short throughput samples. Animation presentation cadence also differed between before/after probe runs. Capture callbacks and decoder outputs do not measure physical scanout or prove distinct image pixels.",
+  "animatedCaptureComparison": [
+    {
+      "displayHz": 120.0,
+      "intervalSupported": true,
+      "intervalUs": 8333.3,
+      "frames": 419,
+      "elapsedSeconds": 6.005,
+      "captureFps": 69.779,
+      "animationPresentFps": 103.587,
+      "timestampGapMedianMs": 12.121,
+      "timestampGapP95Ms": 24.243,
+      "globalDwmComposeHz": 164.997,
+      "requestedInterval": "target"
+    },
+    {
+      "displayHz": 120.0,
+      "intervalSupported": true,
+      "intervalUs": 0.0,
+      "frames": 981,
+      "elapsedSeconds": 6.002,
+      "captureFps": 163.435,
+      "animationPresentFps": 164.102,
+      "timestampGapMedianMs": 6.061,
+      "timestampGapP95Ms": 6.061,
+      "globalDwmComposeHz": 164.997,
+      "requestedInterval": "0"
+    }
+  ],
+  "fixedCaptureProbe": {
+    "displayHz": 120.0,
+    "intervalSupported": true,
+    "intervalUs": 0.0,
+    "frames": 1894,
+    "elapsedSeconds": 12.001,
+    "captureFps": 157.818,
+    "animationPresentFps": 158.068,
+    "timestampGapMedianMs": 6.061,
+    "timestampGapP95Ms": 6.061,
+    "globalDwmComposeHz": 164.997
+  },
+  "fixedStream": {
+    "recentSentFps": 106.136,
+    "recentCaptureFps": 103.474,
+    "recentRepeatedFps": 2.66172,
+    "averageCopyEncodeMs": 9.25327,
+    "averageSendMs": 0.163793,
+    "androidAverageOutputFps": 106.00226625449612,
+    "averageCopyEncodeMsScope": "Synchronous Encoder::encode call, including copy/submission/output wait; component costs not separated.",
+    "averageSendMsScope": "Host socket-send path, not physical USB or end-to-end latency."
+  },
+  "conclusion": "Removing the redundant capture interval improved generated-motion throughput and demonstrated capture delivery above 60 FPS. Ordinary-content capture still returned to roughly 52-58 FPS; source rendering was not measured. Synchronous copy/encode throughput remains above the native120 frame budget. Sustained full native120 and resolution of the real-content complaint are not established.",
+  "schemaVersion": 2,
+  "passiveCaptureComparison": [
+    {
+      "displayHz": 90.0,
+      "intervalSupported": true,
+      "intervalUs": 11111.1,
+      "frames": 276,
+      "elapsedSeconds": 5.013,
+      "captureFps": 55.057,
+      "timestampGapMedianMs": 18.182,
+      "timestampGapP95Ms": 24.243,
+      "globalDwmComposeHz": 164.997,
+      "requestedInterval": "target"
+    },
+    {
+      "displayHz": 90.0,
+      "intervalSupported": true,
+      "intervalUs": 0.0,
+      "frames": 277,
+      "elapsedSeconds": 5.012,
+      "captureFps": 55.265,
+      "timestampGapMedianMs": 18.182,
+      "timestampGapP95Ms": 24.242,
+      "globalDwmComposeHz": 164.997,
+      "requestedInterval": "0"
+    },
+    {
+      "displayHz": 90.0,
+      "intervalSupported": true,
+      "intervalUs": 1000.0,
+      "frames": 277,
+      "elapsedSeconds": 5.011,
+      "captureFps": 55.281,
+      "timestampGapMedianMs": 18.182,
+      "timestampGapP95Ms": 24.242,
+      "globalDwmComposeHz": 164.997,
+      "requestedInterval": "1000"
+    },
+    {
+      "displayHz": 90.0,
+      "intervalSupported": true,
+      "intervalUs": 11111.1,
+      "frames": 275,
+      "elapsedSeconds": 5.015,
+      "captureFps": 54.832,
+      "timestampGapMedianMs": 18.182,
+      "timestampGapP95Ms": 24.243,
+      "globalDwmComposeHz": 165.0,
+      "requestedInterval": "target"
+    }
+  ],
+  "postFixUncontrolledSourceObservation": {
+    "localLogStart": "2026-10-30 08:43:45",
+    "localLogEnd": "2026-10-30 08:45:13",
+    "sampleCount": 30,
+    "recentCaptureFpsMin": 51.6402,
+    "recentCaptureFpsMax": 57.8687,
+    "recentSentFpsMin": 105.195,
+    "recentSentFpsMax": 106.409,
+    "sourceRenderFpsMeasured": false,
+    "interpretation": "Capture again stayed roughly 52-58 FPS after the generated pattern closed. Source cadence was uncontrolled, so the real-content complaint is not established as fully resolved."
+  },
+  "postFixNineModeMatrixRerun": false,
+  "summary": "../testing-summary-2026-10-30.md",
+  "hostSamples": "capture-host-samples-2026-10-30.log"
+}
