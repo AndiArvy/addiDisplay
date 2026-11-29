@@ -1,12 +1,21 @@
 ﻿<Window x:Class="AddiDisplay.Server.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="addiDisplay" Icon="Assets/addiDisplay.ico" Width="1060" Height="830" MinWidth="640" MinHeight="520" Style="{StaticResource {x:Type Window}}" Background="{StaticResource Background}" WindowStartupLocation="CenterScreen" SizeChanged="Window_SizeChanged">
- <Grid Background="{StaticResource Background}">
+ Title="addiDisplay" Icon="Assets/addiDisplay.ico" Width="1060" Height="830" MinWidth="640" MinHeight="520" Style="{StaticResource {x:Type Window}}" Background="{DynamicResource Background}" WindowStartupLocation="CenterScreen" SizeChanged="Window_SizeChanged">
+ <Window.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/addiDisplay;component/Themes/Dark.xaml"/>
+   </ResourceDictionary.MergedDictionaries>
+  </ResourceDictionary>
+ </Window.Resources>
+ <Grid Background="{DynamicResource Background}">
   <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="184"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-  <Border Background="{StaticResource Sidebar}" Padding="12,24,12,16">
+  <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" Padding="12,24,12,16">
    <DockPanel LastChildFill="False">
     <StackPanel DockPanel.Dock="Top">
      <StackPanel Orientation="Horizontal" Margin="8,0,0,32">
-      <Image Source="Assets/logo.png" Width="32" Height="32" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="addiDisplay logo"/>
+      <Border Width="32" Height="32" CornerRadius="7" RenderOptions.BitmapScalingMode="HighQuality">
+       <Border.Background><ImageBrush ImageSource="Assets/logo.png" Stretch="UniformToFill"/></Border.Background>
+      </Border>
       <TextBlock x:Name="BrandName" Text="addiDisplay" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"/>
      </StackPanel>
      <RadioButton x:Name="DashboardNav" GroupName="Page" Tag="Dashboard" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="Dashboard" AutomationProperties.Name="Dashboard">
@@ -21,15 +30,21 @@
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom">
      <RadioButton x:Name="AboutNav" GroupName="Page" Tag="About" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="About addiDisplay" AutomationProperties.Name="About addiDisplay"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/><TextBlock x:Name="AboutLabel" Text="About" Margin="12,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></StackPanel></RadioButton>
-     <TextBlock x:Name="VersionLabel" Text="Preview · 0.7.3" Foreground="{StaticResource Muted}" FontSize="12" Margin="12,8,0,0"/>
+     <TextBlock x:Name="VersionLabel" Text="Preview · 0.7.3" Foreground="{DynamicResource Muted}" FontSize="12" Margin="12,8,0,0"/>
     </StackPanel>
    </DockPanel>
   </Border>
   <Grid Grid.Column="1" Margin="24,24,24,16" MaxWidth="1240">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <Grid Margin="0,0,0,20"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <StackPanel><TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="26" FontWeight="SemiBold"/><TextBlock x:Name="PageDescription" Text="Use your Android device as a second display." Style="{StaticResource Description}"/></StackPanel>
-    <Border Grid.Column="1" Background="{StaticResource Card}" CornerRadius="8" Padding="12,8" VerticalAlignment="Top" Margin="12,4,0,0"><StackPanel Orientation="Horizontal"><Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{StaticResource Muted}" Margin="0,0,8,0"/><TextBlock x:Name="Badge" Text="Waiting for device" FontSize="13" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/></StackPanel></Border>
+    <StackPanel><TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="28" FontWeight="SemiBold"/><TextBlock x:Name="PageDescription" Text="Use your Android device as a second display." Style="{StaticResource Description}"/></StackPanel>
+    <Border Grid.Column="1" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+            CornerRadius="16" MinWidth="150" Padding="12,7" VerticalAlignment="Top" Margin="12,4,0,0">
+     <DockPanel>
+      <Ellipse x:Name="StatusDot" DockPanel.Dock="Left" Width="7" Height="7" Fill="{DynamicResource Muted}" Margin="0,0,8,0"/>
+      <TextBlock x:Name="Badge" Text="Waiting for device" TextWrapping="NoWrap" FontSize="13" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+     </DockPanel>
+    </Border>
    </Grid>
    <ScrollViewer x:Name="ContentScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
     <StackPanel>
@@ -42,9 +57,9 @@
        </ListBox>
        <WrapPanel Margin="0,12,0,0">
         <Button x:Name="UsbSetupButton" Content="Enable USB accessory" Click="UsbEnable_Click" Visibility="Collapsed" Margin="0,0,8,0"
-                Background="{StaticResource Accent}" Foreground="#0B2520" FontWeight="SemiBold"/>
+                Style="{StaticResource PrimaryButton}"/>
         <Button x:Name="StartButton" Content="Resume connection" Click="Start_Click" Visibility="Collapsed" Margin="0,0,8,0"
-                Background="{StaticResource Accent}" Foreground="#0B2520" FontWeight="SemiBold"/>
+                Style="{StaticResource PrimaryButton}"/>
         <Button x:Name="StopButton" Content="Pause connection" Click="Stop_Click"/>
        </WrapPanel>
        <TextBlock x:Name="PendingChanges" Text="Applying display settings briefly restarts the connection." Style="{StaticResource Description}" Visibility="Collapsed"/>
@@ -54,7 +69,7 @@
        <TextBlock x:Name="WifiStatus" Text="Starting the Wi-Fi server…"/>
        <WrapPanel Margin="0,12,0,0">
         <Button x:Name="WifiPairButton" Content="Pair an Android device" Click="WifiPair_Click" Margin="0,0,0,8"
-                Background="{StaticResource Accent}" Foreground="#0B2520" FontWeight="SemiBold"/>
+                Style="{StaticResource PrimaryButton}"/>
        </WrapPanel>
        <StackPanel x:Name="WifiPairingPanel" Visibility="Collapsed">
         <Image x:Name="WifiQr" Width="248" Height="248" HorizontalAlignment="Left" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="Private Wi-Fi pairing QR"/>
@@ -63,7 +78,7 @@
        </StackPanel>
        <Expander Header="Network and firewall" Margin="0,10,0,0"><StackPanel>
         <TextBlock x:Name="WifiHelp" Style="{StaticResource Description}"/>
-        <Label Content="PC network _address" Target="{Binding ElementName=WifiAddress}" Foreground="{StaticResource Muted}" Padding="0,12,0,8"/>
+        <Label Content="PC network _address" Target="{Binding ElementName=WifiAddress}" Foreground="{DynamicResource Muted}" Padding="0,12,0,8"/>
         <ComboBox x:Name="WifiAddress" AutomationProperties.Name="PC network address" SelectionChanged="WifiAddressChanged"/>
         <CheckBox x:Name="WifiPublicAccess" Content="Allow on Public networks (local subnet only)" Checked="WifiPublicAccessChanged" Unchecked="WifiPublicAccessChanged" Margin="0,12,0,0"/>
         <TextBlock Text="Windows may label a PC hotspot or shared Wi-Fi Public. Apply this option if both devices are on that network." Style="{StaticResource Description}"/>
@@ -80,22 +95,24 @@
        <Expander Header="Device details" Margin="0,12,0,0"><TextBlock x:Name="DeviceIdentifier" Style="{StaticResource Description}" Text="No device selected"/></Expander>
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>
-       <TextBlock Text="Display settings" Style="{StaticResource SectionTitle}"/>
+       <DockPanel Margin="0,0,0,10">
+        <Button DockPanel.Dock="Right" Content="Arrange displays" Click="DisplaySettings_Click"/>
+        <TextBlock Text="Display settings" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
+       </DockPanel>
        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
-        <StackPanel><Label Content="_Resolution" Target="{Binding ElementName=Resolution}" Foreground="{StaticResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="Resolution" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Resolution"/></StackPanel>
-        <StackPanel Grid.Column="2"><Label Content="Target _frame rate" Target="{Binding ElementName=FrameRate}" Foreground="{StaticResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="FrameRate" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Target frame rate"/></StackPanel>
-        <StackPanel Grid.Column="4"><Label Content="Image _quality" Target="{Binding ElementName=Quality}" Foreground="{StaticResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="Quality" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Image quality"/></StackPanel>
+        <StackPanel><Label Content="_Resolution" Target="{Binding ElementName=Resolution}" Foreground="{DynamicResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="Resolution" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Resolution"/></StackPanel>
+        <StackPanel Grid.Column="2"><Label Content="Target _frame rate" Target="{Binding ElementName=FrameRate}" Foreground="{DynamicResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="FrameRate" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Target frame rate"/></StackPanel>
+        <StackPanel Grid.Column="4"><Label Content="Image _quality" Target="{Binding ElementName=Quality}" Foreground="{DynamicResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="Quality" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Image quality"/></StackPanel>
        </Grid>
        <TextBlock Text="Native gives the sharpest image. A lower resolution can improve performance." Style="{StaticResource Description}" Margin="0,12,0,0"/>
        <TextBlock x:Name="QualityHint" Style="{StaticResource Description}"/>
-       <Button Content="Arrange displays" Click="DisplaySettings_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>
        <TextBlock Text="Performance" Style="{StaticResource SectionTitle}"/>
        <UniformGrid Columns="3">
-        <StackPanel><TextBlock Text="Target FPS" Foreground="{StaticResource Muted}"/><TextBlock x:Name="TargetFps" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,0"/></StackPanel>
-        <StackPanel><TextBlock Text="Sent FPS" Foreground="{StaticResource Muted}"/><TextBlock x:Name="ActualFps" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,0"/></StackPanel>
-        <StackPanel><TextBlock Text="Unique capture FPS" Foreground="{StaticResource Muted}"/><TextBlock x:Name="CapturedFps" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,0"/></StackPanel>
+        <StackPanel><TextBlock Text="Target FPS" Foreground="{DynamicResource Muted}"/><TextBlock x:Name="TargetFps" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,0"/></StackPanel>
+        <StackPanel><TextBlock Text="Sent FPS" Foreground="{DynamicResource Muted}"/><TextBlock x:Name="ActualFps" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,0"/></StackPanel>
+        <StackPanel><TextBlock Text="Unique capture FPS" Foreground="{DynamicResource Muted}"/><TextBlock x:Name="CapturedFps" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,0"/></StackPanel>
        </UniformGrid>
        <Expander Header="Performance details" Margin="0,16,0,0"><StackPanel>
         <TextBlock x:Name="ActiveTarget" Text="No active stream" Style="{StaticResource Description}"/>
@@ -105,6 +122,13 @@
       </StackPanel></Border>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
+      <Border Style="{StaticResource CardStyle}"><StackPanel>
+       <TextBlock Text="Appearance" Style="{StaticResource SectionTitle}"/>
+       <Label Content="_Theme" Target="{Binding ElementName=AppTheme}" Foreground="{DynamicResource Muted}" Padding="0,0,0,8"/>
+       <ComboBox x:Name="AppTheme" SelectionChanged="AppThemeChanged" AutomationProperties.Name="Theme" Width="200" HorizontalAlignment="Left">
+        <ComboBoxItem Content="Light"/><ComboBoxItem Content="Dark"/>
+       </ComboBox>
+      </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>
        <TextBlock Text="Connection setup" Style="{StaticResource SectionTitle}"/>
        <TextBlock Text="USB accessory service" FontWeight="SemiBold" Margin="0,16,0,0"/>
@@ -137,10 +161,10 @@
      </StackPanel>
     </StackPanel>
    </ScrollViewer>
-   <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,8,0,0">
+   <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Margin="0,8,0,0">
     <Grid>
      <ProgressBar x:Name="OperationProgress" Height="3" VerticalAlignment="Top" Margin="0,4,0,0"
-                  IsIndeterminate="True" Foreground="{StaticResource Accent}" Visibility="Collapsed"/>
+                  IsIndeterminate="True" Foreground="{DynamicResource Accent}" Visibility="Collapsed"/>
      <StackPanel Margin="0,12,0,0">
       <TextBlock x:Name="Status" Text="Plug in your Android device or choose Wi-Fi." FontSize="13" AutomationProperties.LiveSetting="Polite"/>
       <Button x:Name="RecoveryButton" Content="Open diagnostics" Click="Diagnostics_Click" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>

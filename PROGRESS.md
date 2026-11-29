@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-11-29 - Blue light and dark themes on Windows and Android**
+
+- Adapted the background, surface, text, border, and accent roles from the portfolio palette reference to the addiDisplay logo's blue. Windows and Android now offer **Light** and **Dark** under **Settings > Appearance**. Each app saves its own choice and defaults to Dark for existing users. Theme changes apply to the existing window or activity without restarting a stream.
+- Windows has tighter Dashboard spacing, clearer selected and pressed states, and a connection status badge that fits its labels. On Android, both streaming shortcuts use a gear. The compact version has a 36 dp face on a 48 dp touch target and a saved opacity from 25% to 100%, with an in-settings preview. Back opens or closes settings while streaming and asks for confirmation before exiting when disconnected.
+- Windows Release UI fixtures passed in both themes, including live palette updates in the simulated Streaming state and compact, wide, and DPI layouts. Reviewed the rendered Dashboard and Settings screenshots. The sampled text, status, and primary button color pairs all exceeded 4.5:1. Both native CTest suites passed. Windows build retries resolved a CLI home permission failure and an ambiguous C# import. NuGet vulnerability metadata was unreachable.
+- Android debug and instrumentation APKs built, the debug APK signature verified, and Android lint reported zero errors and 35 warnings. The SDK reported a sandboxed analytics write warning. The accessory instrumentation now also exercises Back, theme choice, and shortcut opacity. ADB listed no attached device, so the Android UI and physical Back behavior still need on-device verification.
+
 **2026-11-29 - GitHub source prerelease preparation (v0.7.3)**
 
 - Recorded licensing for project code and documentation with AndiArvy as copyright holder. The project logo and banner retain separate branding rights. Updated the dependency inventory and included the project license and third-party notices in both the Windows ZIP and Android APK.

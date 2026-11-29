@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
-using System.Windows.Media;
+using Shape = System.Windows.Shapes.Shape;
 
 namespace AddiDisplay.Server;
 
@@ -40,8 +40,8 @@ public partial class MainWindow {
             ConnectionState.Error => "Error",
             _ => "Muted"
         };
-        StatusDot.Fill = (Brush)FindResource(brush);
-        Badge.Foreground = (Brush)FindResource(brush);
+        StatusDot.SetResourceReference(Shape.FillProperty, brush);
+        Badge.SetResourceReference(TextBlock.ForegroundProperty, brush);
         DiagnosticState.Text = Badge.Text;
         if (state == ConnectionState.Streaming)
             DiagnosticDetail.Text = "The host confirmed an active display session.";
@@ -140,11 +140,26 @@ public partial class MainWindow {
         AboutPage.Visibility=page=="About"?Visibility.Visible:Visibility.Collapsed;
         PageTitle.Text=page=="About"?"About addiDisplay":page;
         PageDescription.Text=page switch {
-            "Settings"=>"Connection preferences and Windows setup.",
+            "Settings"=>"Appearance, connection preferences, and Windows setup.",
             "Diagnostics"=>"Connection help and session details.",
             "About"=>"Version and supported features.",_=>"Use your Android device as a second display."
         };
         ContentScroll.ScrollToTop();
+    }
+    private void AppThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AppTheme.SelectedIndex < 0) return;
+        bool light = AppTheme.SelectedIndex == 0;
+        string path = "/addiDisplay;component/Themes/" + (light ? "Light.xaml" : "Dark.xaml");
+        var dictionaries = Resources.MergedDictionaries;
+        if (dictionaries[0].Source.OriginalString != path)
+            dictionaries[0] = new ResourceDictionary { Source = new Uri(path, UriKind.Relative) };
+        UpdateTitleBar();
+        if (IsLoaded)
+        {
+            settings = settings with { Theme = light ? "light" : "dark" };
+            SaveSettings();
+        }
     }
     private void Diagnostics_Click(object sender,RoutedEventArgs e)=>DiagnosticsNav.IsChecked=true;
     private void DisplaySettings_Click(object sender,RoutedEventArgs e){
@@ -181,8 +196,10 @@ public partial class MainWindow {
     }
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr handle,int attribute,ref int value,int size);
-    private void UseDarkTitleBar(){
-        try{int enabled=1;DwmSetWindowAttribute(new WindowInteropHelper(this).Handle,20,ref enabled,sizeof(int));}
+    private void UpdateTitleBar(){
+        IntPtr handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero) return;
+        try{int enabled=AppTheme.SelectedIndex==0?0:1;DwmSetWindowAttribute(handle,20,ref enabled,sizeof(int));}
         catch(DllNotFoundException){ /* Older Windows versions retain the system title bar. */ }
     }
 }

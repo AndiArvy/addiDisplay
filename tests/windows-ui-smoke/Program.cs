@@ -48,6 +48,11 @@ internal static class Program {
         Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Quality=="balanced","Old saved settings must retain the previous quality");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.AllowPublicWifi,"Legacy settings must keep Public firewall access opt-in");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.NativeTouch,"Existing settings must keep native touch opt-in");
+        Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Theme == "dark",
+            "Existing settings must retain the previous dark appearance");
+        var theme = Named<ComboBox>("AppTheme");
+        Color ColorOf(Brush brush) => ((SolidColorBrush)brush).Color;
+        theme.SelectedIndex = 1;
         var touchMethod=Named<ComboBox>("TouchMethod");
         touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
         Check(Named<Button>("InstallTouchButton").Visibility==Visibility.Collapsed,
@@ -91,9 +96,9 @@ internal static class Program {
         Named<TextBlock>("Status").Text="Unlock your Android device to show the display.";
         Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"An available device is connected automatically");
         Check(Named<ComboBox>("Devices").Visibility==Visibility.Collapsed,"One device must not show a selector");
-        var buttonForeground=(SolidColorBrush)Named<Button>("StartButton").Foreground;
-        Check(buttonForeground.Color==Color.FromRgb(11,37,32),"Primary button must have dark text on mint");
-        Check(((SolidColorBrush)window.Foreground).Color==Color.FromRgb(244,247,251),"Window text must inherit the readable palette");
+        var primary = Named<Button>("StartButton");
+        Check(ColorOf(primary.Foreground) == Color.FromRgb(8, 24, 44), "Dark mode must use dark text on blue primary buttons");
+        Check(ColorOf(window.Foreground) == Color.FromRgb(241, 246, 254), "Window text must inherit the dark palette");
         Capture("dashboard-ready",1060,830);
         using var owner=Process.GetCurrentProcess();Field("host",owner);
         Field("activeResolution","native");Field("activeFps",60);Field("activeDevice","test-device");
@@ -105,6 +110,19 @@ internal static class Program {
         Invoke("ProcessLine","Touch: Windows blocked the native touch driver signature (Code 52). See the touch test guide.",false,owner);
         Check(Named<TextBlock>("TouchState").Text.Contains("Code 52")&&Named<TextBlock>("Badge").Text=="Streaming",
             "A touch signature failure must appear in Settings while video remains streaming");
+        theme.SelectedIndex = 0;
+        var badge = Named<TextBlock>("Badge");
+        Check(badge.Text == "Streaming" && ColorOf(badge.Foreground) == Color.FromRgb(18, 96, 188),
+            "Changing theme must recolor the active status without changing the connection");
+        Check(ColorOf(primary.Foreground) == Colors.White && ColorOf(window.Foreground) == Color.FromRgb(11, 22, 40),
+            "Light mode must apply readable text and primary action colors");
+        Capture("dashboard-light", 1060, 830);
+        Capture("dashboard-light-compact", 640, 520);
+        Named<RadioButton>("SettingsNav").IsChecked = true;
+        Capture("settings-light", 1060, 830);
+        Named<RadioButton>("DashboardNav").IsChecked = true;
+        theme.SelectedIndex = 1;
+        Check(ColorOf(badge.Foreground) == Color.FromRgb(118, 185, 255), "Switching back must restore the dark accent");
         Check(Named<ListBox>("Transport").IsEnabled,"Active streams must allow protocol changes");
         Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Unchanged stream must hide Apply");
         Named<ComboBox>("FrameRate").SelectedIndex=2;Invoke("UpdateButtons");

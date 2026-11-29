@@ -21,7 +21,8 @@ public record UsbDevice(string Path, string Name);
 public record DisplayPreferences(string? Serial, string Resolution, int Fps, string Quality);
 public record SavedSettings(string? Serial = null, string Resolution = "native", int Fps = 60,
     string Transport = "usb", string Quality = "balanced", bool AllowPublicWifi = false,
-    Dictionary<string, DisplayPreferences>? Profiles = null, bool NativeTouch = false, string? TouchMethod = null);
+    Dictionary<string, DisplayPreferences>? Profiles = null, bool NativeTouch = false, string? TouchMethod = null,
+    string Theme = "dark");
 
 public partial class MainWindow : Window
 {
@@ -53,10 +54,11 @@ public partial class MainWindow : Window
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         RestoreWindow();
-        SourceInitialized += (_, _) => UseDarkTitleBar();
+        SourceInitialized += (_, _) => UpdateTitleBar();
 
         try { if (File.Exists(settingsPath)) settings = JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(settingsPath)) ?? new(); }
         catch (Exception error) { SessionLog.Write("Settings: " + error.Message); }
+        AppTheme.SelectedIndex = settings.Theme == "light" ? 0 : 1;
         profiles = settings.Profiles ?? new();
         if (Methods.Contains(settings.Transport))
             profiles.TryAdd(settings.Transport, new(settings.Serial, settings.Resolution, settings.Fps, settings.Quality));
