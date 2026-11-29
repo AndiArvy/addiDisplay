@@ -309,7 +309,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         advanced.addView(text("Changing resolution or frame rate briefly restarts the display.",12f,secondary=true))
         connectButton=button("Apply changes",true).apply {tag="connectDisplay";setOnClickListener {applySelection();connect()}}
         advanced.addView(connectButton,LinearLayout.LayoutParams(-1,-2))
-        advanced.addView(settingSwitch("Show FPS counter", overlayEnabled) { value ->
+        advanced.addView(settingSwitch("Show rendered FPS", overlayEnabled) { value ->
             overlayEnabled = value
             prefs.edit().putBoolean("fpsOverlay", value).apply()
             updateOverlayVisibility()
@@ -600,7 +600,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 logConnection("Connecting ${chosen.id} via ${if(pairing!=null)"wifi-tls" else if(accessory!=null)"usb-accessory" else "adb"}")
                 val connection=VideoClient(surface,chosen,sessionToken,filesDir,
                     {message,active->runOnUiThread {if(!isDestroyed&&generation.get()==request){logConnection(message);connecting=false;connected=active;retryNeeded=!active;if(!nativeUsb){if(active)wifiFailures=0 else scheduleNetworkRetry()};status.text=message;panel.visibility=if(active)View.GONE else View.VISIBLE;updateControls();hideSystemBars()}}},
-                    {fps->runOnUiThread {if(!isDestroyed&&generation.get()==request)overlay.text="%.0f FPS  ·  %d × %d".format(fps,chosen.width,chosen.height)}},usb)
+                    {fps->runOnUiThread {if(!isDestroyed&&generation.get()==request)overlay.text="%.0f rendered FPS  ·  %d × %d".format(fps,chosen.width,chosen.height)}},usb)
                 runOnUiThread {
                     if(!isDestroyed&&generation.get()==request){
                         prefs.edit().putString("resolution",chosen.resolution).putInt("fps",chosen.fps).apply()
@@ -647,6 +647,18 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         }
         content.addView(connectionMethod,LinearLayout.LayoutParams(-1,-2))
         content.addView(status)
+        val decoderCheck=text("",13f,secondary=true).apply {visibility=View.GONE}
+        content.addView(decoderCheck)
+        worker.execute {
+            val compatible=runCatching {CapabilityProbe.hevcDecoders.isNotEmpty()}.getOrNull()
+            if(compatible!=true)runOnUiThread {
+                if(!isDestroyed){
+                    decoderCheck.text=if(compatible==false) "Streaming requires a hardware HEVC decoder. Android did not report one."
+                        else "Android could not check HEVC decoder availability."
+                    decoderCheck.visibility=View.VISIBLE
+                }
+            }
+        }
         wifiPanel=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;visibility=if(wifiMode)View.VISIBLE else View.GONE}
         wifiSaved=text("",13f,secondary=true)
         wifiPanel.addView(wifiSaved, LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(10);bottomMargin=dp(8)})

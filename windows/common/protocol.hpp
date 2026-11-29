@@ -12,6 +12,7 @@ constexpr std::uint32_t magic = 0x31494441; // ADI1 in little endian
 constexpr std::size_t header_size = 40;
 constexpr std::uint32_t max_payload = 16 * 1024 * 1024;
 constexpr std::uint32_t native_touch = 1;
+constexpr std::uint32_t wifi_feedback = 2;
 constexpr std::size_t max_touch_payload = 4 + 10 * 8;
 enum class Type : std::uint16_t { hello=1, capabilities, touch, cancel, heartbeat, config, video, codec_config, stats, error, stop };
 struct Header {
@@ -46,6 +47,19 @@ inline Header decode(std::span<const std::uint8_t> b) {
     if (type<1 || type>11 || size>max_payload) throw std::invalid_argument("invalid type/length");
     return {static_cast<Type>(type),static_cast<std::uint32_t>(size),get(b,16,8),
         static_cast<std::uint32_t>(get(b,24,4)),static_cast<std::uint32_t>(get(b,28,4)),get(b,32,8)};
+}
+struct WifiFeedback {
+    unsigned renderedMilliFps,arrivalDelayMs,renderGapMs;
+    static constexpr std::size_t size=12;
+};
+inline WifiFeedback readWifiFeedback(const Header& h,std::span<const std::uint8_t> b,
+                                    std::uint64_t session,std::uint32_t previous){
+    if(h.type!=Type::stats||h.session!=session||h.generation!=1||h.timestamp_us||h.sequence<=previous||
+        h.payload_size!=WifiFeedback::size||b.size()!=WifiFeedback::size)
+        throw std::invalid_argument("Invalid Wi-Fi feedback header");
+    auto fps=get(b,0,4),delay=get(b,4,4),gap=get(b,8,4);
+    if(fps>240000||delay>10000||gap>10000)throw std::invalid_argument("Invalid Wi-Fi feedback values");
+    return {static_cast<unsigned>(fps),static_cast<unsigned>(delay),static_cast<unsigned>(gap)};
 }
 struct Point { double x; double y; };
 inline Point normalize(double x, double y, double left, double top, double width, double height, unsigned rotation) {

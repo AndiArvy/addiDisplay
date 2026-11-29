@@ -111,18 +111,33 @@ internal static class Program {
                 var elapsed=Stopwatch.StartNew();await server.DisposeAsync();Check(elapsed.Elapsed<TimeSpan.FromSeconds(3),"Shutdown must cancel stalled TLS handshakes");
             }
             native.Stop();
-            if(args.Length>1)await NativeIntegration(identity,Path.GetFullPath(args[1]));
+            if(args.Length>1){
+                string executable=Path.GetFullPath(args[1]);
+                string backend=args.Length>2?args[2]:"auto";
+                await NativeIntegration(identity,executable,backend,adaptive:false);
+                await NativeIntegration(identity,executable,backend,adaptive:true);
+            }
             var report=new {passed=true,checks,transport="TLS 1.2/1.3 on loopback",nativeIntegration=args.Length>1,note="Automated fake-peer and optional synthetic native encoder checks; no phone, LAN firewall change, or optical measurement."};
             File.WriteAllText(Path.Combine(directory,"result.json"),JsonSerializer.Serialize(report,new JsonSerializerOptions {WriteIndented=true}));
             Console.WriteLine($"PASS: {checks} Wi-Fi identity, authentication, discovery, bidirectional transport, exclusion, reconnect and shutdown checks");return 0;
         }catch(Exception error){Console.Error.WriteLine(error);return 1;}
     }
-    private static async Task NativeIntegration(WifiIdentity identity,string executable){
+    private static async Task NativeIntegration(WifiIdentity identity,string executable,string backend,bool adaptive){
         string token=new('b',32);var ready=new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var selected=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var quality=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var recovered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(string argument in new[]{"--token",token,"--test-pattern","--port","0","--control","--quality","wireless","--software-touch"})info.ArgumentList.Add(argument);
+        foreach(string argument in new[]{"--token",token,"--test-pattern","--port","0","--control","--encoder",backend,"--quality",adaptive?"auto":"wireless","--software-touch"})info.ArgumentList.Add(argument);
         using var host=new Process {StartInfo=info};
-        host.OutputDataReceived+=(_,e)=>{if(e.Data?.StartsWith("Listening on loopback:")==true)ready.TrySetResult(int.Parse(e.Data.Split(':')[1].Split(';')[0]));};
+        host.OutputDataReceived+=(_,e)=>{
+            if(e.Data?.StartsWith("Listening on loopback:")==true)ready.TrySetResult(int.Parse(e.Data.Split(':')[1].Split(';')[0]));
+            const string prefix="Encoder: backend=";
+            if(e.Data?.StartsWith(prefix)==true)selected.TrySetResult(e.Data[prefix.Length..].Split(' ')[0]);
+            if(e.Data=="Wi-Fi metrics: rendered_millifps=39000 bitrate_mbps=6")quality.TrySetResult("8 to 6 Mbps");
+            if(e.Data=="Wi-Fi metrics: rendered_millifps=58000 bitrate_mbps=7")recovered.TrySetResult();
+            if(e.Data=="Wi-Fi quality: encoder could not change bitrate")quality.TrySetResult("fixed by driver");
+        };
         host.ErrorDataReceived+=(_,_)=>{};
         host.Start();host.BeginOutputReadLine();host.BeginErrorReadLine();
         try{
@@ -130,13 +145,14 @@ internal static class Program {
             await using var server=new WifiServer(identity,port,token,4,60,(_,_)=>{},IPAddress.Loopback,0,false);
             using var client=await Client(identity,server.ListeningPort);await Authenticate(client,identity.Key);
             byte[] hello=new byte[88];"ADI1"u8.CopyTo(hello);hello[4]=1;hello[6]=1;hello[8]=48;hello[24]=1;hello[28]=1;Encoding.ASCII.GetBytes(token).CopyTo(hello,40);
-            hello[32]=1; // Touch-capable client. Test pattern sessions must stay video-only.
+            hello[32]=adaptive?(byte)3:(byte)1;
             BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(72),2560);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(76),1600);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(80),4);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(84),60);
             await client.WriteAsync(hello);using var limit=new CancellationTokenSource(15000);
-            int video=0,keyframes=0;long previousPts=-1;var flowing=Stopwatch.StartNew();
+            int video=0,keyframes=0,feedbackCount=0;long previousPts=-1;var flowing=Stopwatch.StartNew();
+            ulong session=0;
             // The control socket can be silent throughout video playback. The
             // old five-second hello timeout must not terminate a healthy stream.
-            while(video<3||flowing.Elapsed<TimeSpan.FromSeconds(7)){
+            while(video<3||flowing.Elapsed<TimeSpan.FromSeconds(adaptive?10:7)){
                 byte[] header=new byte[40];await client.ReadExactlyAsync(header,limit.Token);
                 if(!header.AsSpan(0,4).SequenceEqual("ADI1"u8))throw new Exception("Native stream header over TLS");
                 int size=BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(8));if(size<0||size>16*1024*1024)throw new Exception("Unbounded native payload");
@@ -145,7 +161,10 @@ internal static class Program {
                 if(type==11)throw new Exception("Native stream stopped while the authenticated control socket was idle");
                 if(type==6){
                     Check(BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4))==640&&BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(8))==400,"Native negotiated dimensions over TLS");
-                    Check(BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(16))==payload.Length-20,"Test pattern must retain the video-only configuration even when both sides opt into touch");
+                    int csd=BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(16));
+                    Check(csd>0&&csd==payload.Length-(adaptive?24:20),"Legacy Android must keep the original config layout");
+                    if(adaptive)Check(BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(20+csd))==2,"Test-pattern Wi-Fi must negotiate feedback without enabling touch");
+                    session=BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(16));
                 }
                 if(type==7){
                     long pts=BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(32));
@@ -164,10 +183,32 @@ internal static class Program {
                     }
                     video++;
                 }
+                if(adaptive&&session!=0&&feedbackCount<8&&flowing.Elapsed>=TimeSpan.FromSeconds(feedbackCount+1)){
+                    bool congested=feedbackCount<2;
+                    byte[] feedback=new byte[52];
+                    "ADI1"u8.CopyTo(feedback);feedback[4]=1;feedback[6]=9;feedback[8]=12;feedback[28]=1;
+                    BinaryPrimitives.WriteUInt64LittleEndian(feedback.AsSpan(16),session);
+                    BinaryPrimitives.WriteInt32LittleEndian(feedback.AsSpan(24),++feedbackCount);
+                    BinaryPrimitives.WriteUInt32LittleEndian(feedback.AsSpan(40),congested?39000u:58000u);
+                    BinaryPrimitives.WriteUInt32LittleEndian(feedback.AsSpan(44),congested?150u:12u);
+                    BinaryPrimitives.WriteUInt32LittleEndian(feedback.AsSpan(48),congested?180u:20u);
+                    await client.WriteAsync(feedback,limit.Token);
+                }
             }
-            Check(keyframes==1,"Reliable streaming must send the initial keyframe without recurring two-second IDRs");
+            string actualBackend=await selected.Task.WaitAsync(limit.Token);
+            Check(backend=="auto"||actualBackend.Equals(backend,StringComparison.OrdinalIgnoreCase),"Requested hardware encoder must be used");
+            if(adaptive){
+                string change=await quality.Task.WaitAsync(limit.Token);
+                Check(actualBackend!="NVENC"||change=="8 to 6 Mbps","Authenticated feedback must adjust NVENC from 8 to 6 Mbps mid-stream");
+                if(change=="8 to 6 Mbps"){
+                    Check(recovered.Task.IsCompletedSuccessfully,"Stable render feedback must restore one Mbps without reconnecting");
+                    change+=" to 7 Mbps";
+                }
+                Console.WriteLine($"{actualBackend} Wi-Fi Auto: {change}");
+            }
+            else Check(actualBackend=="NVENC"?keyframes==1:keyframes>=1,"Reliable streaming must start with an independent keyframe and avoid recurring NVENC IDRs");
             byte[] stop=new byte[40];"ADI1"u8.CopyTo(stop);stop[4]=1;stop[6]=11;await client.WriteAsync(stop);
-            Check(video>=3&&flowing.Elapsed>=TimeSpan.FromSeconds(7),"Synthetic NVENC video must survive an idle control channel past the hello timeout");
+            Check(video>=3&&flowing.Elapsed>=TimeSpan.FromSeconds(7),"Synthetic video must survive an idle control channel past the hello timeout");
             bool stopped=false;
             while(!stopped){
                 byte[] header=new byte[40];await client.ReadExactlyAsync(header,limit.Token);

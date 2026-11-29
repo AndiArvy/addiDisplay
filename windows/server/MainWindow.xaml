@@ -30,7 +30,7 @@
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom">
      <RadioButton x:Name="AboutNav" GroupName="Page" Tag="About" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="About addiDisplay" AutomationProperties.Name="About addiDisplay"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/><TextBlock x:Name="AboutLabel" Text="About" Margin="12,0,0,0" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></StackPanel></RadioButton>
-     <TextBlock x:Name="VersionLabel" Text="Preview · 0.7.4" Foreground="{DynamicResource Muted}" FontSize="12" Margin="12,8,0,0"/>
+     <TextBlock x:Name="VersionLabel" Foreground="{DynamicResource Muted}" FontSize="12" Margin="12,8,0,0"/>
     </StackPanel>
    </DockPanel>
   </Border>
@@ -60,7 +60,8 @@
                 Style="{StaticResource PrimaryButton}"/>
         <Button x:Name="StartButton" Content="Resume connection" Click="Start_Click" Visibility="Collapsed" Margin="0,0,8,0"
                 Style="{StaticResource PrimaryButton}"/>
-        <Button x:Name="StopButton" Content="Pause connection" Click="Stop_Click"/>
+        <Button x:Name="StopButton" Content="Pause connection" Click="Stop_Click" Margin="0,0,8,0"/>
+        <Button Content="Connection guide" Click="ConnectionGuide_Click"/>
        </WrapPanel>
        <TextBlock x:Name="PendingChanges" Text="Applying display settings briefly restarts the connection." Style="{StaticResource Description}" Visibility="Collapsed"/>
       </StackPanel></Border>
@@ -76,7 +77,7 @@
         <TextBlock Text="In addiDisplay on Android, choose Wi-Fi and scan this QR. Keep the QR private." Style="{StaticResource Description}"/>
         <Button Content="Copy pairing code" Click="WifiCopy_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
        </StackPanel>
-       <Expander Header="Network and firewall" Margin="0,10,0,0"><StackPanel>
+       <Expander x:Name="WifiNetworkOptions" Header="Network and firewall" Margin="0,10,0,0"><StackPanel>
         <TextBlock x:Name="WifiHelp" Style="{StaticResource Description}"/>
         <Label Content="PC network _address" Target="{Binding ElementName=WifiAddress}" Foreground="{DynamicResource Muted}" Padding="0,12,0,8"/>
         <ComboBox x:Name="WifiAddress" AutomationProperties.Name="PC network address" SelectionChanged="WifiAddressChanged"/>
@@ -109,15 +110,17 @@
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>
        <TextBlock Text="Performance" Style="{StaticResource SectionTitle}"/>
-       <UniformGrid Columns="3">
+       <UniformGrid x:Name="PerformanceMetrics" Columns="3">
         <StackPanel><TextBlock Text="Target FPS" Foreground="{DynamicResource Muted}"/><TextBlock x:Name="TargetFps" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,0"/></StackPanel>
         <StackPanel><TextBlock Text="Sent FPS" Foreground="{DynamicResource Muted}"/><TextBlock x:Name="ActualFps" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,0"/></StackPanel>
-        <StackPanel><TextBlock Text="Unique capture FPS" Foreground="{DynamicResource Muted}"/><TextBlock x:Name="CapturedFps" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,0"/></StackPanel>
+        <StackPanel><TextBlock Text="Unique capture FPS" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/><TextBlock x:Name="CapturedFps" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,0"/></StackPanel>
+        <StackPanel x:Name="AndroidFpsMetric" Visibility="Collapsed"><TextBlock Text="Android rendered FPS" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/><TextBlock x:Name="AndroidRenderFps" Text="—" FontSize="26" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="0,4,0,0"/></StackPanel>
        </UniformGrid>
        <Expander Header="Performance details" Margin="0,16,0,0"><StackPanel>
         <TextBlock x:Name="ActiveTarget" Text="No active stream" Style="{StaticResource Description}"/>
         <TextBlock x:Name="EncodingDetail" Text="No active encoder" Style="{StaticResource Description}"/>
-        <TextBlock Text="Sent FPS includes repeated frames. Unique capture FPS counts new images from Windows; it may be lower when the desktop is still. These values do not measure Android refresh rate or latency." Style="{StaticResource Description}"/>
+        <TextBlock x:Name="WifiQualityStatus" Style="{StaticResource Description}"/>
+        <TextBlock Text="Sent FPS includes repeated frames. Unique capture FPS counts new Windows images. Android rendered FPS comes from the Android video decoder's render callbacks over Wi-Fi." Style="{StaticResource Description}"/>
        </StackPanel></Expander>
       </StackPanel></Border>
      </StackPanel>
@@ -153,13 +156,36 @@
       </StackPanel></Border>
      </StackPanel>
      <StackPanel x:Name="DiagnosticsPage" Visibility="Collapsed">
+      <Border Style="{StaticResource CardStyle}"><StackPanel>
+       <TextBlock Text="Connection guide" Style="{StaticResource SectionTitle}"/>
+       <TextBlock Text="Check this PC and get the next step for your connection method." Style="{StaticResource Description}"/>
+       <Label Content="Connection _method" Target="{Binding ElementName=GuideMethod}" Padding="0,12,0,8"/>
+       <ComboBox x:Name="GuideMethod" SelectionChanged="GuideMethod_Changed" HorizontalAlignment="Left" MinWidth="180" AutomationProperties.Name="Guide connection method">
+        <ComboBoxItem Content="USB accessory"/><ComboBoxItem Content="ADB"/><ComboBoxItem Content="Wi-Fi"/>
+       </ComboBox>
+       <TextBlock x:Name="GuideSummary" Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite"/>
+       <ItemsControl x:Name="GuideResults" Margin="0,8,0,0">
+        <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,8,0,0">
+         <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+         <TextBlock Text="{Binding Instructions}" Style="{StaticResource Description}"/>
+        </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+       <WrapPanel Margin="0,12,0,0">
+        <Button Content="Run checks" Click="RunGuide_Click" Margin="0,0,8,8"/>
+        <Button x:Name="GuideDisplay" Content="Install display driver" Click="GuideDisplay_Click" Visibility="Collapsed" Margin="0,0,8,8"/>
+        <Button x:Name="GuideUsb" Content="Enable USB accessory" Click="GuideUsb_Click" Visibility="Collapsed" Margin="0,0,8,8"/>
+        <Button x:Name="GuideAdb" Content="Get Android Platform Tools" Click="OpenAboutLink_Click" Tag="https://developer.android.com/tools/releases/platform-tools" Visibility="Collapsed" Margin="0,0,8,8"/>
+        <Button Content="Open connection" Click="OpenGuideConnection_Click" Margin="0,0,8,8"/>
+        <Button x:Name="ExportGuide" Content="Save diagnostic report" Click="ExportGuide_Click" IsEnabled="False" Margin="0,0,0,8"/>
+       </WrapPanel>
+      </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Connection diagnostics" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="DiagnosticState" Text="No active session"/><TextBlock x:Name="DiagnosticDetail" Style="{StaticResource Description}"/><TextBlock Text="Check the USB cable, unlock the Android device, and approve any permission prompt. For ADB connections, allow USB debugging. For direct USB, check the accessory service in Settings." Style="{StaticResource Description}" Margin="0,16,0,0"/><Button Content="Refresh devices" Click="Refresh_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
-      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Session logs" Style="{StaticResource SectionTitle}"/><TextBlock Text="Logs contain connection events, encoder output, and detailed errors. Include them when reporting a problem." Style="{StaticResource Description}"/><Button Content="Open session logs" Click="Logs_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
+      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Session logs" Style="{StaticResource SectionTitle}"/><TextBlock Text="Use the diagnostic report for sharing. Raw logs may include device identifiers, paths, and network addresses." Style="{StaticResource Description}"/><Button Content="Open session logs" Click="Logs_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
      </StackPanel>
      <StackPanel x:Name="AboutPage" Visibility="Collapsed">
       <Border Style="{StaticResource CardStyle}"><StackPanel>
        <TextBlock Text="addiDisplay" FontSize="26" FontWeight="SemiBold"/>
-       <TextBlock Text="Personal preview · Version 0.7.4" Style="{StaticResource Description}"/>
+       <TextBlock x:Name="AboutVersion" Style="{StaticResource Description}"/>
        <TextBlock Text="Extend your Windows desktop to Android over USB or encrypted local Wi-Fi." Margin="0,20,0,0"/>
        <TextBlock Text="Enable touch input in Windows Settings. The FPS overlay can be enabled in Android Settings." Style="{StaticResource Description}"/>
        <TextBlock Text="Closing addiDisplay stops the active stream. Minimize the window to keep streaming." Style="{StaticResource Description}" Margin="0,16,0,0"/>

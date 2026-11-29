@@ -28,6 +28,7 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Methods = ["usb", "adb", "wifi"];
     private static readonly Version MinimumAndroidVersion = new(0, 7, 2);
+    private static readonly Version BundledAndroidVersion = new(0, 7, 4);
     private static readonly int[] FrameRates = [60, 90, 120];
     private static readonly ModeChoice[] AutoModes = [
         new("native", "Native", 1, 0, 0), new("half", "Half", 2, 0, 0), new("quarter", "Quarter", 4, 0, 0)
@@ -49,6 +50,9 @@ public partial class MainWindow : Window
     public MainWindow(string[] args)
     {
         InitializeComponent();
+        string? appVersion = typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
+        VersionLabel.Text = $"Preview · {appVersion}";
+        AboutVersion.Text = $"Personal preview · Version {appVersion}";
         adb = FindAdb();
         DashboardNav.IsChecked = true;
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
@@ -77,10 +81,10 @@ public partial class MainWindow : Window
         requestedSerial = args.Contains("--auto-start") ? Option("--serial") : null;
         Transport.ItemsSource = new[] { "USB accessory", "ADB", "Wi-Fi" };
         Transport.SelectedIndex = Array.IndexOf(Methods, method);
-        Quality.ItemsSource = QualityChoice.All;
         FrameRate.ItemsSource = FrameRates.Select(fps => $"{fps} fps").ToArray();
         RestoreProfile(method);
-        if (Option("--quality") is string quality) Quality.SelectedItem = QualityChoice.ForKey(quality);
+        if (Option("--quality") is string quality && (IsWifi || quality != "auto"))
+            Quality.SelectedItem = QualityChoice.ForKey(quality);
         if (args.Contains("--auto-start"))
         {
             if (Option("--resolution") is string resolution) SelectResolution(AutoModes, resolution);
@@ -90,7 +94,12 @@ public partial class MainWindow : Window
         SaveProfile();
         SyncDeviceCard();
 
-        Loaded += async (_, _) => { watcher.Start(); await RunConnectionAsync(); };
+        Loaded += async (_, _) =>
+        {
+            if (!File.Exists(settingsPath) && !args.Contains("--auto-start")) OpenConnectionGuide();
+            watcher.Start();
+            await RunConnectionAsync();
+        };
         watcher.Tick += async (_, _) => await WatchConnectionAsync();
         Closing += OnClosing;
     }
@@ -173,12 +182,13 @@ public partial class MainWindow : Window
 
     private void RestoreProfile(string method)
     {
-        var profile = profiles.GetValueOrDefault(method) ?? new(null, "native", 60, method == "wifi" ? "wireless" : "balanced");
+        var profile = profiles.GetValueOrDefault(method) ?? new(null, "native", 60, method == "wifi" ? "auto" : "balanced");
         refreshing = true;
+        Quality.ItemsSource = method == "wifi" ? QualityChoice.All : QualityChoice.All.Where(choice => choice.Key != "auto").ToArray();
         Devices.ItemsSource = null;
         SelectResolution(AutoModes, profile.Resolution);
         FrameRate.SelectedIndex = Math.Max(0, Array.IndexOf(FrameRates, profile.Fps));
-        Quality.SelectedItem = QualityChoice.ForKey(profile.Quality);
+        Quality.SelectedItem = QualityChoice.ForKey(method != "wifi" && profile.Quality == "auto" ? "balanced" : profile.Quality);
         refreshing = false;
     }
 
@@ -452,11 +462,17 @@ public partial class MainWindow : Window
         {
             var package = await Adb(serial, ["shell", "dumpsys", "package", "dev.addidisplay"]);
             var version = Regex.Match(package, @"(?m)^\s*versionName=(\S+)");
-            if (!Version.TryParse(version.Groups[1].Value, out var installedVersion) || installedVersion < MinimumAndroidVersion)
+            bool bundled = File.Exists(apk);
+            if (!Version.TryParse(version.Groups[1].Value, out var installedVersion)
+                || installedVersion < (bundled ? BundledAndroidVersion : MinimumAndroidVersion))
             {
-                if (!File.Exists(apk)) throw new FileNotFoundException("Extract the complete addiDisplay package to get its Android APK.");
+                if (!bundled) throw new FileNotFoundException("Extract the complete addiDisplay package to get its Android APK.");
                 Status.Text = "Installing addiDisplay on Android…";
-                await Adb(serial, ["install", "-r", apk], 30000);
+                try { await Adb(serial, ["install", "-r", apk], 30000); }
+                catch (Exception error) when (installedVersion != null && installedVersion >= MinimumAndroidVersion)
+                {
+                    SessionLog.Write("ADB app update could not be installed; continuing with the compatible Android app. " + error.Message);
+                }
             }
         }
 
@@ -550,8 +566,28 @@ public partial class MainWindow : Window
         if (line.StartsWith("Encoder: "))
         {
             var encoding = Regex.Match(line, @"quality=(\w+) bitrate_mbps=(\d+)");
+            var backend = Regex.Match(line, @"backend=(NVENC|Intel|AMD)\b");
             if (encoding.Success)
-                EncodingDetail.Text = $"Image quality: {QualityChoice.ForKey(encoding.Groups[1].Value).Label} · target {encoding.Groups[2].Value} Mbps";
+            {
+                encoderBackend = backend.Success ? backend.Groups[1].Value : null;
+                activeQuality = QualityChoice.ForKey(encoding.Groups[1].Value).Key;
+                ShowEncodingDetail(int.Parse(encoding.Groups[2].Value, CultureInfo.InvariantCulture));
+            }
+        }
+        if (IsWifi && line.StartsWith("Wi-Fi quality: "))
+        {
+            WifiQualityStatus.Text = line.EndsWith("feedback unavailable")
+                ? "Update the Android app to enable automatic quality and Android FPS."
+                : "This graphics driver is keeping the current bitrate for this session.";
+        }
+        if (IsWifi && line.StartsWith("Wi-Fi metrics: "))
+        {
+            var feedback = Regex.Match(line, @"rendered_millifps=(\d+) bitrate_mbps=(\d+)");
+            if (feedback.Success)
+            {
+                AndroidRenderFps.Text = (double.Parse(feedback.Groups[1].Value, CultureInfo.InvariantCulture) / 1000).ToString("F1");
+                ShowEncodingDetail(int.Parse(feedback.Groups[2].Value, CultureInfo.InvariantCulture));
+            }
         }
         var dimensions = Regex.Match(line, @"Device: native_width=(\d+) native_height=(\d+)");
         if (dimensions.Success)
@@ -636,7 +672,9 @@ public partial class MainWindow : Window
         finally { stoppingHost = false; }
     }
 
-    private async void InstallDriver_Click(object sender, RoutedEventArgs e)
+    private async void InstallDriver_Click(object sender, RoutedEventArgs e) => await InstallDisplayAsync();
+
+    private async Task InstallDisplayAsync()
     {
         if (busy) return;
         bool installed = await RunSetupAsync("Installing the Windows display driver…", "install-display.ps1",

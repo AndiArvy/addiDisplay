@@ -2,7 +2,6 @@ package dev.addidisplay
 
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
-import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Handler
 import android.os.HandlerThread
@@ -55,12 +54,14 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
         require(token.length == 32 && token.all { it in "0123456789abcdefABCDEF" }) { "Start the connection from Windows first" }
         val b = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN)
         b.put(token.toByteArray(Charsets.US_ASCII)).putInt(profile.nativeWidth).putInt(profile.nativeHeight).putInt(profile.divisor).putInt(profile.fps)
-        return StreamWire.encode(1,0,1,1,b.array(),StreamWire.NATIVE_TOUCH.toLong())
+        val features=StreamWire.NATIVE_TOUCH or (if(usbConnection?.name=="wifi-tls") StreamWire.WIFI_FEEDBACK else 0)
+        return StreamWire.encode(1,0,1,1,b.array(),features.toLong())
     }
     private fun receive() {
         var codec: MediaCodec? = null
         var drain: Thread? = null
         var renderCallbacks:HandlerThread? = null
+        var feedbackWorker:ScheduledThreadPoolExecutor? = null
         val decoded = AtomicLong(0)
         val latestQueuedPts=AtomicLong(0)
         val scheduleLeadTotal=AtomicLong(0)
@@ -75,6 +76,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
         val decoderInputMax=AtomicLong(0)
         var arrivalDelayTotal=0L
         var arrivalDelayMax=0L
+        val recentArrivalDelay=AtomicLong(0)
         val rendered=RenderTiming(presentation.periodNs)
         var received = 0L
         var start = System.nanoTime()
@@ -101,14 +103,10 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
             require(width == profile.width && height == profile.height && fps == profile.fps && csdSize > 0 &&
                 (extensionSize==0L||extensionSize==4L)) { "Unexpected stream mode" }
             val csd = ByteArray(csdSize); b.get(csd)
-            val touchEnabled=b.remaining()==4 && (b.int and StreamWire.NATIVE_TOUCH) != 0
-            val candidates = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.filter { info ->
-                !info.isEncoder && !info.isAlias && info.isHardwareAccelerated && info.supportedTypes.contains("video/hevc") &&
-                    info.getCapabilitiesForType("video/hevc").let { caps ->
-                        !caps.isFeatureRequired(MediaCodecInfo.CodecCapabilities.FEATURE_SecurePlayback) &&
-                        !caps.isFeatureRequired(MediaCodecInfo.CodecCapabilities.FEATURE_TunneledPlayback)
-                    }
-            }.sortedByDescending { it.getCapabilitiesForType("video/hevc").isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency) }
+            val features=if(b.remaining()==4) b.int else 0
+            val touchEnabled=features and StreamWire.NATIVE_TOUCH != 0
+            val feedbackEnabled=connection.name=="wifi-tls" && features and StreamWire.WIFI_FEEDBACK != 0
+            val candidates = CapabilityProbe.hevcDecoders
             require(candidates.isNotEmpty()) { "No hardware HEVC decoder found" }
             var selectedDecoder:MediaCodec?=null
             val failures=mutableListOf<String>()
@@ -169,8 +167,21 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
             },"addi-video-output").also { it.start() }
             if(running && touchEnabled)touchSender=TouchSender(connection,config.session,config.generation)
             status("Connected via ${when(connection.name){"usb-accessory"->"USB accessory";"wifi-tls"->"Wi-Fi (encrypted)";else->"ADB"}}: ${profile.label}",true)
+            rendered.sample(System.nanoTime())
+            var feedbackSequence=0
+            feedbackWorker=ScheduledThreadPoolExecutor(1){work->Thread(work,"addi-stream-metrics").apply {isDaemon=true}}.also { worker->
+                worker.scheduleWithFixedDelay({
+                    if(running){
+                        val sample=rendered.sample(System.nanoTime())
+                        onFps(sample.fps)
+                        if(feedbackEnabled)try {
+                            connection.write(StreamWire.wifiFeedback(config.session,++feedbackSequence,config.generation,
+                                sample.fps,recentArrivalDelay.getAndSet(0),sample.gapNs))
+                        } catch(error:Exception){if(running) android.util.Log.w("addiDisplay","Wi-Fi metrics upload ended",error)}
+                    }
+                },1,1,TimeUnit.SECONDS)
+            }
             var sequence = config.sequence
-            var lastStats=System.nanoTime();var lastDecoded=0L
             while (running) {
                 val packet = StreamWire.read(input)
                 if(packet.type==11){status("Windows stopped the display.",false);break}
@@ -183,6 +194,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                 presentation.noteArrival(packet.pts,arrived)
                 val arrivalDelay=presentation.relativeDelayNs(packet.pts,arrived)
                 arrivalDelayTotal+=arrivalDelay;arrivalDelayMax=maxOf(arrivalDelayMax,arrivalDelay)
+                if(feedbackEnabled)recentArrivalDelay.accumulateAndGet(arrivalDelay,::maxOf)
                 if(decoderCredits!=null){
                     while(running&&!decoderCredits.tryAcquire(10,TimeUnit.MILLISECONDS)){
                         drainFailure.get()?.let {throw IllegalStateException("Decoder stopped",it)}
@@ -203,10 +215,6 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                     latestQueuedPts.set(packet.pts)
                 } finally { if(!queued)decoderCredits?.release() }
                 received++
-                val now=System.nanoTime()
-                if(now-lastStats>=1_000_000_000L){
-                    val count=decoded.get();onFps((count-lastDecoded)/((now-lastStats)/1e9));lastDecoded=count;lastStats=now
-                }
                 if (received % 120L == 0L) {
                     val elapsed = (System.nanoTime()-start)/1e9
                     val report = JSONObject().put("profile",profile.id).put("codec",codecName).put("received",received)
@@ -232,6 +240,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
         } catch (e: Exception) { if (running) { failureMessage = if(e is java.io.EOFException) "Windows closed the connection. Reconnect or restart the Windows host." else (e.message ?: e.toString()); status("Connection stopped: $failureMessage",false) } }
         finally {
             running = false
+            feedbackWorker?.shutdownNow()
             val sender=touchSender
             touchSender=null
             sender?.finish()

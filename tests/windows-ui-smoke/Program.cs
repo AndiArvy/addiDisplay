@@ -44,6 +44,7 @@ internal static class Program {
         void Field(string name,object value)=>typeof(MainWindow).GetField(name,BindingFlags.NonPublic|BindingFlags.Instance)!.SetValue(window,value);
         Field("settingsPath",Path.Combine(output,"fixture-settings.json"));
         Field("settings",new SavedSettings());
+        Field("profiles",new Dictionary<string,DisplayPreferences>());
         Named<ComboBox>("Quality").SelectedIndex=0;
         Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Quality=="balanced","Old saved settings must retain the previous quality");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.AllowPublicWifi,"Legacy settings must keep Public firewall access opt-in");
@@ -175,10 +176,22 @@ internal static class Program {
         Check(Named<Border>("WiredCard").Visibility==Visibility.Collapsed,"Wi-Fi does not need a USB device selector");
         Check(!Named<Button>("WifiPairButton").IsEnabled&&Named<StackPanel>("WifiPairingPanel").Visibility==Visibility.Collapsed,"Pairing secrets must stay hidden until a server is started and QR requested");
         Check(QualityChoice.ForKey("wireless").BitrateMbps(3200)==12&&QualityChoice.ForKey("wireless").BitrateMbps(1600)==8,"Wi-Fi bitrate must match the native host");
+        Invoke("RestoreProfile","wifi");
+        Check(((QualityChoice)Named<ComboBox>("Quality").SelectedItem).Key=="auto","New Wi-Fi profiles must default to automatic quality");
+        Field("host",owner);
+        Invoke("ProcessLine","Encoder: backend=NVENC slots=4 quality=auto bitrate_mbps=8",false,owner);
+        Invoke("ProcessLine","Wi-Fi metrics: rendered_millifps=57700 bitrate_mbps=6",false,owner);
+        Check(Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F1")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),
+            "The Wi-Fi dashboard must display Android callback FPS and the updated target");
+        Invoke("ResetMetrics");
+        Check(Named<TextBlock>("AndroidRenderFps").Text=="—","Reconnect must clear Android callback FPS");
+        Field("host",null!);
         Named<RadioButton>("DashboardNav").IsChecked=true;
         Capture("dashboard-wifi",640,520);
         Named<ListBox>("Transport").SelectedIndex=1;Invoke("UpdateButtons");
         Check(Named<Border>("WifiCard").Visibility==Visibility.Collapsed,"Wi-Fi controls must hide in USB modes");
+        Invoke("RestoreProfile","adb");
+        Check(!Named<ComboBox>("Quality").Items.Cast<QualityChoice>().Any(choice=>choice.Key=="auto"),"Automatic quality must be limited to Wi-Fi");
         VerifyIdleDiscovery(window, output);
         Console.WriteLine("PASS: background discovery keeps controls and layout stable, pause before attach, protocol switching controls, USB setup, Wi-Fi pairing, display presets, FPS, error recovery, navigation, compact/wide layouts and DPI fixtures.");
         return 0;
@@ -223,6 +236,20 @@ internal static class Program {
                 await Task.Delay(400, timeout.Token);
                 if (((TextBlock)window.FindName("Badge")).Text != "Paused")
                     throw new InvalidOperationException("An in-flight device scan overwrote Pause.");
+
+                var method = (ComboBox)window.FindName("GuideMethod");
+                method.SelectedIndex = 1;
+                var runGuide = (Task)typeof(MainWindow).GetMethod("RunGuideAsync", flags)!.Invoke(window, null)!;
+                await runGuide.WaitAsync(timeout.Token);
+                var export = (Button)window.FindName("ExportGuide");
+                if (!export.IsEnabled)
+                    throw new InvalidOperationException("Connection checks must enable diagnostic export.");
+                var json = (string)typeof(MainWindow).GetMethod("GuideReport", flags)!.Invoke(window, null)!;
+                using var report = System.Text.Json.JsonDocument.Parse(json);
+                var checks = report.RootElement.GetProperty("checks").EnumerateArray();
+                if (!checks.Any(check => check.GetProperty("check").GetString() == "adb" && check.GetProperty("state").GetString() == "permission")
+                    || json.Contains("Test_Android") || json.Contains("fixture") || json.Contains("addi-host.exe"))
+                    throw new InvalidOperationException("Connection guide must explain ADB authorization and export only allowlisted check results.");
             }
             catch (Exception error) { failure = error; }
             finally { timer.Stop(); frame.Continue = false; }

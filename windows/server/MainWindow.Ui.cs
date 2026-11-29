@@ -14,6 +14,7 @@ public partial class MainWindow {
     private ConnectionState connectionState;
     private string? activeResolution,activeDevice;
     private int activeFps;
+    private string? encoderBackend, activeQuality;
     private bool IsHostRunning => host is { HasExited: false };
     private bool HasChanges => SelectedMode.Key != activeResolution || SelectedFps != activeFps ||
         SelectedQuality.Key != settings.Quality || SelectedDevice?.Serial != activeDevice;
@@ -76,6 +77,8 @@ public partial class MainWindow {
         WifiResetButton.IsEnabled = !busy;
         WifiFirewallButton.IsEnabled = !busy;
         WifiCard.Visibility = IsWifi ? Visibility.Visible : Visibility.Collapsed;
+        AndroidFpsMetric.Visibility = IsWifi ? Visibility.Visible : Visibility.Collapsed;
+        PerformanceMetrics.Columns = IsWifi ? 4 : 3;
         WiredCard.Visibility = IsWifi ? Visibility.Collapsed : Visibility.Visible;
         InstallDriverButton.IsEnabled = !busy;
         InstallTouchButton.IsEnabled = !busy;
@@ -128,9 +131,26 @@ public partial class MainWindow {
     private void UpdateQualityHint(){
         var choice=SelectedQuality;
         string bitrate=Resolution.SelectedItem is ModeChoice {Width:>0} mode?$"Target {choice.BitrateMbps(mode.Width)} Mbps. ":"Bitrate adapts to the selected resolution. ";
-        QualityHint.Text=bitrate+(choice.Key=="wireless"?"Wi-Fi uses a lower bitrate for a steadier wireless connection. For more detail, try Balanced or High after testing your network.":"Higher quality keeps more detail during motion and uses more bandwidth. If smoothness suffers, lower quality or FPS.");
+        QualityHint.Text=choice.Key switch {
+            "auto"=>"Adjusts bitrate as Wi-Fi conditions change. Requires current Android and graphics drivers.",
+            "wireless"=>bitrate+"Uses a lower, fixed bitrate for a steadier wireless connection.",
+            _=>bitrate+"Higher quality keeps more detail during motion and uses more bandwidth."
+        };
     }
-    private void ResetMetrics(){ActualFps.Text="—";CapturedFps.Text="—";TargetFps.Text="—";ActiveTarget.Text="No active stream";EncodingDetail.Text="No active encoder";}
+    private void ShowEncodingDetail(int bitrate)
+    {
+        var quality = QualityChoice.ForKey(activeQuality).Label;
+        EncodingDetail.Text = encoderBackend is null
+            ? $"{quality} · {bitrate} Mbps target"
+            : $"{encoderBackend} HEVC · {quality} · {bitrate} Mbps target";
+    }
+    private void ResetMetrics(){
+        ActualFps.Text=CapturedFps.Text=AndroidRenderFps.Text=TargetFps.Text="—";
+        WifiQualityStatus.Text="";
+        ActiveTarget.Text="No active stream";
+        EncodingDetail.Text="No active encoder";
+        encoderBackend=activeQuality=null;
+    }
     private void Navigation_Checked(object sender,RoutedEventArgs e){
         if(DashboardPage==null)return;
         string page=(string)((RadioButton)sender).Tag;

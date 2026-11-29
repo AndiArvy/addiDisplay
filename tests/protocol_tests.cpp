@@ -3,6 +3,7 @@
 #include "modes.hpp"
 #include "quality.hpp"
 #include "frame_timeline.hpp"
+#include "hevc.hpp"
 #include <iostream>
 #include <string>
 #include <limits>
@@ -41,6 +42,32 @@ int main() {
         check(addi::qualityBitrate("wireless",3200)==12000000u);
         check(addi::qualityBitrate("wireless",1600)==8000000u);
         check(addi::qualityBitrate("wireless",2000)==8000000u);
+        check(addi::qualityBitrate("auto",3200)==12000000u);
+        addi::WifiQuality autoQuality(3200);
+        check(autoQuality.update(12,60,40000,120,200)==12);
+        check(autoQuality.update(12,60,40000,120,200)==9);
+        for(int i=0;i<12;++i)check(autoQuality.update(9,60,30000,8,110)==9);
+        for(int i=0;i<5;++i)check(autoQuality.update(9,60,59000,8,25)==9);
+        check(autoQuality.update(9,60,59000,8,25)==10);
+        check(autoQuality.update(4,60,40000,120,200)==4);
+        check(autoQuality.update(4,60,40000,120,200)==4);
+        std::array<unsigned char,12> feedback{};
+        addi::put(feedback,0,59940,4);addi::put(feedback,4,120,4);addi::put(feedback,8,200,4);
+        addi::Header feedbackHeader{addi::Type::stats,12,53,2,1,0};
+        auto metrics=addi::readWifiFeedback(feedbackHeader,feedback,53,1);
+        check(metrics.renderedMilliFps==59940&&metrics.arrivalDelayMs==120&&metrics.renderGapMs==200);
+        rejects([&]{addi::readWifiFeedback(feedbackHeader,feedback,53,2);});
+        rejects([&]{addi::readWifiFeedback(feedbackHeader,feedback,54,1);});
+        rejects([&]{addi::readWifiFeedback(feedbackHeader,std::span(feedback).first(8),53,1);});
+        addi::put(feedback,0,240001,4);
+        rejects([&]{addi::readWifiFeedback(feedbackHeader,feedback,53,1);});
+        const std::vector<unsigned char> accessUnit={
+            0,0,0,1,64,1,8, 0,0,1,66,1,7, 0,0,0,1,68,1,6, 0,0,1,38,1,5
+        };
+        auto hevc=addi::readHevcAnnexB(accessUnit);
+        check(hevc.annexB&&hevc.randomAccess&&hevc.configuration().size()==21);
+        check(!addi::readHevcAnnexB(std::span(accessUnit).subspan(1,2)).annexB);
+        check(addi::readHevcAnnexB(std::span(accessUnit).first(15)).configuration().empty());
         std::array<std::uint8_t,16> modeRequest{};
         addi::put(modeRequest,0,3200,4);addi::put(modeRequest,4,2136,4);
         for(unsigned scale:{1u,2u,4u})for(unsigned fps:{60u,90u,120u}){
