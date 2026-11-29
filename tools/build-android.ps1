@@ -1,6 +1,7 @@
-param([string]$JavaHome = 'C:\Program Files\Zulu\zulu-17',[switch]$BuildTests)
+param([string]$JavaHome = $env:JAVA_HOME,[switch]$BuildTests)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+if (-not $JavaHome) { $JavaHome = 'C:\Program Files\Zulu\zulu-17' }
 $env:JAVA_HOME = $JavaHome
 $env:ANDROID_HOME = Join-Path $root '.tools\android-sdk'
 $env:ANDROID_USER_HOME = Join-Path $root '.tools\android-user'

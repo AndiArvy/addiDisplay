@@ -14,5 +14,5 @@ if(-not $cert){throw 'Existing addiDisplay development signing certificate is re
 Export-Certificate -Cert $cert -FilePath (Join-Path $package 'addiDisplay.cer') | Out-Null
 & "$kit\bin\10.0.26100.0\x64\signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint /s My (Join-Path $package 'AddiUsb.cat')
 if($LASTEXITCODE -ne 0){throw 'USB catalog signing failed'}
-[pscustomobject]@{thumbprint=$cert.Thumbprint;subject=$cert.Subject;package=$package;built=(Get-Date).ToString('o')} | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $package 'signing.json')
+[pscustomobject]@{thumbprint=$cert.Thumbprint;subject=$cert.Subject;built=(Get-Date).ToString('o')} | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $package 'signing.json')
 Write-Output "Prepared direct USB package: $package"

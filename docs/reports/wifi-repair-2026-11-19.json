@@ -21,13 +21,11 @@
                           "actualRulesChangedOnlyAfterApproval":  true
                       },
     "network":  {
-                    "pcAddress":  "192.168.1.20",
-                    "phoneAddress":  "192.168.1.17",
+                    "localAddressesRedacted":  true,
                     "prefixLength":  24,
                     "windowsWifiCategory":  "Public",
                     "categoryChanged":  false,
                     "establishedTcpLocalPort":  27184,
-                    "establishedTcpRemoteAddress":  "192.168.1.17",
                     "udpDiscoveryReplyReceivedOnPhone":  true,
                     "adbReverseMappingsPresent":  false
                 },

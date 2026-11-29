@@ -20,5 +20,5 @@ if($LASTEXITCODE -ne 0){throw 'Binary signing failed'}
 if($LASTEXITCODE -ne 0){throw 'Catalog creation failed'}
 & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint /s My (Join-Path $package 'AddiDisplay.cat')
 if($LASTEXITCODE -ne 0){throw 'Catalog signing failed'}
-[pscustomobject]@{thumbprint=$cert.Thumbprint;subject=$cert.Subject;package=$package;built=(Get-Date).ToString('o')} | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $package 'signing.json')
+[pscustomobject]@{thumbprint=$cert.Thumbprint;subject=$cert.Subject;built=(Get-Date).ToString('o')} | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $package 'signing.json')
 Write-Output "Validated, test-signed package ready: $package"
