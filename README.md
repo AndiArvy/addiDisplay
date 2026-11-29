@@ -2,9 +2,9 @@
 
 Choose **USB accessory**, **ADB**, or **Wi-Fi** directly in the Windows Dashboard. The selected method starts automatically, and you can switch methods while a display is active. On Android, the same choices are visible on the connection screen.
 
-USB and local Wi-Fi extended-desktop app for this Windows PC and Android. The 0.7.2 package is `out/app/addiDisplay-0.7.2-win-x64.zip`, with `addiDisplay.exe` and `addiDisplay.apk` in the same folder.
+USB and local Wi-Fi extended-desktop app for this Windows PC and Android. The 0.7.3 package is `out/app/addiDisplay-0.7.3-win-x64.zip`, with Windows 0.7.3 and the compatible Android 0.7.2 APK.
 
-**Native HID multi-touch preview** supports up to ten fingers on a Windows test system that can load the bundled development-signed kernel driver. It is opt-in under Windows Settings. See the [setup and device test guide](docs/native-touch-testing.md).
+Enable touch input in Windows Settings and choose **Windows touch (driver-free)** to use up to ten fingers on the virtual monitor. **HID touchscreen** remains available for testing the bundled development driver on compatible Windows systems. See the [setup and device test guide](docs/native-touch-testing.md).
 
 Windows and Android support encrypted Wi-Fi, direct Android Open Accessory/WinUSB, and ADB connections. The bounded encoder pipeline, speed-oriented 120 FPS profile, and [Android profile persistence fix](docs/android-profile-fix-2026-10-30.md) remain enabled.
 
@@ -63,7 +63,7 @@ python tools/bootstrap.py
 powershell -ExecutionPolicy Bypass -File tools/build-apps.ps1
 ```
 
-To prepare this build alongside an open existing app, add `-DestinationDirectory out/app/addiDisplay-0.7.2`. Run `tools/test-wireless.ps1` for the local TLS/native-encoder, Java, and Windows UI regression checks.
+To prepare this build alongside an open existing app, add `-DestinationDirectory out/app/addiDisplay-0.7.3`. Run `tools/test-wireless.ps1` for the local TLS/native-encoder, Java, and Windows UI regression checks.
 
 The package is assembled under `out/app/addiDisplay`. `build-windows.ps1` runs protocol/mode/contact validation. `addiDisplay.exe --self-test` checks device-derived Windows option models without opening a window. No screen captures or visual inspection are part of the current validation workflow.
 

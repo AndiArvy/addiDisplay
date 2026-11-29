@@ -87,7 +87,7 @@ private:
     Channel& channel_;
     std::thread worker_;
 public:
-    SessionControl(Channel& channel,std::uint64_t session,std::unique_ptr<addi::TouchDevice> touch):
+    SessionControl(Channel& channel,std::uint64_t session,std::unique_ptr<addi::TouchOutput> touch):
         channel_(channel),worker_([this,session,device=std::move(touch)]() mutable {
         addi::TouchInput input(session,1);
         const bool touchNegotiated=bool(device);

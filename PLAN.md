@@ -4,6 +4,8 @@ Build a personal Windows-to-Android USB second monitor with a Windows-recognized
 
 Version 0.7.2 wires native HID touch into the three existing transports and packages a development-signed driver with a Windows `PT_TOUCH` diagnostic. See the [native touch test guide](docs/native-touch-testing.md) for the first on-device validation matrix.
 
+Windows 0.7.3 adds a driver-free Windows touch mode. Live USB testing verified `PT_TOUCH` tap and simultaneous contact lifecycles on the virtual monitor with Secure Boot enabled. The HID enumeration milestone still needs verification on a system which can load the driver.
+
 **Decisions agreed with the user**
 
 - First release: USB connection and native multi-touch on this PC and device.

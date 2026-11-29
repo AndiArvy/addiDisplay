@@ -10,6 +10,26 @@
 #include "../common/touch-input.hpp"
 
 namespace addi {
+class TouchOutput {
+public:
+    virtual ~TouchOutput()=default;
+    virtual void submit(AddiTouchFrame& frame)=0;
+    virtual void heartbeat()=0;
+    virtual void cancel()=0;
+};
+
+inline void checkTouchDesktop(){
+    HDESK input=OpenInputDesktop(0,FALSE,DESKTOP_READOBJECTS);
+    if(!input)throw std::runtime_error("Windows interactive desktop is unavailable");
+    wchar_t inputName[32]{},threadName[32]{};
+    auto threadDesktop=GetThreadDesktop(GetCurrentThreadId());
+    bool interactive=GetUserObjectInformationW(input,UOI_NAME,inputName,sizeof(inputName),nullptr)&&
+        GetUserObjectInformationW(threadDesktop,UOI_NAME,threadName,sizeof(threadName),nullptr)&&
+        _wcsicmp(inputName,L"Default")==0&&_wcsicmp(inputName,threadName)==0;
+    CloseDesktop(input);
+    if(!interactive)throw std::runtime_error("Windows switched away from the interactive desktop. Reconnect to resume touch.");
+}
+
 inline std::string unavailableTouchDriver(){
     constexpr wchar_t service[]=L"AddiTouch";
     constexpr ULONG flags=CM_GETIDLIST_FILTER_SERVICE|CM_GETIDLIST_FILTER_PRESENT|CM_GETIDLIST_DONOTGENERATE;
@@ -48,7 +68,7 @@ inline std::vector<wchar_t> touchInterfacePaths(){
     throw std::runtime_error("Windows could not read the native touch interface.");
 }
 
-class TouchDevice {
+class TouchDevice final : public TouchOutput {
     HANDLE handle_;
     HANDLE pointer_=nullptr;
     std::wstring displayName_;
@@ -59,15 +79,6 @@ class TouchDevice {
         DWORD returned=0;
         if(!DeviceIoControl(handle_,code,data,size,nullptr,0,&returned,nullptr))
             throw std::runtime_error("Touch driver error "+std::to_string(GetLastError()));
-    }
-    void checkDesktop() const {
-        HDESK desktop=OpenInputDesktop(0,FALSE,DESKTOP_READOBJECTS);
-        if(!desktop)throw std::runtime_error("Windows interactive desktop is unavailable");
-        wchar_t name[32]{};
-        bool interactive=GetUserObjectInformationW(desktop,UOI_NAME,name,sizeof(name),nullptr)&&
-            _wcsicmp(name,L"Default")==0;
-        CloseDesktop(desktop);
-        if(!interactive)throw std::runtime_error("Windows switched away from the interactive desktop. Reconnect to resume touch.");
     }
     static HANDLE mappedPointer(HMONITOR monitor){
         UINT32 count=0;
@@ -115,7 +126,7 @@ public:
             throw std::runtime_error("Cannot open the native touch driver (Windows error "+std::to_string(error)+").");
         }
         auto device=std::unique_ptr<TouchDevice>(new TouchDevice(handle,info.szDevice,info.rcMonitor));
-        device->checkDesktop();
+        checkTouchDesktop();
         device->control(IOCTL_ADDI_TOUCH_CANCEL);
         for(int attempt=0;attempt<10&&!device->pointer_;++attempt){
             device->pointer_=mappedPointer(monitor);
@@ -125,21 +136,21 @@ public:
             throw std::runtime_error("Windows has not associated the touchscreen with the addiDisplay monitor. See the touch test guide.");
         return device;
     }
-    ~TouchDevice(){
+    ~TouchDevice() override {
         DWORD returned=0;
         DeviceIoControl(handle_,IOCTL_ADDI_TOUCH_CANCEL,nullptr,0,nullptr,0,&returned,nullptr);
         CloseHandle(handle_);
     }
-    void submit(AddiTouchFrame& frame){
-        checkDesktop();
+    void submit(AddiTouchFrame& frame) override {
+        checkTouchDesktop();
         checkMapping();
         control(IOCTL_ADDI_TOUCH_FRAME,&frame,sizeof(frame));
     }
-    void heartbeat(){
-        checkDesktop();
+    void heartbeat() override {
+        checkTouchDesktop();
         checkMapping();
         control(IOCTL_ADDI_TOUCH_HEARTBEAT);
     }
-    void cancel(){control(IOCTL_ADDI_TOUCH_CANCEL);}
+    void cancel() override {control(IOCTL_ADDI_TOUCH_CANCEL);}
 };
 }

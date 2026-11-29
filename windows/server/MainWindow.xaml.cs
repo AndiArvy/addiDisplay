@@ -21,11 +21,12 @@ public record UsbDevice(string Path, string Name);
 public record DisplayPreferences(string? Serial, string Resolution, int Fps, string Quality);
 public record SavedSettings(string? Serial = null, string Resolution = "native", int Fps = 60,
     string Transport = "usb", string Quality = "balanced", bool AllowPublicWifi = false,
-    Dictionary<string, DisplayPreferences>? Profiles = null, bool NativeTouch = false);
+    Dictionary<string, DisplayPreferences>? Profiles = null, bool NativeTouch = false, string? TouchMethod = null);
 
 public partial class MainWindow : Window
 {
     private static readonly string[] Methods = ["usb", "adb", "wifi"];
+    private static readonly Version MinimumAndroidVersion = new(0, 7, 2);
     private static readonly int[] FrameRates = [60, 90, 120];
     private static readonly ModeChoice[] AutoModes = [
         new("native", "Native", 1, 0, 0), new("half", "Half", 2, 0, 0), new("quarter", "Quarter", 4, 0, 0)
@@ -60,6 +61,7 @@ public partial class MainWindow : Window
         if (Methods.Contains(settings.Transport))
             profiles.TryAdd(settings.Transport, new(settings.Serial, settings.Resolution, settings.Fps, settings.Quality));
         WifiPublicAccess.IsChecked = settings.AllowPublicWifi;
+        TouchMethod.SelectedIndex = settings.TouchMethod switch { "hid" => 1, "windows" => 0, _ => settings.NativeTouch ? 1 : 0 };
         NativeTouch.IsChecked = settings.NativeTouch;
         TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
 
@@ -183,7 +185,8 @@ public partial class MainWindow : Window
         string method = SelectedMethod;
         string? serial = SelectedDevice?.Serial ?? profiles.GetValueOrDefault(method)?.Serial;
         profiles[method] = new(serial, SelectedMode.Key, SelectedFps, SelectedQuality.Key);
-        settings = new(serial, SelectedMode.Key, SelectedFps, method, SelectedQuality.Key, settings.AllowPublicWifi, profiles, settings.NativeTouch);
+        settings = settings with { Serial = serial, Resolution = SelectedMode.Key, Fps = SelectedFps,
+            Transport = method, Quality = SelectedQuality.Key, Profiles = profiles };
     }
 
     private async void TransportChanged(object sender, SelectionChangedEventArgs e)
@@ -447,8 +450,7 @@ public partial class MainWindow : Window
         {
             var package = await Adb(serial, ["shell", "dumpsys", "package", "dev.addidisplay"]);
             var version = Regex.Match(package, @"(?m)^\s*versionName=(\S+)");
-            var minimumVersion = new Version(typeof(MainWindow).Assembly.GetName().Version!.ToString(3));
-            if (!Version.TryParse(version.Groups[1].Value, out var installedVersion) || installedVersion < minimumVersion)
+            if (!Version.TryParse(version.Groups[1].Value, out var installedVersion) || installedVersion < MinimumAndroidVersion)
             {
                 if (!File.Exists(apk)) throw new FileNotFoundException("Extract the complete addiDisplay package to get its Android APK.");
                 Status.Text = "Installing addiDisplay on Android…";
@@ -461,7 +463,7 @@ public partial class MainWindow : Window
         List<string> args = ["--token", token, "--quality", settings.Quality];
         if (IsUsb) args.AddRange(["--usb", "--usb-path", device!.Serial, "--resolution", mode.Key, "--fps", fps.ToString(), "--usb-auto"]);
         if (IsWifi) args.AddRange(["--port", "0", "--control"]);
-        if (settings.NativeTouch) args.Add("--touch");
+        if (settings.NativeTouch) args.Add(TouchMethod.SelectedIndex == 1 ? "--touch" : "--software-touch");
         foreach (var arg in args) info.ArgumentList.Add(arg);
 
         var ready = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -643,10 +645,12 @@ public partial class MainWindow : Window
     private async void NativeTouchChanged(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || busy) return;
-        settings = settings with { NativeTouch = NativeTouch.IsChecked == true };
+        bool wasEnabled = settings.NativeTouch;
+        settings = settings with { NativeTouch = NativeTouch.IsChecked == true, TouchMethod = TouchMethod.SelectedIndex == 1 ? "hid" : "windows" };
         SaveSettings();
         TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
-        if (IsHostRunning && !paused) await RunConnectionAsync(replace: true);
+        UpdateButtons();
+        if ((wasEnabled || settings.NativeTouch) && IsHostRunning && !paused) await RunConnectionAsync(replace: true);
     }
 
     private async void InstallTouch_Click(object sender, RoutedEventArgs e)

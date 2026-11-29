@@ -48,6 +48,14 @@ internal static class Program {
         Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Quality=="balanced","Old saved settings must retain the previous quality");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.AllowPublicWifi,"Legacy settings must keep Public firewall access opt-in");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.NativeTouch,"Existing settings must keep native touch opt-in");
+        var touchMethod=Named<ComboBox>("TouchMethod");
+        touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
+        Check(Named<Button>("InstallTouchButton").Visibility==Visibility.Collapsed,
+            "Windows touch must not request HID driver installation");
+        touchMethod.SelectedIndex=1;Invoke("UpdateButtons");
+        Check(Named<Button>("InstallTouchButton").Visibility==Visibility.Visible,
+            "HID touch must expose its driver installer");
+        touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
         Check(QualityChoice.ForKey("unknown").Key=="balanced","Unknown saved quality must have a safe fallback");
         Check(QualityChoice.All[1].BitrateMbps(3200)==80&&QualityChoice.All[2].BitrateMbps(1600)==72,"UI quality hints must match host bitrate policy");
         void State(string state){var type=typeof(MainWindow).GetNestedType("ConnectionState",BindingFlags.NonPublic)!;Invoke("SetConnection",Enum.Parse(type,state));Invoke("UpdateButtons");}
