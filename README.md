@@ -116,9 +116,16 @@ python tools/bootstrap.py
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-apps.ps1
 ```
 
-If you downloaded the source ZIP, run the last two commands from the extracted source folder. Bootstrap downloads the pinned build dependencies into `.tools/`. The build runs the native CTest suites and assembles the development files under `out/app/addiDisplay/` and the ZIP at `out/app/addiDisplay-0.7.4-win-x64.zip`.
+If you downloaded the source ZIP, run the last two commands from the extracted source folder. Bootstrap downloads the pinned build dependencies into `.tools/`. The build runs the native CTest suites and assembles the development files under `out/app/addiDisplay/` and the ZIP at `out/app/addiDisplay-0.7.5-win-x64.zip`.
+
+The current source builds Windows 0.7.5 with Android 0.7.4. On Windows, open **Connection guide** to check the virtual display driver, hardware HEVC encoder, and the selected connection method. **Save diagnostic report** exports the check results without raw logs, device IDs, network addresses, or pairing details.
+
+The new Windows build tries NVIDIA NVENC first, then a hardware Media Foundation HEVC encoder registered by an Intel or AMD driver. In the extracted folder, run `.\addi-host.exe --encoder-check` to test 720p at 60 FPS, or add `--encoder intel` or `--encoder amd` to test a particular adapter. Choose a lower resolution or frame rate if the requested mode fails to start. [Hardware encoder requirements](https://learn.microsoft.com/en-us/windows/win32/medfound/hardware-mfts)
+
+On Wi-Fi, choose **Wi-Fi Auto** to let the host adjust bitrate with render feedback from Android 0.7.4. **Wi-Fi fixed** keeps the starting target. Windows shows **Android rendered FPS** on the Dashboard, and Android offers **Show rendered FPS** in its stream settings. The values come from the Android decoder's render callbacks.
 
 For the TLS, QR, Android Java, and Windows UI regression checks, install ripgrep and run `tools/test-wireless.ps1` after building. See the [build and release guide](docs/releasing.md).
+Use `tools/test-wireless.ps1 -Encoder amd` or `-Encoder intel` to target an installed hardware encoder for the native Wi-Fi checks.
 
 ## Troubleshooting
 

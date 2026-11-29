@@ -9,6 +9,9 @@ internal class RenderTiming(private val periodNs:Long) {
     private var last=0L
     private var longIntervals=0L
     private var maxInterval=0L
+    private var windowCount=0L
+    private var windowStart=System.nanoTime()
+    private var windowGap=0L
     @Synchronized fun record(nanoTime:Long) {
         if(nanoTime<=last)return
         if(first==0L)first=nanoTime
@@ -16,8 +19,18 @@ internal class RenderTiming(private val periodNs:Long) {
             val interval=nanoTime-last
             if(interval>periodNs*3/2)longIntervals++
             maxInterval=maxOf(maxInterval,interval)
+            windowGap=maxOf(windowGap,interval)
         }
         last=nanoTime;count++
+    }
+    data class Sample(val fps:Double,val gapNs:Long)
+    @Synchronized fun sample(now:Long):Sample {
+        val fps=(count-windowCount)*1e9/maxOf(1L,now-windowStart)
+        val gap=if(last==0L) windowGap else maxOf(windowGap,now-last)
+        windowCount=count
+        windowStart=now
+        windowGap=0L
+        return Sample(fps,gap)
     }
     @Synchronized fun snapshot()=JSONObject()
         .put("renderedCallbackFrames",count)

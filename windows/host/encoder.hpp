@@ -51,6 +51,8 @@ private:
     };
     HMODULE module_=nullptr;
     NV_ENCODE_API_FUNCTION_LIST api_{};
+    NV_ENC_CONFIG config_{};
+    NV_ENC_INITIALIZE_PARAMS init_{};
     void* session_=nullptr;
     bool initialized_=false,asynchronous_=false,closing_=false;
     HANDLE eosEvent_=nullptr;
@@ -140,7 +142,7 @@ private:
 public:
     Encoder(ID3D11Device* device,UINT width,UINT height,UINT fps,bool asynchronous=false,bool fastPreset=false,bool singlePass=false,UINT bitrate=0,UINT gopLength=NVENC_INFINITE_GOPLENGTH)
         :asynchronous_(asynchronous),slotCount_(asynchronous?4:1),width_(width),height_(height),fps_(fps),bitrate_(bitrate?bitrate:(width>2000?40000000u:24000000u)){
-        if(bitrate_<8000000u||bitrate_>120000000u)throw std::invalid_argument("Encoder bitrate must be between 8 and 120 Mbps");
+        if(bitrate_<3000000u||bitrate_>120000000u)throw std::invalid_argument("Encoder bitrate must be between 3 and 120 Mbps");
         try {
             module_=LoadLibraryW(L"nvEncodeAPI64.dll");if(!module_)throw std::runtime_error("NVENC DLL unavailable");
             auto create=reinterpret_cast<NVENCSTATUS(NVENCAPI*)(NV_ENCODE_API_FUNCTION_LIST*)>(GetProcAddress(module_,"NvEncodeAPICreateInstance"));
@@ -155,7 +157,9 @@ public:
             // All current transports deliver every compressed reference frame or
             // reconnect with a new encoder. Periodic IDRs spend a single-frame
             // VBV budget on a full image and cause recurring quality pulses.
-            auto config=preset.presetCfg;config.profileGUID=NV_ENC_HEVC_PROFILE_MAIN_GUID;config.gopLength=gopLength;config.frameIntervalP=1;
+            config_=preset.presetCfg;
+            auto& config=config_;
+            config.profileGUID=NV_ENC_HEVC_PROFILE_MAIN_GUID;config.gopLength=gopLength;config.frameIntervalP=1;
             config.rcParams.rateControlMode=NV_ENC_PARAMS_RC_CBR;
             config.rcParams.averageBitRate=bitrate_;config.rcParams.maxBitRate=bitrate_;
             config.rcParams.vbvBufferSize=config.rcParams.averageBitRate/fps;config.rcParams.vbvInitialDelay=config.rcParams.vbvBufferSize;
@@ -163,7 +167,7 @@ public:
             if(fastPreset||singlePass)config.rcParams.multiPass=NV_ENC_MULTI_PASS_DISABLED;
             multiPass_=config.rcParams.multiPass;
             config.encodeCodecConfig.hevcConfig.repeatSPSPPS=1;config.encodeCodecConfig.hevcConfig.idrPeriod=config.gopLength;
-            NV_ENC_INITIALIZE_PARAMS init{};init.version=NV_ENC_INITIALIZE_PARAMS_VER;
+            auto& init=init_;init.version=NV_ENC_INITIALIZE_PARAMS_VER;
             init.encodeGUID=NV_ENC_CODEC_HEVC_GUID;init.presetGUID=presetId;init.encodeWidth=width;init.encodeHeight=height;
             init.darWidth=width;init.darHeight=height;init.frameRateNum=fps;init.frameRateDen=1;
             init.enablePTD=1;init.enableEncodeAsync=asynchronous?1:0;init.encodeConfig=&config;
@@ -204,6 +208,19 @@ public:
     UINT capacity() const{return slotCount_;}
     int multiPass() const{return multiPass_;}
     UINT bitrate() const{return bitrate_;}
+    bool setBitrate(UINT bitrate){
+        auto config=config_;
+        config.rcParams.averageBitRate=bitrate;config.rcParams.maxBitRate=bitrate;
+        config.rcParams.vbvBufferSize=bitrate/fps_;config.rcParams.vbvInitialDelay=config.rcParams.vbvBufferSize;
+        NV_ENC_RECONFIGURE_PARAMS change{};
+        change.version=NV_ENC_RECONFIGURE_PARAMS_VER;
+        change.reInitEncodeParams=init_;
+        change.reInitEncodeParams.encodeConfig=&config;
+        if(api_.nvEncReconfigureEncoder(session_,&change)!=NV_ENC_SUCCESS)return false;
+        config_=config;
+        bitrate_=bitrate;
+        return true;
+    }
     std::vector<unsigned char> configuration(){
         std::vector<unsigned char> data(16384);UINT length=0;NV_ENC_SEQUENCE_PARAM_PAYLOAD payload{};payload.version=NV_ENC_SEQUENCE_PARAM_PAYLOAD_VER;
         payload.spsppsBuffer=data.data();payload.inBufferSize=static_cast<UINT>(data.size());payload.outSPSPPSPayloadSize=&length;

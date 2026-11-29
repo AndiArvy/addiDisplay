@@ -14,6 +14,12 @@
 #include <algorithm>
 
 namespace addi {
+inline bool displayDriverPresent(){
+    GUID interfaceId=ADDI_DISPLAY_INTERFACE_GUID_INIT;
+    ULONG length=0;
+    return CM_Get_Device_Interface_List_SizeW(&length,&interfaceId,nullptr,CM_GET_DEVICE_INTERFACE_LIST_PRESENT)==CR_SUCCESS&&length>1;
+}
+
 inline void configureDriver(UINT nativeWidth,UINT nativeHeight){
     GUID interfaceId=ADDI_DISPLAY_INTERFACE_GUID_INIT;
     ULONG length=0;

@@ -12,6 +12,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object CapabilityProbe {
+    internal val hevcDecoders:List<MediaCodecInfo> by lazy {
+        MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.mapNotNull { info ->
+            if(info.isEncoder||info.isAlias||!info.isHardwareAccelerated||"video/hevc" !in info.supportedTypes) return@mapNotNull null
+            val caps=runCatching {info.getCapabilitiesForType("video/hevc")}.getOrNull()?:return@mapNotNull null
+            if(caps.isFeatureRequired(MediaCodecInfo.CodecCapabilities.FEATURE_SecurePlayback)||
+                caps.isFeatureRequired(MediaCodecInfo.CodecCapabilities.FEATURE_TunneledPlayback)) return@mapNotNull null
+            info to caps.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)
+        }.sortedByDescending {it.second}.map {it.first}
+    }
 
     fun collect(context: Context, surface: Surface, profile: StreamProfile): JSONObject {
         val (WIDTH,HEIGHT)=StreamProfile.nativeSize(context)

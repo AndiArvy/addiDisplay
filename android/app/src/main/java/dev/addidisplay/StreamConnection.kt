@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 data class StreamPacket(val type:Int,val session:Long,val sequence:Long,val generation:Int,val pts:Long,val payload:ByteArray)
 object StreamWire {
     const val NATIVE_TOUCH = 1
+    const val WIFI_FEEDBACK = 2
     fun encode(type:Int,session:Long,sequence:Int,generation:Int,payload:ByteArray,helloFeatures:Long=0) =
         ByteBuffer.allocate(40+payload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
             putInt(0x31494441);putShort(1);putShort(type.toShort());putInt(payload.size);putInt(0)
@@ -46,6 +47,13 @@ object StreamWire {
         error("USB session boundary not found. Reconnect the cable.")
     }
     fun stop()=encode(11,0,2,1,byteArrayOf())
+    fun wifiFeedback(session:Long,sequence:Int,generation:Int,renderedFps:Double,arrivalDelayNs:Long,renderGapNs:Long):ByteArray {
+        val data=ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt((renderedFps*1000).toInt().coerceIn(0,240000))
+            .putInt((arrivalDelayNs/1_000_000L).coerceIn(0L,10000L).toInt())
+            .putInt((renderGapNs/1_000_000L).coerceIn(0L,10000L).toInt())
+        return encode(9,session,sequence,generation,data.array())
+    }
 }
 class StreamConnection(val input:DataInputStream,private val output:OutputStream,val name:String,private val closeAction:()->Unit):Closeable {
     private val closed=AtomicBoolean(false)
