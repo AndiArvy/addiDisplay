@@ -4,7 +4,8 @@
 
 - Added **AndiArvy on GitHub** and **Support on GitHub** in Windows About and Android **Settings > About addiDisplay**. The two buttons open the developer profile and GitHub Sponsors. Updated the app versions to Windows 0.7.4 and Android 0.7.3 and prepared the `v0.7.4-preview.2` README and release notes with five refreshed Windows screenshots.
 - Both native CTest suites and the Windows Release UI fixture passed, including the About labels and destinations. The first fixture used an HWND-dependent visibility property. Its crash briefly locked the test executable. A rerun checked layout visibility and passed. Android debug and instrumentation builds succeeded, lint reported zero errors and 35 warnings, and the new APK uses the same debug signing key as the preceding preview. ADB listed no attached device for a live browser or streaming test.
-- The owner chose a one-commit reset of GitHub `main` with local development history preserved. The previous GitHub main commit and release remain available as separate references.
+- Reset GitHub `main` to the single commit `e25622a` and verified the new tag resolves to the same tree. Preserved local `main`, the old GitHub tip on `backup/github-main-before-support`, and the previous GitHub release and its assets.
+- Published [v0.7.4-preview.2](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.4-preview.2) with the Windows ZIP, Android APK, and checksums. The packaged Windows self-test and all 84 payload hashes passed. Verified the three uploaded asset sizes and SHA-256 digests, the GitHub README download links, and the updated About link. The repository is Private and the new package is a development preview.
 
 **2026-11-29 - GitHub About and installable development preview**
 
