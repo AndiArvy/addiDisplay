@@ -4,6 +4,7 @@
 
 - Set the GitHub About description, seven project topics, and a direct link to `v0.7.4-preview.1`. The API showed one published prerelease and one tag. The Latest release endpoint returned 404 because GitHub reserves Latest for full releases. The repository is currently Private.
 - Added English download and installation instructions to the illustrated README and updated the release notes. Repacked the checked development binaries with the current guide, standalone Android APK, and SHA-256 checksums. The Windows and Android source at the release tag matches the packaged build source. The Windows self-test, Android APK signature, all 82 ZIP payload hashes, and 36 documentation links and anchors passed.
+- Renamed the [GitHub prerelease](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.4-preview.1) to **addiDisplay Blue UI Preview (Windows + Android)** and uploaded the Windows ZIP, Android APK, and checksum file. GitHub asset sizes and SHA-256 digests match all three files. The authenticated checksum download matched, and GitHub main at `981cb59` renders the updated guide with three verified download URLs. The first render check assumed a generated heading ID. Checking rendered headings and the screenshot passed.
 - The Windows bundle uses development-signed drivers and the standalone APK is debug-signed. Fresh Windows driver setup and a live Android install or stream still need device validation.
 
 **2026-11-29 - Illustrated GitHub guide and Sponsors configuration**
