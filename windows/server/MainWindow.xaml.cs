@@ -66,11 +66,11 @@ public partial class MainWindow : Window
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         RestoreWindow();
-        SourceInitialized += (_, _) => UpdateTitleBar();
+        SourceInitialized += (_, _) => InitializeTitleBar();
 
         try { if (File.Exists(settingsPath)) settings = JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(settingsPath)) ?? new(); }
         catch (Exception error) { SessionLog.Write("Settings: " + error.Message); }
-        SetTheme(settings.Theme == "light");
+        SetTheme(settings.Theme);
         profiles = settings.Profiles ?? new();
         if (Methods.Contains(settings.Transport))
             profiles.TryAdd(settings.Transport, new(settings.Serial, settings.Resolution, settings.Fps, settings.Quality));
@@ -300,7 +300,8 @@ public partial class MainWindow : Window
             : ParseAdbDevices(result.Output);
         if (usb && devices.Count > 1)
             devices = devices.OrderBy(device => device.Serial, StringComparer.OrdinalIgnoreCase)
-                .Select((device, index) => device with { Model = $"USB device {index + 1}" }).ToList();
+                .Select((device, index) => device with { Model = device.Model == "Android device"
+                    ? $"USB device {index + 1}" : $"{device.Model} · USB {index + 1}" }).ToList();
         return devices;
     }
 
@@ -605,7 +606,7 @@ public partial class MainWindow : Window
             var feedback = Regex.Match(line, @"rendered_millifps=(\d+) bitrate_mbps=(\d+)");
             if (feedback.Success)
             {
-                AndroidRenderFps.Text = (double.Parse(feedback.Groups[1].Value, CultureInfo.InvariantCulture) / 1000).ToString("F1");
+                AndroidRenderFps.Text = DisplayMetric(double.Parse(feedback.Groups[1].Value, CultureInfo.InvariantCulture) / 1000, "F0");
                 ShowEncodingDetail(int.Parse(feedback.Groups[2].Value, CultureInfo.InvariantCulture));
             }
         }
@@ -619,6 +620,7 @@ public partial class MainWindow : Window
         }
         if (line.StartsWith("Connected: "))
         {
+            ClearStreamMetrics();
             var target = Regex.Match(line, @"Connected: (\d+)x(\d+) @ (\d+) HEVC");
             if (target.Success)
             {
@@ -644,7 +646,8 @@ public partial class MainWindow : Window
             SetConnection(ConnectionState.Streaming);
             ActiveTarget.Text = line[11..].Replace(" HEVC", "");
             Status.Text = "Drag a window onto your Android display.";
-            TargetFps.Text = activeFps.ToString();
+            TargetFps.Text = $"Target {activeFps} FPS";
+            FpsGraph.Target = activeFps;
         }
         if (connectionState == ConnectionState.Streaming && line.StartsWith("frames=", StringComparison.Ordinal))
         {

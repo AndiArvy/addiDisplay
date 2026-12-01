@@ -335,7 +335,7 @@ int main(int argc,char** argv){
                             <<" repeated_fps="<<(sent-fresh)/interval<<" encode_ms="<<stats->encodeMs/sent
                             <<" submit_ms="<<stats->submitMs/sent<<" copy_ms="<<stats->copyMs/sent<<" send_ms="<<stats->sendMs/sent
                             <<" dropped_raw="<<stats->dropped.load()<<" keyframes="<<stats->keyframes<<" Mbps="<<stats->bytes*8/elapsed/1e6
-                            <<" recent_mbps="<<(stats->bytes-stats->previousBytes)*8/interval/1e6<<std::endl;
+                            <<" sample_s="<<elapsed<<" recent_mbps="<<(stats->bytes-stats->previousBytes)*8/interval/1e6<<std::endl;
                         stats->previousFrames=stats->frames;stats->previousCaptured=stats->captured;
                         stats->previousBytes=stats->bytes;
                         stats->encodeMs=stats->submitMs=stats->copyMs=stats->sendMs=0;stats->lastReport=now;

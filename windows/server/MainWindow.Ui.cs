@@ -1,11 +1,8 @@
 ﻿using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Shape = System.Windows.Shapes.Shape;
 
@@ -19,7 +16,6 @@ public partial class MainWindow {
     private int activeFps;
     private string? encoderBackend;
     private bool adaptiveEncoding;
-    private bool lightTheme;
     private StreamQuality activeImageSettings = new();
     private bool IsHostRunning => host is { HasExited: false };
     private bool HasChanges => SelectedMode.Key != activeResolution || SelectedFps != activeFps ||
@@ -39,13 +35,14 @@ public partial class MainWindow {
             ConnectionState.Ready => IsWifi ? "Listening" : "Ready",
             ConnectionState.Connecting => "Connecting",
             ConnectionState.Streaming => "Streaming",
-            ConnectionState.Paused => "Paused",
-            ConnectionState.Error => "Needs attention",
+            ConnectionState.Paused => "Disconnected",
+            ConnectionState.Error => "Connection error",
             _ => "Waiting for device"
         };
         string brush = state switch
         {
-            ConnectionState.Streaming or ConnectionState.Ready => "Accent",
+            ConnectionState.Streaming => "Success",
+            ConnectionState.Ready => "Accent",
             ConnectionState.Connecting or ConnectionState.Detected => "Warning",
             ConnectionState.Error => "Error",
             _ => "Muted"
@@ -76,6 +73,7 @@ public partial class MainWindow {
         StopButton.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
         StopButton.IsEnabled = !busy;
         StopButton.Content = connecting ? "Cancel connection" : active ? "Disconnect" : "Pause auto-connect";
+        StopButton.Tag = active && !connecting ? "Disconnect" : null;
         ApplyButton.IsEnabled = !busy;
         PendingChanges.Visibility = changed ? Visibility.Visible : Visibility.Collapsed;
         Transport.IsEnabled = !busy;
@@ -217,27 +215,6 @@ public partial class MainWindow {
         });
     }
 
-    private void ThemeButton_Click(object sender, RoutedEventArgs e) => SetTheme(!lightTheme, persist: true);
-
-    private void SetTheme(bool light, bool persist = false)
-    {
-        lightTheme = light;
-        string path = "/addiDisplay;component/Themes/" + (light ? "Light.xaml" : "Dark.xaml");
-        var dictionaries = Resources.MergedDictionaries;
-        if (dictionaries[0].Source.OriginalString != path)
-            dictionaries[0] = new ResourceDictionary { Source = new Uri(path, UriKind.Relative) };
-        ThemeLabel.Text = light ? "Dark mode" : "Light mode";
-        string action = light ? "Switch to dark mode" : "Switch to light mode";
-        ThemeButton.ToolTip = action;
-        System.Windows.Automation.AutomationProperties.SetName(ThemeButton, action);
-        ThemeIcon.Data = (Geometry)FindResource(light ? "MoonIcon" : "SunIcon");
-        UpdateTitleBar();
-        if (persist)
-        {
-            settings = settings with { Theme = light ? "light" : "dark" };
-            SaveSettings();
-        }
-    }
     private void Diagnostics_Click(object sender,RoutedEventArgs e)=>DiagnosticsNav.IsChecked=true;
     private void OpenAboutLink_Click(object sender, RoutedEventArgs e)
     {
@@ -262,7 +239,7 @@ public partial class MainWindow {
         bool compact = width < 850;
         SidebarColumn.Width = new GridLength(compact ? 64 : 186);
         DeviceCard.Padding = new Thickness(compact ? 18 : 22);
-        foreach (var label in new[] { BrandName, DashboardLabel, SettingsLabel, DiagnosticsLabel, AboutLabel, ThemeLabel })
+        foreach (var label in new FrameworkElement[] { BrandName, DashboardLabel, SettingsLabel, DiagnosticsLabel, AboutLabel, ThemeLabel, ThemeChevron })
             label.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
 
         bool columns = width >= 960;
@@ -295,13 +272,5 @@ public partial class MainWindow {
     private void SaveWindow(){
         try{var bounds=RestoreBounds;Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(WindowPreferencesPath,JsonSerializer.Serialize(new WindowPreferences(bounds.Left,bounds.Top,bounds.Width,bounds.Height,WindowState==WindowState.Maximized)));}
         catch(Exception error){SessionLog.Write("Window preferences: "+error.Message);}
-    }
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr handle,int attribute,ref int value,int size);
-    private void UpdateTitleBar(){
-        IntPtr handle = new WindowInteropHelper(this).Handle;
-        if (handle == IntPtr.Zero) return;
-        try{int enabled=lightTheme?0:1;DwmSetWindowAttribute(handle,20,ref enabled,sizeof(int));}
-        catch(DllNotFoundException){ /* Older Windows versions retain the system title bar. */ }
     }
 }
