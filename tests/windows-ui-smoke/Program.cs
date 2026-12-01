@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -29,6 +30,11 @@ internal static class Program {
 
     [STAThread]
     private static int Main(string[] args){
+        if (args is ["version"] && Environment.GetEnvironmentVariable("ADDIDISPLAY_SMOKE_ADB") != null)
+        {
+            Console.WriteLine("Android Debug Bridge version 1.0.41");
+            return 0;
+        }
         if (args is ["devices", "-l"] && Environment.GetEnvironmentVariable("ADDIDISPLAY_SMOKE_ADB") is string fixture)
         {
             File.WriteAllText(Path.Combine(fixture, $"poll-{Environment.ProcessId}"), "");
@@ -66,13 +72,31 @@ internal static class Program {
         void ChooseTheme(string preference) => themeChoices[preference].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Invoke("SetTheme", "dark", false);
         var touchMethod=Named<ComboBox>("TouchMethod");
+        Check(Named<StackPanel>("TouchOptions").Visibility == Visibility.Collapsed &&
+            Named<ToggleButton>("NativeTouch").IsChecked == false, "Touch settings must be hidden when disabled.");
+        Field("settings", new SavedSettings(NativeTouch: true));
         touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
-        Check(Named<Button>("InstallTouchButton").Visibility==Visibility.Collapsed,
+        Check(Named<HeaderedContentControl>("HidDriverRow").Visibility==Visibility.Collapsed &&
+            Named<ToggleButton>("TouchQuick").IsChecked == true,
             "Windows touch must not request HID driver installation");
         touchMethod.SelectedIndex=1;Invoke("UpdateButtons");
-        Check(Named<Button>("InstallTouchButton").Visibility==Visibility.Visible,
+        Check(Named<HeaderedContentControl>("HidDriverRow").Visibility==Visibility.Visible,
             "HID touch must expose its driver installer");
+        Field("settings", new SavedSettings());
         touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
+        var parsePackages = typeof(MainWindow).GetMethod("ParseDriverPackages", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var package = ((bool Checked, bool Found, Version? Version))parsePackages.Invoke(null, [
+            "Datei: AddiDisplay.inf\r\nTreiberversion: 10/27/2026 0.1.3.0\r\n\r\nDatei: addidisplay.inf\r\nTreiberversion: 10/28/2026 0.2.0.0\r\n\r\nDatei: unrelated.inf\r\nTreiberversion: 10/29/2026 4.0.0.0\r\n", "AddiDisplay.inf"])!;
+        Check(package.Checked && package.Found && package.Version == new Version(0, 2, 0, 0),
+            "The driver store check must select only the newest version of the matching INF.");
+        var confirmedSwitch = new ConfirmedSwitch { IsChecked = true };
+        bool requested = false;
+        confirmedSwitch.ToggleRequested += (_, _) => requested = true;
+        var toggleProvider = (System.Windows.Automation.Provider.IToggleProvider)
+            new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(confirmedSwitch);
+        toggleProvider.Toggle();
+        Check(requested && confirmedSwitch.IsChecked == true,
+            "Requesting a USB service change must retain the confirmed state until setup finishes.");
         Check(StreamQuality.FromPreset("unknown",false)==new StreamQuality(),"Unknown saved quality must have a safe fallback");
         Check(StreamQuality.FromPreset("high",false).TargetMbps(3200)==80 && StreamQuality.FromPreset("maximum",false).TargetMbps(1600)==72,
             "Migrated presets must match the host bitrate policy");
@@ -97,7 +121,8 @@ internal static class Program {
             "Automatic detection must be pausable before a device appears");
         Field("paused",true);
         ((Task)typeof(MainWindow).GetMethod("RunConnectionAsync",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(window,new object[]{false,false})!).GetAwaiter().GetResult();
-        Check(Named<TextBlock>("Badge").Text=="Disconnected" && ColorOf(Named<TextBlock>("Badge").Foreground)==Palette("Muted") &&
+        Check(Named<TextBlock>("Badge").Text=="Paused" && ColorOf(Named<TextBlock>("Badge").Foreground)==Palette("Muted") &&
+            Named<TextBlock>("GlobalStatus").Text=="Auto-connect paused" &&
             Named<Button>("StartButton").Content.Equals("Connect") &&
             Named<Button>("StopButton").Visibility==Visibility.Collapsed,"Pausing must stop discovery and leave Connect available");
         Field("paused",false);State("Waiting");
@@ -153,7 +178,7 @@ internal static class Program {
             Named<TextBlock>("EncodeLatency").Text==5.3.ToString("F1") && Named<TextBlock>("VideoMbps").Text==38.27.ToString("F1") &&
             Named<TextBlock>("PerformanceStatus").Text=="Live", "Performance must show the host's recent samples and live state");
         Check(new[]{"FpsGraph","LatencyGraph","BandwidthGraph"}.All(name=>Named<Sparkline>(name).SampleCount==20) &&
-            Named<Sparkline>("FpsGraph").Maximum==120 && Named<Sparkline>("LatencyGraph").Maximum==40 && Named<Sparkline>("BandwidthGraph").Maximum==120,
+            Named<Sparkline>("FpsGraph").Maximum==72 && Named<Sparkline>("LatencyGraph").Maximum==40 && Named<Sparkline>("BandwidthGraph").Maximum==144,
             "The graphs must use fixed ranges and retain only samples within the same 60-second window");
         Invoke("ProcessLine","frames=33 recent_fps=Infinity encode_ms=-1 Mbps=broken",false,owner);
         Check(Named<TextBlock>("ActualFps").Text==58.8.ToString("F0") && Named<TextBlock>("EncodeLatency").Text==5.3.ToString("F1"),
@@ -190,7 +215,8 @@ internal static class Program {
         ChooseTheme("dark");
         Check(themeChoices["dark"].IsChecked && ColorOf(badge.Foreground) == Palette("Success"), "Switching back must restore the dark theme");
         Capture("dashboard-dark", 1060, 830);
-        Check(Named<ListBox>("Transport").IsEnabled,"Active streams must allow protocol changes");
+        Check(!Named<ListBox>("Transport").IsEnabled && Named<TextBlock>("GlobalStatus").Text=="Streaming via ADB",
+            "The Dashboard must lock its transport during an active stream and show the session in the global status.");
         Check(apply.Visibility==Visibility.Collapsed,"Unchanged stream must hide Apply");
         Named<ComboBox>("FrameRate").SelectedIndex=2;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Visible && Named<Button>("ApplyButton").IsEnabled && Named<Button>("StartButton").Visibility==Visibility.Collapsed,
@@ -227,9 +253,9 @@ internal static class Program {
             Equals(sponsor.Content, "Support on GitHub") &&
             Equals(sponsor.Tag, "https://github.com/sponsors/AndiArvy"), "About must show the GitHub Sponsors button");
         Invoke("ProcessLine","Session: fixture disconnect",true,owner);
-        Check(badge.Text=="Connection error" && ColorOf(badge.Foreground)==Palette("Error"),"Errors must use the error status and color");
+        Check(badge.Text=="Connection failed" && ColorOf(badge.Foreground)==Palette("Error"),"Errors must use the error status and color");
         Check(Named<TextBlock>("ActualFps").Text=="—" && Named<TextBlock>("EncodeLatency").Text=="—" &&
-            Named<TextBlock>("VideoMbps").Text=="—" && Named<TextBlock>("PerformanceStatus").Text=="Idle" &&
+            Named<TextBlock>("VideoMbps").Text=="—" && Named<TextBlock>("PerformanceStatus").Text=="No active stream" &&
             new[]{"FpsGraph","LatencyGraph","BandwidthGraph"}.All(name=>Named<Sparkline>(name).SampleCount==0) &&
             Named<Sparkline>("FpsGraph").Target==0,"Errors must clear stale metrics, traces, and target");
         Check(Named<Button>("RecoveryButton").Visibility==Visibility.Visible,"Errors must provide recovery");
@@ -243,6 +269,8 @@ internal static class Program {
         Check(Named<Button>("UsbSetupButton").Visibility==Visibility.Visible,"Direct USB must offer one-time driver setup from the Dashboard");
         Field("usbEnabled",true);Invoke("SyncDeviceCard");
         Check(Named<Button>("UsbSetupButton").Visibility==Visibility.Collapsed,"Installed USB driver must hide its setup action");
+        Check(Named<ToggleButton>("UsbServerToggle").IsChecked == true &&
+            Named<TextBlock>("UsbServiceStatus").Text == "Enabled", "The switch must reflect the confirmed USB driver status.");
         Named<ListBox>("Transport").SelectedIndex=2;Field("usbEnabled",false);
         Named<ComboBox>("Devices").ItemsSource=null;
         Named<ComboBox>("Resolution").ItemsSource=new[]{new ModeChoice("native","Native · auto size",1,0,0)};Named<ComboBox>("Resolution").SelectedIndex=0;
@@ -279,13 +307,17 @@ internal static class Program {
         Check(apply.Visibility==Visibility.Collapsed,"Reverting Wi-Fi adaptation must hide Apply");
         Check(Named<TextBlock>("DeviceName").Text=="Wi-Fi tablet" && Named<TextBlock>("DeviceSummary").Text=="Wi-Fi",
             "A Wi-Fi client's name and connection method must appear in the shared device panel");
+        State("Streaming");
         Invoke("ProcessLine","Encoder: backend=NVENC slots=4 quality=auto bitrate_mbps=8",false,owner);
         Invoke("ProcessLine","Wi-Fi metrics: rendered_millifps=57700 bitrate_mbps=6",false,owner);
-        Check(Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F0")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),
+        Check(Named<StackPanel>("AndroidFpsMetric").Visibility == Visibility.Visible &&
+            Named<TextBlock>("ActualFps").FontSize < Named<TextBlock>("AndroidRenderFps").FontSize &&
+            Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F0")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),
             "The Wi-Fi dashboard must display Android callback FPS and the updated target");
         Invoke("ResetMetrics");
-        Check(Named<TextBlock>("AndroidRenderFps").Text=="—","Reconnect must clear Android callback FPS");
-        Invoke("ShowWifiWaiting");Invoke("UpdateButtons");
+        Check(Named<TextBlock>("AndroidRenderFps").Text=="—" && Named<StackPanel>("AndroidFpsMetric").Visibility == Visibility.Collapsed,
+            "Reconnect must clear Android callback FPS");
+        Invoke("ShowWifiWaiting",false);Invoke("UpdateButtons");
         Check(Named<TextBlock>("DeviceName").Text=="Android device","The device panel must clear the previous Wi-Fi client name");
         Named<RadioButton>("DashboardNav").IsChecked=true;
         Capture("dashboard-wifi",640,520);
@@ -295,6 +327,9 @@ internal static class Program {
         Invoke("RestoreProfile","adb");
         Check(adaptive.Visibility==Visibility.Collapsed && adaptive.IsChecked==false,"Adaptive bitrate must be limited to Wi-Fi");
         VerifyIdleDiscovery(window, output);
+        Capture("diagnostic-results-dark", 1060, 830);
+        ChooseTheme("light");
+        Capture("diagnostic-results-light-compact", 640, 780, 1.5);
         if (OperatingSystem.IsWindowsVersionAtLeast(10,0,22000) && !SystemParameters.HighContrast)
         {
             new WindowInteropHelper(window).EnsureHandle();
@@ -352,20 +387,28 @@ internal static class Program {
                 var stop = (Button)window.FindName("StopButton");
                 typeof(MainWindow).GetMethod("Stop_Click", flags)!.Invoke(window, [stop, new RoutedEventArgs(Button.ClickEvent)]);
                 await Task.Delay(400, timeout.Token);
-                if (((TextBlock)window.FindName("Badge")).Text != "Disconnected")
+                if (((TextBlock)window.FindName("Badge")).Text != "Paused")
                     throw new InvalidOperationException("An in-flight device scan overwrote Pause.");
 
-                var method = (ComboBox)window.FindName("GuideMethod");
-                method.SelectedIndex = 1;
+                ((RadioButton)window.FindName("DiagnosticsNav")).IsChecked = true;
+                var method = (ListBox)window.FindName("GuideMethod");
+                if (method.SelectedIndex != selector.SelectedIndex)
+                    throw new InvalidOperationException("Diagnostics must open with the Dashboard method selected.");
                 var runGuide = (Task)typeof(MainWindow).GetMethod("RunGuideAsync", flags)!.Invoke(window, null)!;
+                if (!((TextBlock)window.FindName("GuideSummary")).Text.StartsWith("Checking "))
+                    throw new InvalidOperationException("Diagnostics must display ongoing progress before the checks finish.");
                 await runGuide.WaitAsync(timeout.Token);
                 var export = (Button)window.FindName("ExportGuide");
-                if (!export.IsEnabled)
-                    throw new InvalidOperationException("Connection checks must enable diagnostic export.");
+                if (!export.IsEnabled || !((Button)window.FindName("CopyGuide")).IsEnabled ||
+                    ((TextBlock)window.FindName("GuideTime")).Visibility != Visibility.Visible)
+                    throw new InvalidOperationException("Completed checks must show the timestamp and enable report actions.");
                 var json = (string)typeof(MainWindow).GetMethod("GuideReport", flags)!.Invoke(window, null)!;
                 using var report = System.Text.Json.JsonDocument.Parse(json);
                 var checks = report.RootElement.GetProperty("checks").EnumerateArray();
                 if (!checks.Any(check => check.GetProperty("check").GetString() == "adb" && check.GetProperty("state").GetString() == "permission")
+                    || !checks.Any(check => check.GetProperty("check").GetString() == "adbAvailability" && check.GetProperty("state").GetString() == "ready")
+                    || !checks.Any(check => check.GetProperty("check").GetString() == "stream" && check.GetProperty("state").GetString() == "idle")
+                    || checks.Any(check => check.GetProperty("check").GetString() is "network" or "wifiFirewall")
                     || json.Contains("Test_Android") || json.Contains("fixture") || json.Contains("addi-host.exe"))
                     throw new InvalidOperationException("Connection guide must explain ADB authorization and export only allowlisted check results.");
             }

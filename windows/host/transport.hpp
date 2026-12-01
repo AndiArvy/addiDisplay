@@ -65,7 +65,7 @@ inline std::wstring usbModel(const std::wstring& path){
         const auto first=model.find_first_not_of(L" \t\r\n");
         if(first==std::wstring::npos)return {};
         model=model.substr(first,model.find_last_not_of(L" \t\r\n")-first+1);
-        for(const wchar_t* generic:{L"Android",L"Android device",L"Android accessory",L"USB device",L"USB composite device",L"MTP",L"MTP USB device"})
+        for(const wchar_t* generic:{L"Android",L"Android device",L"Android accessory",L"Android Accessory Interface",L"USB device",L"USB composite device",L"MTP",L"MTP USB device"})
             if(_wcsicmp(model.c_str(),generic)==0)return {};
         return model;
     };
