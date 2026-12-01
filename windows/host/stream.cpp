@@ -312,7 +312,7 @@ int main(int argc,char** argv){
                 if(encoder.backend=="NVENC")std::cout<<" preset="<<(fps==120?"P1":"P3")<<" multi_pass="<<encoder.multiPass<<" gop=infinite";
                 std::cout<<" pacing=slot_grid quality="<<quality<<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
                 struct Statistics {
-                    UINT64 frames=0,bytes=0,captured=0,previousFrames=0,previousCaptured=0,keyframes=0;
+                    UINT64 frames=0,bytes=0,captured=0,previousFrames=0,previousCaptured=0,previousBytes=0,keyframes=0;
                     double encodeMs=0,submitMs=0,sendMs=0,copyMs=0;
                     std::atomic<UINT64> dropped=0;
                     Clock::time_point start=Clock::now(),lastReport=start;
@@ -334,8 +334,10 @@ int main(int argc,char** argv){
                             <<" recent_fps="<<sent/interval<<" recent_capture_fps="<<fresh/interval
                             <<" repeated_fps="<<(sent-fresh)/interval<<" encode_ms="<<stats->encodeMs/sent
                             <<" submit_ms="<<stats->submitMs/sent<<" copy_ms="<<stats->copyMs/sent<<" send_ms="<<stats->sendMs/sent
-                            <<" dropped_raw="<<stats->dropped.load()<<" keyframes="<<stats->keyframes<<" Mbps="<<stats->bytes*8/elapsed/1e6<<std::endl;
+                            <<" dropped_raw="<<stats->dropped.load()<<" keyframes="<<stats->keyframes<<" Mbps="<<stats->bytes*8/elapsed/1e6
+                            <<" recent_mbps="<<(stats->bytes-stats->previousBytes)*8/interval/1e6<<std::endl;
                         stats->previousFrames=stats->frames;stats->previousCaptured=stats->captured;
+                        stats->previousBytes=stats->bytes;
                         stats->encodeMs=stats->submitMs=stats->copyMs=stats->sendMs=0;stats->lastReport=now;
                     }
                 });

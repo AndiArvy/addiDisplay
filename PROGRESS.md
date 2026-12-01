@@ -1,5 +1,13 @@
 **addiDisplay progress log**
 
+**2026-12-01 - Windows desktop UI redesign**
+
+- Combined device identity, negotiated resolution, transport, connection status, and Connect and Disconnect into one Dashboard card. Kept automatic discovery, wired setup and selection, Wi-Fi pairing, and the connection guide accessible. Display settings and Performance share two columns on wide windows and stack on compact windows. Quality sliders keep their ranges and saved profiles. Advanced display, statistics, device, and network options expand on demand.
+- Introduced dark navy and light palettes, a persistent sun or moon button at the bottom of the sidebar, and short navigation, connection-status, and button transitions that respect Windows animation preferences. The preview uses an inline Windows and Android device illustration.
+- Performance displays sent FPS, Windows encoder latency, and recent encoded-video bandwidth with 24-sample rolling traces. The native host adds an interval bandwidth counter alongside its session average. The UI accepts either counter and clears the traces when the session ends. Live Android streaming, visual output, and end-to-end latency remain unverified.
+- Native Release and both CTest suites passed, including 3,781 protocol and touch checks. The synthetic NVENC Wi-Fi/TLS run passed 47 checks, including positive recent bandwidth in fixed and adaptive streams. Windows UI fixtures covered discovery, profile edits, connection controls, active resolution, theme persistence, metric validation and reset, compact and wide layouts, and 100–200% DPI. The first offscreen Light capture reused old text sizes. Flushing the fixture layout before capture corrected it. Inspected the refreshed dark, light, and compact fixtures.
+- Assembled the local preview at `out/app/addiDisplay-desktop-redesign-win-x64.zip` with the checked Windows app and native host, plus the verified Android APK and driver payloads from the previous preview. The packaged Windows self-test passed, and all 84 payload hashes matched the ZIP manifest. Builds, fixtures, and packaging output stay ignored.
+
 **2026-12-01 - Image quality and bandwidth sliders**
 
 - Replaced the Windows image presets with Image quality (1–100%) and Max bandwidth (3–120 Mbps). The Dashboard shows the resulting encoder target before applying it. USB, ADB and Wi-Fi save separate values. The Wi-Fi checkbox enables adaptive bitrate within the displayed target. Existing presets migrate to equivalent targets for both encoded width ranges, and the native host accepts the legacy preset arguments.

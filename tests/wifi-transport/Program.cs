@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Security;
@@ -127,6 +128,7 @@ internal static class Program {
         var selected=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var quality=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var recovered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var telemetry=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
         foreach(string argument in new[]{"--token",token,"--test-pattern","--port","0","--control","--encoder",backend,
                 "--image-quality",adaptive?"80":"15","--max-bandwidth",adaptive?"9":"17","--software-touch"})info.ArgumentList.Add(argument);
@@ -139,6 +141,9 @@ internal static class Program {
             if(e.Data=="Wi-Fi metrics: rendered_millifps=39000 bitrate_mbps=6")quality.TrySetResult("9 to 6 Mbps");
             if(e.Data=="Wi-Fi metrics: rendered_millifps=58000 bitrate_mbps=7")recovered.TrySetResult();
             if(e.Data=="Wi-Fi quality: encoder could not change bitrate")quality.TrySetResult("fixed by driver");
+            if(e.Data?.StartsWith("frames=")==true && e.Data.Split(' ').LastOrDefault() is string field &&
+                field.StartsWith("recent_mbps=") && double.TryParse(field.AsSpan("recent_mbps=".Length), NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out double mbps) && double.IsFinite(mbps) && mbps>0)telemetry.TrySetResult();
         };
         host.ErrorDataReceived+=(_,_)=>{};
         host.Start();host.BeginOutputReadLine();host.BeginErrorReadLine();
@@ -202,6 +207,7 @@ internal static class Program {
             Check(backend=="auto"||actualBackend.Equals(backend,StringComparison.OrdinalIgnoreCase),"Requested hardware encoder must be used");
             Check(encoder.EndsWith(adaptive?"quality=auto bitrate_mbps=9":"quality=custom bitrate_mbps=11"),
                 "Custom quality and bandwidth must determine the initial encoder target at the negotiated resolution");
+            Check(telemetry.Task.IsCompletedSuccessfully,"Native video must emit a positive recent bandwidth sample");
             if(adaptive){
                 string change=await quality.Task.WaitAsync(limit.Token);
                 Check(actualBackend!="NVENC"||change=="9 to 6 Mbps","Authenticated feedback must adjust NVENC from 9 to 6 Mbps mid-stream");
