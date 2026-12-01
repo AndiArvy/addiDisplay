@@ -91,10 +91,10 @@ To pair by text, choose **Copy pairing code** on Windows and **Wi-Fi options > P
 
 ### 2. Use the second display
 
-1. Wait for **Streaming** in the Dashboard's device panel. Choose **Connect** to start manually or resume after **Disconnect**. To change the virtual monitor position, open **Advanced display settings** and select **Arrange displays**.
+1. Wait for **Streaming** in the Dashboard's device panel. Choose **Connect** to start manually or resume after **Disconnect**. Select **Arrange displays** in the device panel to change the virtual monitor position in Windows.
 2. Drag a window from your PC onto the Android display.
 3. In **Display settings**, set the resolution and frame rate, then use **Image quality** (1–100%) and **Max bandwidth** (3–120 Mbps). Higher quality raises the video bitrate target up to the bandwidth limit. Windows shows the resulting target and saves the controls separately for USB, ADB, and Wi-Fi. Click **Apply changes** in that panel to restart an active connection with the new settings.
-4. **Performance** charts sent FPS, Windows encoder latency, and recent video bandwidth. Open **Advanced statistics** for capture FPS, Android render FPS on Wi-Fi, and encoder details.
+4. **Performance** shows the last 60 seconds of sent FPS, Windows encoder latency, and recent video bandwidth on fixed scales. A dashed line marks the negotiated target FPS. A triangle marks a sample above the visible scale. **Advanced statistics** shows unique capture FPS and Android render FPS on Wi-Fi. Encoder details are under **Advanced display settings**.
 
 ![Windows Dashboard in Light mode with Streaming, Arrange displays, and resolution, frame rate, and quality controls](docs/images/windows-streaming-light.png)
 
@@ -102,7 +102,7 @@ The screenshots show example connection states from an earlier Windows build.
 
 ### 3. Customize appearance and touch
 
-- On Windows, use the sun or moon button at the bottom of the sidebar to switch between Light and Dark. On Android, choose **Settings > Appearance > Theme**.
+- On Windows, open the theme menu at the bottom of the sidebar and choose **Light**, **Dark**, or **System**. System follows the Windows app color mode. On Android, choose **Settings > Appearance > Theme**.
 - While streaming on Android, tap the gear to open Settings. Enable **Minimize Settings button** for a smaller gear and a **Settings button opacity** slider. Back opens or closes Settings during a stream and confirms exit when disconnected.
 - For touch input, open Windows **Settings > Touch input**, enable touch, and select **Windows touch (driver-free)**. It uses Windows synthetic pointer input on the interactive desktop. The virtual display still needs its display driver. See the [touch testing guide](docs/native-touch-testing.md) for the HID option.
 

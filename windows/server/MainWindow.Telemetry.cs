@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Controls;
 using Shape = System.Windows.Shapes.Shape;
@@ -6,31 +7,33 @@ namespace AddiDisplay.Server;
 
 public partial class MainWindow
 {
+    private long telemetryStart = Stopwatch.GetTimestamp();
+    private double? telemetryClockOffset;
+
     private void UpdateStreamMetrics(string line)
     {
         var sent = ReadMetric(line, "recent_fps=") ?? ReadMetric(line, "avg_fps=");
         var captured = ReadMetric(line, "recent_capture_fps=") ?? ReadMetric(line, "captured_fps=");
         var encode = ReadMetric(line, "encode_ms=");
         var bandwidth = ReadMetric(line, "recent_mbps=") ?? ReadMetric(line, "Mbps=");
+        if (sent == null && captured == null && encode == null && bandwidth == null) return;
 
-        if (sent is double fps)
-        {
-            ActualFps.Text = $"{fps:F1}";
-            FpsGraph.Append(fps);
-        }
-        if (captured is double captureFps) CapturedFps.Text = $"{captureFps:F1}";
-        if (encode is double latency)
-        {
-            EncodeLatency.Text = $"{latency:F1}";
-            LatencyGraph.Append(latency);
-        }
-        if (bandwidth is double mbps)
-        {
-            VideoMbps.Text = $"{mbps:F2}";
-            BandwidthGraph.Append(mbps);
-        }
+        double arrival = Stopwatch.GetElapsedTime(telemetryStart).TotalSeconds;
+        var hostTime = ReadMetric(line, "sample_s=");
+        if (hostTime is double sampleTime) telemetryClockOffset ??= sampleTime - arrival;
+        double time = hostTime ?? arrival + telemetryClockOffset.GetValueOrDefault();
+
+        ActualFps.Text = DisplayMetric(sent, "F0");
+        CapturedFps.Text = DisplayMetric(captured, "F0");
+        EncodeLatency.Text = DisplayMetric(encode, "F1");
+        VideoMbps.Text = DisplayMetric(bandwidth, "F1");
+        FpsGraph.Append(time, sent);
+        LatencyGraph.Append(time, encode);
+        BandwidthGraph.Append(time, bandwidth);
         UpdatePerformanceStatus();
     }
+
+    private static string DisplayMetric(double? value, string format) => value?.ToString(format, CultureInfo.CurrentCulture) ?? "—";
 
     private static double? ReadMetric(string line, string key)
     {
@@ -48,15 +51,18 @@ public partial class MainWindow
         bool streaming = connectionState == ConnectionState.Streaming;
         bool live = streaming && (FpsGraph.SampleCount > 0 || LatencyGraph.SampleCount > 0 || BandwidthGraph.SampleCount > 0);
         PerformanceStatus.Text = live ? "Live" : streaming ? "Waiting for data" : "Idle";
-        string brush = live ? "Accent" : "Muted";
+        string brush = live ? "Success" : "Muted";
         PerformanceDot.SetResourceReference(Shape.FillProperty, brush);
         PerformanceStatus.SetResourceReference(TextBlock.ForegroundProperty, brush);
     }
 
     private void ClearStreamMetrics()
     {
-        ActualFps.Text = CapturedFps.Text = AndroidRenderFps.Text = TargetFps.Text = "—";
+        ActualFps.Text = CapturedFps.Text = AndroidRenderFps.Text = "—";
+        TargetFps.Text = "Target — FPS";
         EncodeLatency.Text = VideoMbps.Text = "—";
+        telemetryStart = Stopwatch.GetTimestamp();
+        telemetryClockOffset = null;
         FpsGraph.Clear();
         LatencyGraph.Clear();
         BandwidthGraph.Clear();
