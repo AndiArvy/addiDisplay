@@ -13,6 +13,12 @@ public final class UsbProfileSelection {
         local = true;
     }
 
+    /** An explicit choice made between sessions applies to the next host. */
+    public synchronized void selectForNextHost(int divisor, int fps) {
+        selectLocal(divisor, fps);
+        hostToken = null;
+    }
+
     public synchronized int[] negotiate(String token, int hostDivisor, int hostFps) {
         validate(hostDivisor, hostFps);
         if (hostToken != null && !hostToken.equals(token)) local = false;
