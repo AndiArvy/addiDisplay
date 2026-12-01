@@ -10,11 +10,10 @@
   <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.8.1"/>
     <Resource Include="..\..\image\logo.png" Link="Assets/logo.png"/>
-    <Resource Include="..\..\image\banner.png" Link="Assets/banner.png"/>
     <Resource Include="$(BrandingIcon)" Link="Assets/addiDisplay.ico"/>
   </ItemGroup>
   <Target Name="GenerateBrandingIcon" BeforeTargets="PrepareForBuild"
-          Inputs="$(MSBuildProjectDirectory)\..\..\image\logo.png;$(MSBuildProjectDirectory)\..\..\tools\build-icon.ps1"
+          Inputs="$(MSBuildProjectFullPath);$(MSBuildProjectDirectory)\..\..\image\logo.png;$(MSBuildProjectDirectory)\..\..\tools\build-icon.ps1"
           Outputs="$(BrandingIcon)">
     <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\tools\build-icon.ps1&quot; -OutputPath &quot;$(BrandingIcon)&quot;"/>
   </Target>
