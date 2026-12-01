@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-12-01 - Local app and asset cleanup**
+
+- Removed the unused embedded banner from the Windows controller and Android APK. Android now syncs its generated branding directory so incremental builds clear removed assets. The original `image/banner.png` remains in the README and the package documentation. Verified the Windows logo and icon and the Android drawable logo.
+- The initial incremental Windows publish kept the stale banner in the generated WPF resource file. Making the project file an input to the branding icon target refreshed the resource generation. The rebuilt DLL is 1,018,368 bytes smaller. The debug APK built successfully with the existing analytics permission warning, and both APK signatures verified against the same debug certificate.
+- Removed 35 obsolete expanded builds, staging copies, and review folders under `out`, plus 14 superseded local ZIPs from `out/app`. These accounted for 1,648 files totaling 310.39 MiB. The running UI polish folder, current screenshot fixtures, source artwork, diagnostic reports, and official release archives remain available. The duplicate release download was matched by SHA-256 before deletion.
+- Restored the documented local build paths `out/app/addiDisplay` and `out/app/addiDisplay-0.7.5-win-x64.zip` with the cleaned Windows controller, rebuilt APK, and verified host and driver payloads. The Windows UI fixture and packaged self-test passed, and all 84 ZIP payload hashes and the README banner matched. The active controller and host continued from the prior package during cleanup.
+
 **2026-12-01 - Windows dashboard polish**
 
 - Refined the existing responsive dashboard with brighter navy surfaces, clearer secondary text, blue Connect and muted red Disconnect. Streaming, Connecting, Error, and Disconnected use green, amber, red, and gray respectively. The shared device card now includes Arrange displays and consistent USB, ADB, and Wi-Fi icons. Direct USB discovery reads the bus-reported product name when available and keeps the generic fallback.
