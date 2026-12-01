@@ -8,7 +8,7 @@ data class StreamProfile(val nativeWidth:Int,val nativeHeight:Int,val divisor:In
     val height:Int get()=(nativeHeight/divisor) and -2
     val resolution:String get()=when(divisor){2->"half";4->"quarter";else->"native"}
     val id:String get()="$resolution$fps"
-    val label:String get()="${resolution.replaceFirstChar { it.uppercase() }} · $width × $height · $fps fps"
+    val label:String get()="${resolution.replaceFirstChar { it.uppercase() }} · $width × $height · $fps FPS"
     override fun toString()=label
     companion object {
         val rates=listOf(60,90,120)
