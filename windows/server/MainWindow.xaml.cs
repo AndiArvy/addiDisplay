@@ -34,7 +34,7 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Methods = ["usb", "adb", "wifi"];
     private static readonly Version MinimumAndroidVersion = new(0, 7, 2);
-    private static readonly Version BundledAndroidVersion = new(0, 7, 4);
+    private static readonly Version BundledAndroidVersion = new(0, 7, 5);
     private static readonly int[] FrameRates = [60, 90, 120];
     private static readonly ModeChoice[] AutoModes = [
         new("native", "Native", 1, 0, 0), new("half", "Half", 2, 0, 0), new("quarter", "Quarter", 4, 0, 0)

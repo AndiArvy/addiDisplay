@@ -1,5 +1,13 @@
 **addiDisplay progress log**
 
+**2026-12-01 - 0.7.6 preview documentation and release candidate**
+
+- Updated the README, Windows fixture screenshots, release and setup guides, and Android license navigation. Verified 55 local links and anchors across seven documentation files. Historical release notes remain available.
+- Set Windows to 0.7.6 and Android to 0.7.5 (version code 12). The Windows ADB installer recognizes the newer bundled APK. The packaging script can record the reviewed GitHub source revision in the controller and package manifest.
+- Native Release and both CTest suites passed. Android debug and instrumentation APKs built with the existing optional analytics permission warning. WPF smoke tests, 25 Wi-Fi TLS loopback checks, QR interoperability, and all five Java suites passed. The hardware-encoder subtest was omitted while a separate stream was in use. The new APK and driver setup were left for live device validation.
+- The initial sandbox GitHub lookup could not reach the proxy. The approved read confirmed the repository visibility, previous release, and current public branch head. The publication uses a reviewed snapshot on top of the existing GitHub history. The local design brief and generated files remain excluded.
+- The first release packaging attempt passed the source revision as separate characters in PowerShell. The publish command now keeps it in the explicit argument array.
+
 **2026-12-01 - Android UI redesign**
 
 - Centered the connection card within available window space. Home shows connection state, a USB / Wi-Fi / ADB segmented selector, method-specific instructions, and actionable waiting, discovery, reconnect, and failure states. Wi-Fi QR, discovery, manual address, and pairing-code paths use the existing pairing backend. Connection help shows the actual HEVC capability and optional local error details.

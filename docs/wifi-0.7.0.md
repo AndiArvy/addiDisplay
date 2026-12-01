@@ -8,12 +8,12 @@ This is a built and automatically tested preview. A real Vivo Wi-Fi stream and P
 
 ## First test
 
-1. Open the current Windows package and install its `addiDisplay.apk` on Android. These steps use the 0.7.1 controls.
+1. Open the current Windows package and install its `addiDisplay.apk` on Android. See the [installation guide](../README.md#download-and-install).
 2. Put both devices on the same local network. The PC may use Ethernet while Android uses Wi-Fi. Guest-network isolation or VPN routing can prevent access. Use the PC's Wi-Fi, Ethernet, or hotspot address; VPN addresses are listed last.
 3. Choose **Wi-Fi** on the Windows **Dashboard**. The server starts immediately. **Network and firewall** lets you choose a different reachable address if needed. Use **Allow Wi-Fi through Firewall** to set up inbound access if needed. For a network Windows labels **Public**, select **Allow on Public networks (local subnet only)** before applying the app's firewall rules.
-4. Click **Pair an Android device**. On Android select **Wi-Fi** and **Scan QR**. Allow camera access when prompted. To pair by text, use **Copy pairing code** in Windows and **Wi-Fi options > Paste pairing code** on Android. An already paired device can reconnect after choosing Wi-Fi.
-5. Start with **60 FPS** and the **Wi-Fi** quality option. It targets 12 Mbps above 2000 encoded pixels wide, or 8 Mbps at smaller widths. Resolution is still native/half/quarter, derived from Android. Higher FPS and the existing Balanced/High/Maximum quality options remain available; their bandwidth demands can exceed the network.
-6. Check that the device shows the extended desktop and the Windows badge becomes **Streaming**. **Pause connection** stops the server and **Resume connection** reopens it.
+4. Click **Pair an Android device**. On Android select **Wi-Fi** and **Scan pairing QR**. Allow camera access when prompted. To pair by text, use **Copy pairing code** in Windows and **Wi-Fi options > Paste pairing code** on Android. An already paired device can reconnect after choosing Wi-Fi.
+5. Start at **60 FPS** with the default Wi-Fi profile. Under **Display settings**, the **Image quality** and **Max bandwidth** sliders determine the encoder target. For adaptive bitrate, check **Adjust bitrate automatically on Wi-Fi** under **Advanced display settings**. Higher resolution and FPS can require more bandwidth.
+6. Check that Android shows the extended desktop and the Windows badge reads **Streaming**. **Disconnect** ends the session and pauses automatic connection. Choose **Connect** to resume.
 
 ## Pairing and recovery
 
@@ -21,7 +21,7 @@ The QR contains the PC address, port, public identity, SHA-256 certificate pin, 
 
 Only one authenticated device can stream at a time. Other authenticated clients receive a busy response. A client with the wrong credential is rejected before the native encoder socket is opened. Android pins the exact paired certificate, including for future reconnects; discovered metadata never replaces the saved pin or credential.
 
-Android retries while Wi-Fi is selected and its display surface is available in the foreground, with 1/2/4/8 second backoff. Every third failed attempt uses discovery to update a changed endpoint for the same paired PC. With **Find nearby PCs**, selecting a saved PC reconnects using its pairing. Selecting an unpaired PC opens the QR or paste options for a one-time pairing. **Wi-Fi options** also lets you edit the saved PC address directly. **Pause connection** on Android suspends retries until **Resume connection**. Pausing or switching methods on Windows closes the listener and active session. Reopening the server preserves pairing and uses a new stream session, so PC profile changes take precedence.
+Android retries while Wi-Fi is selected and its display surface is available in the foreground, with 1/2/4/8 second backoff. Every third failed attempt uses discovery to update a changed endpoint for the same paired PC. With **Find nearby PCs**, choosing a saved PC reconnects using its pairing. Choosing an unpaired PC opens the QR or paste options. **Wi-Fi options** lets you edit the saved address or forget the paired PC. Use **Pause reconnecting** on Android to stop retries, then **Resume connection** to try again. On Windows, **Settings > Connection > Reset Wi-Fi pairing** revokes existing credentials. Pair again using the new QR.
 
 ## Network and limits
 
@@ -31,7 +31,7 @@ Android retries while Wi-Fi is selected and its display surface is available in 
 - Firewall setup adds two app-specific inbound rules limited to **LocalSubnet**, the exact program path, and its two ports. **Private** is the default profile. The explicit Public-network option additionally enables those same scoped rules on **Public** networks. Setup does not change the network profile or router, and it is not run during automated tests. Pairing reset does not alter firewall rules.
 - Up to four pending TLS workers, an eight-second authentication deadline, one active stream, one 32 KiB copy buffer per direction, bounded socket/encoder buffers, and a five-second relay write deadline. The native encoder also retains its existing bounded asynchronous pipeline and send timeout. Slow networks may trigger reconnects rather than accumulate an unlimited video queue.
 
-This first version uses TCP and a fixed selected bitrate, with no automatic bandwidth adaptation. It supports one remembered PC on Android and a shared PC pairing credential, not individually revocable device accounts. IPv6, internet traversal, background streaming, audio, and native touch are outside this change. Physical Wi-Fi loss/resume, DHCP changes on hardware, long-duration thermal behavior, latency, optical presentation, and the complete live mode matrix remain unmeasured.
+The original 0.7.0 Wi-Fi build used a fixed bitrate. Current previews offer adaptive bitrate and [touch input](native-touch-testing.md) over Wi-Fi. Android remembers one paired PC, and Windows reset revokes the shared PC credential. IPv6, internet traversal, and background streaming remain outside the supported workflow. The verification record below covers the original Wi-Fi rollout.
 
 ## Automated verification
 
