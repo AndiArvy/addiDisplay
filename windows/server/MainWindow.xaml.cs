@@ -59,7 +59,7 @@ public partial class MainWindow : Window
         MaxBandwidth.Minimum = StreamQuality.MinBandwidth;
         MaxBandwidth.Maximum = StreamQuality.MaxBandwidthLimit;
         string? appVersion = typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
-        VersionLabel.Text = $"Preview · {appVersion}";
+        VersionLabel.Text = $"v{appVersion}";
         AboutVersion.Text = $"Personal preview · Version {appVersion}";
         adb = FindAdb();
         DashboardNav.IsChecked = true;
@@ -70,7 +70,7 @@ public partial class MainWindow : Window
 
         try { if (File.Exists(settingsPath)) settings = JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(settingsPath)) ?? new(); }
         catch (Exception error) { SessionLog.Write("Settings: " + error.Message); }
-        AppTheme.SelectedIndex = settings.Theme == "light" ? 0 : 1;
+        SetTheme(settings.Theme == "light");
         profiles = settings.Profiles ?? new();
         if (Methods.Contains(settings.Transport))
             profiles.TryAdd(settings.Transport, new(settings.Serial, settings.Resolution, settings.Fps, settings.Quality));
@@ -399,8 +399,7 @@ public partial class MainWindow : Window
             if (paused)
             {
                 SetConnection(ConnectionState.Paused);
-                Status.Text = "Connection paused. Resume or choose another method.";
-                if (IsWifi) WifiStatus.Text = "Server paused";
+                Status.Text = "Connection paused. Select Connect to resume.";
                 return;
             }
 
@@ -541,7 +540,6 @@ public partial class MainWindow : Window
             RefreshWifiAddresses();
             wifiIdentity ??= WifiIdentity.LoadOrCreate(SessionLog.DirectoryPath);
             wifi = new WifiServer(wifiIdentity, localPort, token, mode.Divisor, fps, (state, name) => WifiEvent(running, state, name));
-            DeviceName.Text = "Wi-Fi";
             ShowWifiWaiting();
             SessionLog.Write("Wi-Fi server started (TLS, local-network discovery)");
         }
@@ -624,11 +622,14 @@ public partial class MainWindow : Window
             var target = Regex.Match(line, @"Connected: (\d+)x(\d+) @ (\d+) HEVC");
             if (target.Success)
             {
-                var mode = Resolution.Items.Cast<ModeChoice>().FirstOrDefault(value => value.Width == int.Parse(target.Groups[1].Value) && value.Height == int.Parse(target.Groups[2].Value));
+                int width = int.Parse(target.Groups[1].Value);
+                int height = int.Parse(target.Groups[2].Value);
+                var mode = Resolution.Items.Cast<ModeChoice>().FirstOrDefault(value => value.Width == width && value.Height == height);
                 int fps = int.Parse(target.Groups[3].Value);
                 bool pending = HasChanges;
                 activeResolution = mode?.Key ?? activeResolution;
                 activeFps = fps;
+                streamingSize = $"{width} × {height}";
                 if (!pending)
                 {
                     refreshing = true;
@@ -642,23 +643,22 @@ public partial class MainWindow : Window
             restartHost = false;
             SetConnection(ConnectionState.Streaming);
             ActiveTarget.Text = line[11..].Replace(" HEVC", "");
-            Status.Text = "Your Android device is an extended Windows display. Drag a window onto it.";
+            Status.Text = "Drag a window onto your Android display.";
             TargetFps.Text = activeFps.ToString();
         }
-        var sent = Regex.Match(line, @"\brecent_fps=([\d.]+)");
-        if (!sent.Success) sent = Regex.Match(line, @"\bavg_fps=([\d.]+)");
-        if (sent.Success && double.TryParse(sent.Groups[1].Value, CultureInfo.InvariantCulture, out double valueSent))
-            ActualFps.Text = $"{valueSent:F1}";
-        var capture = Regex.Match(line, @"\brecent_capture_fps=([\d.]+)");
-        if (!capture.Success) capture = Regex.Match(line, @"\bcaptured_fps=([\d.]+)");
-        if (capture.Success && double.TryParse(capture.Groups[1].Value, CultureInfo.InvariantCulture, out double valueCapture))
-            CapturedFps.Text = $"{valueCapture:F1}";
+        if (connectionState == ConnectionState.Streaming && line.StartsWith("frames=", StringComparison.Ordinal))
+        {
+            UpdateStreamMetrics(line);
+            return;
+        }
         UpdateButtons();
     }
 
     private async Task StopCoreAsync()
     {
         HidePairing();
+        wifiDeviceName = null;
+        WifiStatus.Text = "";
         stoppingHost = true;
         try
         {
