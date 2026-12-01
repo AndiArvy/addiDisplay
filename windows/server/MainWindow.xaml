@@ -1,6 +1,6 @@
 ﻿<Window x:Class="AddiDisplay.Server.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:AddiDisplay.Server"
-        Title="addiDisplay" Icon="Assets/addiDisplay.ico" Width="1120" Height="810" MinWidth="640" MinHeight="520"
+        Title="addiDisplay" Icon="Assets/addiDisplay.ico" Width="1100" Height="800" MinWidth="640" MinHeight="520"
         Style="{StaticResource {x:Type Window}}" Background="{DynamicResource Background}" WindowStartupLocation="CenterScreen" SizeChanged="Window_SizeChanged">
  <Window.Resources>
   <ResourceDictionary>
@@ -19,13 +19,13 @@
     <Setter Property="TargetStroke" Value="{DynamicResource Muted}"/><Setter Property="Height" Value="36"/>
    </Style>
    <Style x:Key="ChartTick" TargetType="TextBlock" BasedOn="{StaticResource MetricLabel}">
-    <Setter Property="FontSize" Value="10"/><Setter Property="TextWrapping" Value="NoWrap"/>
+    <Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="NoWrap"/>
    </Style>
    <Style x:Key="ChartScale" TargetType="ContentControl">
     <Setter Property="Focusable" Value="False"/><Setter Property="Margin" Value="0,4,0,0"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContentControl">
      <Grid>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <TextBlock Text="{Binding Content.Maximum, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource ChartTick}"
                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,3,0"/>
@@ -58,6 +58,50 @@
    <Geometry x:Key="SunIcon">M 8,2 L 8,3 M 8,13 L 8,14 M 2,8 L 3,8 M 13,8 L 14,8 M 3.75,3.75 L 4.5,4.5 M 11.5,11.5 L 12.25,12.25 M 3.75,12.25 L 4.5,11.5 M 11.5,4.5 L 12.25,3.75 M 11,8 A 3,3 0 1 1 5,8 A 3,3 0 1 1 11,8</Geometry>
    <Geometry x:Key="MoonIcon">M 14,9 A 6,6 0 1 1 7,2 A 5.2,5.2 0 0 0 14,9 Z</Geometry>
    <Geometry x:Key="SystemThemeIcon">M 2,3 L 14,3 L 14,11 L 2,11 Z M 8,11 L 8,14 M 5,14 L 11,14</Geometry>
+   <Style x:Key="TransportSelector" TargetType="ListBox">
+    <Setter Property="Background" Value="{DynamicResource ControlBg}"/>
+    <Setter Property="Padding" Value="4"/>
+    <Setter Property="ItemContainerStyle">
+     <Setter.Value><Style TargetType="ListBoxItem" BasedOn="{StaticResource ConnectionOption}">
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding}" Value="USB accessory"><Setter Property="ToolTip" Value="Direct USB cable connection with the addiDisplay accessory service."/></DataTrigger>
+       <DataTrigger Binding="{Binding}" Value="ADB"><Setter Property="ToolTip" Value="USB connection through Android debugging and Platform Tools."/></DataTrigger>
+       <DataTrigger Binding="{Binding}" Value="Wi-Fi"><Setter Property="ToolTip" Value="Encrypted local network connection paired with a QR code."/></DataTrigger>
+      </Style.Triggers>
+     </Style></Setter.Value>
+    </Setter>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox">
+     <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="8"><ItemsPresenter/></Border>
+    </ControlTemplate></Setter.Value></Setter>
+    <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></Setter.Value></Setter>
+    <Setter Property="ItemTemplate"><Setter.Value><DataTemplate>
+     <StackPanel Orientation="Horizontal">
+      <Path Style="{StaticResource TransportIcon}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+      <TextBlock Text="{Binding}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+     </StackPanel>
+    </DataTemplate></Setter.Value></Setter>
+   </Style>
+   <Style x:Key="SettingRow" TargetType="HeaderedContentControl">
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="HeaderedContentControl">
+     <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,12">
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+       <ContentPresenter x:Name="Action" Grid.Column="1" ContentSource="Content" VerticalAlignment="Center" Margin="20,0,0,0"/>
+      </Grid>
+     </Border>
+     <ControlTemplate.Triggers>
+      <DataTrigger Binding="{Binding CompactSettings, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
+       <Setter TargetName="Action" Property="Grid.Column" Value="0"/>
+       <Setter TargetName="Action" Property="Grid.Row" Value="1"/>
+       <Setter TargetName="Action" Property="HorizontalAlignment" Value="Left"/>
+       <Setter TargetName="Action" Property="Margin" Value="0,8,0,0"/>
+      </DataTrigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+   </Style>
   </ResourceDictionary>
  </Window.Resources>
  <Grid Background="{DynamicResource Background}">
@@ -85,13 +129,18 @@
      <RadioButton x:Name="AboutNav" GroupName="Page" Tag="About" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="About addiDisplay" AutomationProperties.Name="About addiDisplay">
       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE946;" Style="{StaticResource NavGlyph}"/><TextBlock x:Name="AboutLabel" Text="About" Style="{StaticResource NavLabel}"/></StackPanel>
      </RadioButton>
-     <TextBlock x:Name="VersionLabel" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="NoWrap" HorizontalAlignment="Center" Margin="0,2,0,6"/>
      <Button x:Name="ThemeButton" Click="ThemeButton_Click" Style="{StaticResource SideButton}" AutomationProperties.Name="Choose theme">
       <Button.ContextMenu>
        <ContextMenu Style="{StaticResource ThemeMenu}" Placement="Top">
-        <MenuItem Header="Light" Tag="light" IsCheckable="True" Click="ThemeChoice_Click" Style="{StaticResource ThemeMenuItem}"/>
-        <MenuItem Header="Dark" Tag="dark" IsCheckable="True" Click="ThemeChoice_Click" Style="{StaticResource ThemeMenuItem}"/>
-        <MenuItem Header="System" Tag="system" IsCheckable="True" Click="ThemeChoice_Click" Style="{StaticResource ThemeMenuItem}"/>
+        <MenuItem Header="Light" Tag="light" IsCheckable="True" Click="ThemeChoice_Click" Style="{StaticResource ThemeMenuItem}">
+         <MenuItem.Icon><Path Data="{StaticResource SunIcon}" Width="16" Height="16" Stroke="{DynamicResource Muted}" StrokeThickness="1.25"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="Dark" Tag="dark" IsCheckable="True" Click="ThemeChoice_Click" Style="{StaticResource ThemeMenuItem}">
+         <MenuItem.Icon><Path Data="{StaticResource MoonIcon}" Width="16" Height="16" Stroke="{DynamicResource Muted}" StrokeThickness="1.25"/></MenuItem.Icon>
+        </MenuItem>
+        <MenuItem Header="System" Tag="system" IsCheckable="True" Click="ThemeChoice_Click" Style="{StaticResource ThemeMenuItem}">
+         <MenuItem.Icon><Path Data="{StaticResource SystemThemeIcon}" Width="16" Height="16" Stroke="{DynamicResource Muted}" StrokeThickness="1.25"/></MenuItem.Icon>
+        </MenuItem>
        </ContextMenu>
       </Button.ContextMenu>
       <StackPanel Orientation="Horizontal">
@@ -101,19 +150,19 @@
              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="10" Height="6" Margin="8,0,0,0" VerticalAlignment="Center"/>
       </StackPanel>
      </Button>
+     <TextBlock x:Name="VersionLabel" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="NoWrap" Margin="12,8,0,0"/>
     </StackPanel>
    </DockPanel>
   </Border>
-  <Grid Grid.Column="1" Margin="24,23,24,14" MaxWidth="1170">
+  <Grid Grid.Column="1" Margin="24,24,24,12" MaxWidth="1240">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <StackPanel Margin="0,0,0,16">
-    <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="29" FontWeight="SemiBold"/>
-    <TextBlock x:Name="PageDescription" Style="{StaticResource Description}" Visibility="Collapsed"/>
+    <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="30" FontWeight="SemiBold"/>
    </StackPanel>
    <ScrollViewer x:Name="ContentScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,5,0">
     <StackPanel>
      <StackPanel x:Name="DashboardPage">
-      <Border x:Name="DeviceCard" Style="{StaticResource CardStyle}" Background="{DynamicResource Hero}" Padding="22" Margin="0,0,0,16">
+      <Border x:Name="DeviceCard" Style="{StaticResource CardStyle}" Padding="24" Margin="0,0,0,16">
        <StackPanel>
         <Grid>
          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -140,30 +189,17 @@
          <Button x:Name="ArrangeDisplaysButton" Grid.Column="2" Content="Arrange displays" Click="DisplaySettings_Click"
                  VerticalAlignment="Center" Margin="12,0,0,0"/>
         </Grid>
-        <TextBlock Text="{Binding Text, ElementName=Status}" Style="{StaticResource Description}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="Status" Text="Plug in your Android device or choose Wi-Fi." Style="{StaticResource Description}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite"/>
         <Border Height="1" Background="{DynamicResource Line}" Margin="0,15,0,13"/>
         <Grid>
          <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*"/><ColumnDefinition x:Name="DeviceActionGap" Width="16"/><ColumnDefinition x:Name="DeviceActionColumn" Width="Auto"/>
          </Grid.ColumnDefinitions>
          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-         <StackPanel MaxWidth="380" HorizontalAlignment="Left">
+         <StackPanel MaxWidth="384" HorizontalAlignment="Left">
           <Label Content="Connection _method" Target="{Binding ElementName=Transport}" Style="{StaticResource FieldLabel}"/>
           <ListBox x:Name="Transport" SelectionChanged="TransportChanged" AutomationProperties.Name="Connection method"
-                   Background="{DynamicResource ControlBg}" BorderThickness="0" Padding="3" ItemContainerStyle="{StaticResource ConnectionOption}">
-           <ListBox.Template>
-            <ControlTemplate TargetType="ListBox"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="9"><ItemsPresenter/></Border></ControlTemplate>
-           </ListBox.Template>
-           <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ListBox.ItemsPanel>
-           <ListBox.ItemTemplate>
-            <DataTemplate>
-             <StackPanel Orientation="Horizontal">
-              <Path Style="{StaticResource TransportIcon}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-              <TextBlock Text="{Binding}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
-             </StackPanel>
-            </DataTemplate>
-           </ListBox.ItemTemplate>
-          </ListBox>
+                   ToolTipService.ShowOnDisabled="True" Style="{StaticResource TransportSelector}"/>
          </StackPanel>
          <WrapPanel x:Name="ConnectionActions" Grid.Column="2" VerticalAlignment="Bottom">
           <Button x:Name="UsbSetupButton" Content="Enable USB accessory" Click="UsbEnable_Click" Visibility="Collapsed" Margin="0,0,7,0"
@@ -223,7 +259,8 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
           <StackPanel>
            <Label Content="_Resolution" Target="{Binding ElementName=Resolution}" Style="{StaticResource FieldLabel}"/>
-           <ComboBox x:Name="Resolution" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Resolution"/>
+           <ComboBox x:Name="Resolution" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Resolution"
+                     ToolTip="Native uses the Android display’s reported pixel dimensions."/>
           </StackPanel>
           <StackPanel Grid.Column="2">
            <Label Content="_Frame rate" Target="{Binding ElementName=FrameRate}" Style="{StaticResource FieldLabel}"/>
@@ -234,12 +271,12 @@
           <TextBlock x:Name="QualityValue" DockPanel.Dock="Right" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
           <Label Content="Image _quality" Target="{Binding ElementName=ImageQuality}" Style="{StaticResource FieldLabel}"/>
          </DockPanel>
-         <Slider x:Name="ImageQuality" AutomationProperties.Name="Image quality" ToolTip="Higher quality raises the encoder bitrate target." ValueChanged="ConfigurationChanged"/>
+         <Slider x:Name="ImageQuality" AutomationProperties.Name="Image quality" ToolTip="1–100%. Higher quality raises the encoder target up to the bandwidth limit." ValueChanged="ConfigurationChanged"/>
          <DockPanel Margin="0,12,0,0">
           <TextBlock x:Name="BandwidthValue" DockPanel.Dock="Right" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
           <Label Content="Max _bandwidth" Target="{Binding ElementName=MaxBandwidth}" Style="{StaticResource FieldLabel}"/>
          </DockPanel>
-         <Slider x:Name="MaxBandwidth" AutomationProperties.Name="Maximum bandwidth in Mbps" ToolTip="Limits the video encoder bitrate target." ValueChanged="ConfigurationChanged"/>
+         <Slider x:Name="MaxBandwidth" AutomationProperties.Name="Maximum bandwidth in Mbps" ToolTip="3–120 Mbps. Caps the video encoder target." ValueChanged="ConfigurationChanged"/>
          <TextBlock x:Name="QualityHint" Style="{StaticResource Description}" Margin="0,9,0,0"/>
          <StackPanel x:Name="PendingChanges" Margin="0,12,0,0" Visibility="Collapsed">
           <Button x:Name="ApplyButton" Content="Apply changes" Click="Start_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"/>
@@ -254,6 +291,11 @@
                      Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Visibility="Collapsed" Margin="0,0,0,8"/>
            <TextBlock x:Name="EncodingDetail" Text="No active encoder" Style="{StaticResource Description}" Margin="0"/>
            <TextBlock x:Name="WifiQualityStatus" Style="{StaticResource Description}"/>
+           <DockPanel Margin="0,8,0,0">
+            <ToggleButton x:Name="TouchQuick" DockPanel.Dock="Right" Click="NativeTouchChanged" Style="{StaticResource Switch}" AutomationProperties.Name="Enable touch input"
+                          ToolTip="Changing touch input restarts an active stream."/>
+            <TextBlock Text="Touch input" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+           </DockPanel>
           </StackPanel>
          </Expander>
         </StackPanel>
@@ -266,18 +308,22 @@
          <DockPanel Margin="0,0,0,14">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
            <Ellipse x:Name="PerformanceDot" Width="6" Height="6" Fill="{DynamicResource Muted}" Margin="0,0,6,0"/>
-           <TextBlock x:Name="PerformanceStatus" Text="Idle" Style="{StaticResource MetricLabel}" TextWrapping="NoWrap"/>
+           <TextBlock x:Name="PerformanceStatus" Text="No active stream" Style="{StaticResource MetricLabel}" TextWrapping="NoWrap"/>
           </StackPanel>
           <TextBlock Text="Performance" Style="{StaticResource SectionTitle}" Margin="0"/>
          </DockPanel>
+         <StackPanel x:Name="AndroidFpsMetric" Visibility="Collapsed" Margin="0,0,0,8">
+          <TextBlock Text="Android rendered FPS" Style="{StaticResource MetricLabel}" ToolTip="Reported by the Android client from its renderer callbacks."/>
+          <TextBlock x:Name="AndroidRenderFps" Text="—" Style="{StaticResource MetricValue}" FontSize="36"/>
+         </StackPanel>
          <DockPanel>
           <TextBlock x:Name="TargetFps" DockPanel.Dock="Right" Text="Target — FPS" Style="{StaticResource MetricLabel}"
                      ToolTip="The dashed line shows the negotiated frame rate."/>
           <TextBlock Text="Sent FPS" Style="{StaticResource MetricLabel}" ToolTip="Video frames sent per second, including repeated frames."/>
          </DockPanel>
-         <TextBlock x:Name="ActualFps" Text="—" Style="{StaticResource MetricValue}" FontSize="40" Margin="0,-3,0,0"/>
-         <ContentControl Style="{StaticResource ChartScale}" ToolTip="Sent FPS over the last 60 seconds. A marker at the top indicates a sample above the scale.">
-          <local:Sparkline x:Name="FpsGraph" Maximum="120" Height="42"/>
+         <TextBlock x:Name="ActualFps" Text="—" Style="{StaticResource MetricValue}" FontSize="36" Margin="0,-3,0,0"/>
+         <ContentControl Style="{StaticResource ChartScale}">
+          <local:Sparkline x:Name="FpsGraph" Maximum="144" Height="44" MetricUnit="FPS"/>
          </ContentControl>
          <Grid Margin="0,15,0,0">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -287,8 +333,8 @@
             <TextBlock x:Name="EncodeLatency" Text="—" Style="{StaticResource MetricValue}"/>
             <TextBlock Text="ms" Style="{StaticResource MetricLabel}" Margin="5,0,0,4" VerticalAlignment="Bottom"/>
            </StackPanel>
-           <ContentControl Style="{StaticResource ChartScale}" ToolTip="Time from frame submission until encoder output on Windows. A marker at the top indicates a sample above the scale.">
-            <local:Sparkline x:Name="LatencyGraph" Maximum="40"/>
+           <ContentControl Style="{StaticResource ChartScale}">
+            <local:Sparkline x:Name="LatencyGraph" Maximum="40" MetricUnit="ms"/>
            </ContentControl>
           </StackPanel>
           <StackPanel Grid.Column="2">
@@ -297,8 +343,8 @@
             <TextBlock x:Name="VideoMbps" Text="—" Style="{StaticResource MetricValue}"/>
             <TextBlock Text="Mbps" Style="{StaticResource MetricLabel}" Margin="5,0,0,4" VerticalAlignment="Bottom"/>
            </StackPanel>
-           <ContentControl Style="{StaticResource ChartScale}" ToolTip="Encoded video payload sent per second. A marker at the top indicates a sample above the scale.">
-            <local:Sparkline x:Name="BandwidthGraph" Maximum="120"/>
+           <ContentControl Style="{StaticResource ChartScale}">
+            <local:Sparkline x:Name="BandwidthGraph" Maximum="144" MetricUnit="Mbps"/>
            </ContentControl>
           </StackPanel>
          </Grid>
@@ -307,10 +353,10 @@
          <Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,8"/>
          <Expander x:Name="AdvancedStatistics" Header="Advanced statistics">
           <StackPanel>
-           <UniformGrid Columns="2">
-            <StackPanel><TextBlock Text="Unique capture FPS" Style="{StaticResource MetricLabel}"/><TextBlock x:Name="CapturedFps" Text="—" Style="{StaticResource MetricValue}"/></StackPanel>
-            <StackPanel x:Name="AndroidFpsMetric" Visibility="Collapsed"><TextBlock Text="Android rendered FPS" Style="{StaticResource MetricLabel}"/><TextBlock x:Name="AndroidRenderFps" Text="—" Style="{StaticResource MetricValue}"/></StackPanel>
-           </UniformGrid>
+           <StackPanel ToolTip="New Windows capture frames per second, before repeats.">
+            <TextBlock Text="Unique capture FPS" Style="{StaticResource MetricLabel}"/>
+            <TextBlock x:Name="CapturedFps" Text="—" Style="{StaticResource MetricValue}"/>
+           </StackPanel>
            <TextBlock x:Name="ActiveTarget" Text="No active stream" Style="{StaticResource Description}"/>
           </StackPanel>
          </Expander>
@@ -320,55 +366,197 @@
       </Grid>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
-      <Border Style="{StaticResource CardStyle}"><StackPanel>
-       <TextBlock Text="Connection setup" Style="{StaticResource SectionTitle}"/>
-       <TextBlock Text="USB accessory service" FontWeight="SemiBold" Margin="0,16,0,0"/>
-       <TextBlock x:Name="UsbServiceStatus" Text="Checking service…" Style="{StaticResource Description}"/>
-       <TextBlock Text="Enabling this service replaces the Android device's Windows file-transfer driver. Disable it and reconnect the cable to restore file transfer. Windows will ask for administrator permission." Style="{StaticResource Description}"/>
-       <Button x:Name="UsbServerToggle" Content="Enable USB accessory service" Click="UsbServer_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/>
-       <Button x:Name="UsbRepairButton" Content="Repair USB accessory service" Click="UsbRepair_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
-       <TextBlock Text="If another device is missing, select File transfer on Android and repair the service to install this app's latest USB bindings. Supported startup models: POCO/Xiaomi and Vivo T1 Pro 5G." Style="{StaticResource Description}"/>
-       <TextBlock Text="Wi-Fi pairing" FontWeight="SemiBold" Margin="0,16,0,0"/><TextBlock Text="Pair using the QR in Dashboard. Reset pairing revokes saved devices and stops the stream. The next connection needs a new scan." Style="{StaticResource Description}"/><Button x:Name="WifiResetButton" Content="Reset Wi-Fi pairing" Click="WifiReset_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
-      </StackPanel></Border>
-      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Windows display driver" Style="{StaticResource SectionTitle}"/><TextBlock Text="Install or repair the virtual display driver if Windows cannot create your Android display. This stops the current stream and requires administrator permission." Style="{StaticResource Description}"/><Button x:Name="InstallDriverButton" Content="Install or repair driver" Click="InstallDriver_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
-      <Border Style="{StaticResource CardStyle}"><StackPanel>
-       <TextBlock Text="Touch input" Style="{StaticResource SectionTitle}"/>
-       <CheckBox x:Name="NativeTouch" Content="Enable touch input" Checked="NativeTouchChanged" Unchecked="NativeTouchChanged" Margin="0,12,0,0"/>
-       <ComboBox x:Name="TouchMethod" AutomationProperties.Name="Touch method" SelectionChanged="NativeTouchChanged" Margin="0,12,0,0" HorizontalAlignment="Left" MinWidth="215">
-        <ComboBoxItem Content="Windows touch (driver-free)"/>
-        <ComboBoxItem Content="HID touchscreen (development driver)"/>
-       </ComboBox>
-       <TextBlock Text="Windows touch works on the interactive desktop. HID requires the touchscreen driver and an administrator session." Style="{StaticResource Description}" Margin="0,8,0,0"/>
-       <TextBlock x:Name="TouchState" Style="{StaticResource Description}" Margin="0,8,0,0"/>
-       <Button x:Name="InstallTouchButton" Content="Install touch driver" Click="InstallTouch_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
-      </StackPanel></Border>
+      <TextBlock x:Name="SettingsFeedback" Style="{StaticResource Description}" Visibility="Collapsed" Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
+      <Border Style="{StaticResource CardStyle}">
+       <StackPanel>
+        <TextBlock Text="Connection" Style="{StaticResource SectionTitle}"/>
+        <HeaderedContentControl Style="{StaticResource SettingRow}">
+         <HeaderedContentControl.Header>
+          <StackPanel>
+           <TextBlock Text="USB accessory service" FontWeight="SemiBold"/>
+           <TextBlock x:Name="UsbServiceStatus" Style="{StaticResource Description}" FontWeight="SemiBold" Margin="0,4,0,0"/>
+           <TextBlock Text="Connects supported Android devices over USB. File transfer may be unavailable while enabled." Style="{StaticResource Description}" Margin="0,4,0,0"/>
+          </StackPanel>
+         </HeaderedContentControl.Header>
+         <local:ConfirmedSwitch x:Name="UsbServerToggle" ToggleRequested="UsbServer_ToggleRequested" Style="{StaticResource Switch}"
+                                AutomationProperties.Name="USB accessory service"
+                                ToolTip="Changing this service requires Windows administrator permission." ToolTipService.ShowOnDisabled="True"/>
+        </HeaderedContentControl>
+        <HeaderedContentControl Style="{StaticResource SettingRow}">
+         <HeaderedContentControl.Header>
+          <StackPanel>
+           <TextBlock Text="Repair USB accessory service" FontWeight="SemiBold"/>
+           <TextBlock Text="Reinstall the USB bindings if a supported device is missing." Style="{StaticResource Description}" Margin="0,4,0,0"/>
+          </StackPanel>
+         </HeaderedContentControl.Header>
+         <Button x:Name="UsbRepairButton" Click="UsbRepair_Click" AutomationProperties.Name="Repair USB accessory service" ToolTip="Requires administrator permission">
+          <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource ShieldGlyph}"/><TextBlock Text="Repair"/></StackPanel>
+         </Button>
+        </HeaderedContentControl>
+        <Expander Header="USB compatibility and file transfer" Margin="0,0,0,12">
+         <TextBlock Text="The package includes startup bindings for supported POCO/Xiaomi and Vivo T1 Pro 5G devices. If prompted on Android, choose File transfer before repairing. To restore normal file transfer, disable the service and reconnect the cable." Style="{StaticResource Description}" Margin="0"/>
+        </Expander>
+        <HeaderedContentControl Style="{StaticResource SettingRow}">
+         <HeaderedContentControl.Header>
+          <StackPanel>
+           <TextBlock Text="Wi-Fi pairing" FontWeight="SemiBold"/>
+           <TextBlock x:Name="WifiPairingStatus" Style="{StaticResource Description}" FontWeight="SemiBold" Margin="0,4,0,0"/>
+           <TextBlock Text="Scan the Dashboard QR code with addiDisplay on Android." Style="{StaticResource Description}" Margin="0,4,0,0"/>
+          </StackPanel>
+         </HeaderedContentControl.Header>
+         <Button x:Name="WifiSetupButton" Content="Go to Wi-Fi setup" Click="OpenWifiSetup_Click" Style="{StaticResource QuietButton}"
+                 ToolTipService.ShowOnDisabled="True"/>
+        </HeaderedContentControl>
+        <HeaderedContentControl Style="{StaticResource SettingRow}">
+         <HeaderedContentControl.Header>
+          <StackPanel>
+           <TextBlock Text="Reset Wi-Fi pairing" FontWeight="SemiBold"/>
+           <TextBlock Text="Revoke saved pairing codes. Android devices will need to scan again." Style="{StaticResource Description}" Margin="0,4,0,0"/>
+          </StackPanel>
+         </HeaderedContentControl.Header>
+         <Button x:Name="WifiResetButton" Content="Reset pairing" Tag="Disconnect" Click="WifiReset_Click" Style="{StaticResource ConnectionStopButton}"/>
+        </HeaderedContentControl>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource CardStyle}">
+       <StackPanel>
+        <TextBlock Text="Windows display driver" Style="{StaticResource SectionTitle}"/>
+        <HeaderedContentControl Style="{StaticResource SettingRow}">
+         <HeaderedContentControl.Header>
+          <StackPanel>
+           <TextBlock x:Name="WindowsDriverStatus" Text="Not checked" FontWeight="SemiBold"/>
+           <TextBlock x:Name="WindowsDriverDetail" Text="Creates the virtual display in Windows." Style="{StaticResource Description}" Margin="0,4,0,0"/>
+          </StackPanel>
+         </HeaderedContentControl.Header>
+         <Button x:Name="InstallDriverButton" Click="InstallDriver_Click" AutomationProperties.Name="Install or repair display driver" ToolTip="Requires administrator permission">
+          <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource ShieldGlyph}"/><TextBlock x:Name="InstallDriverLabel" Text="Install or repair driver"/></StackPanel>
+         </Button>
+        </HeaderedContentControl>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource CardStyle}">
+       <StackPanel>
+        <TextBlock Text="Touch input" Style="{StaticResource SectionTitle}"/>
+        <HeaderedContentControl Style="{StaticResource SettingRow}">
+         <HeaderedContentControl.Header>
+          <StackPanel>
+           <TextBlock Text="Enable touch input" FontWeight="SemiBold"/>
+           <TextBlock Text="Control Windows by touching the display on Android." Style="{StaticResource Description}" Margin="0,4,0,0"/>
+          </StackPanel>
+         </HeaderedContentControl.Header>
+         <ToggleButton x:Name="NativeTouch" Click="NativeTouchChanged" Style="{StaticResource Switch}" AutomationProperties.Name="Enable touch input"
+                       ToolTip="Changing touch input restarts an active stream."/>
+        </HeaderedContentControl>
+        <StackPanel x:Name="TouchOptions" Visibility="Collapsed">
+         <HeaderedContentControl Style="{StaticResource SettingRow}">
+          <HeaderedContentControl.Header>
+           <StackPanel>
+            <TextBlock Text="Touch method" FontWeight="SemiBold"/>
+            <TextBlock x:Name="TouchMethodDetail" Style="{StaticResource Description}" Margin="0,4,0,0"/>
+            <TextBlock x:Name="TouchState" Style="{StaticResource Description}" Margin="0,4,0,0"/>
+           </StackPanel>
+          </HeaderedContentControl.Header>
+          <ComboBox x:Name="TouchMethod" AutomationProperties.Name="Touch method" SelectionChanged="NativeTouchChanged" MinWidth="216">
+           <ComboBoxItem Content="Windows Touch (driver-free)"/>
+           <ComboBoxItem Content="HID Touchscreen"/>
+          </ComboBox>
+         </HeaderedContentControl>
+         <HeaderedContentControl x:Name="HidDriverRow" Style="{StaticResource SettingRow}" Visibility="Collapsed">
+          <HeaderedContentControl.Header>
+           <StackPanel>
+            <TextBlock Text="HID touchscreen driver" FontWeight="SemiBold"/>
+            <TextBlock x:Name="HidDriverStatus" Text="Not checked" Style="{StaticResource Description}" Margin="0,4,0,0"/>
+           </StackPanel>
+          </HeaderedContentControl.Header>
+          <Button x:Name="InstallTouchButton" Click="InstallTouch_Click" AutomationProperties.Name="Install or repair touch driver" ToolTip="Requires administrator permission">
+           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource ShieldGlyph}"/><TextBlock x:Name="InstallTouchLabel" Text="Install touch driver"/></StackPanel>
+          </Button>
+         </HeaderedContentControl>
+        </StackPanel>
+       </StackPanel>
+      </Border>
      </StackPanel>
      <StackPanel x:Name="DiagnosticsPage" Visibility="Collapsed">
-      <Border Style="{StaticResource CardStyle}"><StackPanel>
-       <TextBlock Text="Connection guide" Style="{StaticResource SectionTitle}"/>
-       <TextBlock Text="Check this PC and get the next step for your connection method." Style="{StaticResource Description}"/>
-       <Label Content="Connection _method" Target="{Binding ElementName=GuideMethod}" Padding="0,12,0,8"/>
-       <ComboBox x:Name="GuideMethod" SelectionChanged="GuideMethod_Changed" HorizontalAlignment="Left" MinWidth="180" AutomationProperties.Name="Guide connection method">
-        <ComboBoxItem Content="USB accessory"/><ComboBoxItem Content="ADB"/><ComboBoxItem Content="Wi-Fi"/>
-       </ComboBox>
-       <TextBlock x:Name="GuideSummary" Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite"/>
-       <ItemsControl x:Name="GuideResults" Margin="0,8,0,0">
-        <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,8,0,0">
-         <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold"/>
-         <TextBlock Text="{Binding Instructions}" Style="{StaticResource Description}"/>
-        </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
-       </ItemsControl>
-       <WrapPanel Margin="0,12,0,0">
-        <Button Content="Run checks" Click="RunGuide_Click" Margin="0,0,8,8"/>
-        <Button x:Name="GuideDisplay" Content="Install display driver" Click="GuideDisplay_Click" Visibility="Collapsed" Margin="0,0,8,8"/>
-        <Button x:Name="GuideUsb" Content="Enable USB accessory" Click="GuideUsb_Click" Visibility="Collapsed" Margin="0,0,8,8"/>
-        <Button x:Name="GuideAdb" Content="Get Android Platform Tools" Click="OpenAboutLink_Click" Tag="https://developer.android.com/tools/releases/platform-tools" Visibility="Collapsed" Margin="0,0,8,8"/>
-        <Button Content="Open connection" Click="OpenGuideConnection_Click" Margin="0,0,8,8"/>
-        <Button x:Name="ExportGuide" Content="Save diagnostic report" Click="ExportGuide_Click" IsEnabled="False" Margin="0,0,0,8"/>
-       </WrapPanel>
-      </StackPanel></Border>
-      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Connection diagnostics" Style="{StaticResource SectionTitle}"/><TextBlock x:Name="DiagnosticState" Text="No active session"/><TextBlock x:Name="DiagnosticDetail" Style="{StaticResource Description}"/><TextBlock Text="Check the USB cable, unlock the Android device, and approve any permission prompt. For ADB connections, allow USB debugging. For direct USB, check the accessory service in Settings." Style="{StaticResource Description}" Margin="0,16,0,0"/><Button Content="Refresh devices" Click="Refresh_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
-      <Border Style="{StaticResource CardStyle}"><StackPanel><TextBlock Text="Session logs" Style="{StaticResource SectionTitle}"/><TextBlock Text="Use the diagnostic report for sharing. Raw logs may include device identifiers, paths, and network addresses." Style="{StaticResource Description}"/><Button Content="Open session logs" Click="Logs_Click" HorizontalAlignment="Left" Margin="0,16,0,0"/></StackPanel></Border>
+      <Border Style="{StaticResource CardStyle}">
+       <StackPanel>
+        <TextBlock Text="Connection health" Style="{StaticResource SectionTitle}"/>
+        <StackPanel Orientation="Horizontal">
+         <TextBlock x:Name="DiagnosticIcon" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
+         <TextBlock x:Name="DiagnosticState" FontSize="16" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+        <TextBlock x:Name="DiagnosticLiveDetail" Style="{StaticResource Description}"/>
+        <TextBlock x:Name="DiagnosticComponents" Style="{StaticResource Description}"/>
+        <Expander x:Name="DiagnosticErrorDetails" Visibility="Collapsed" Header="Connection details" Margin="0,8,0,0">
+         <TextBlock x:Name="DiagnosticDetail" Style="{StaticResource Description}"/>
+        </Expander>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource CardStyle}">
+       <StackPanel>
+        <TextBlock Text="Connection checks" Style="{StaticResource SectionTitle}"/>
+        <Label Content="Connection _method" Target="{Binding ElementName=GuideMethod}" Style="{StaticResource FieldLabel}"/>
+        <ListBox x:Name="GuideMethod" SelectionChanged="GuideMethod_Changed" HorizontalAlignment="Left" Width="384"
+                 AutomationProperties.Name="Diagnostic connection method" Style="{StaticResource TransportSelector}"/>
+        <WrapPanel Margin="0,12,0,0">
+         <Button x:Name="RunGuide" Content="Run checks" Click="RunGuide_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
+         <Button x:Name="GuideSetup" Content="Go to connection setup" Click="OpenGuideConnection_Click" ToolTipService.ShowOnDisabled="True" Margin="0,0,0,8"/>
+        </WrapPanel>
+        <TextBlock x:Name="GuideSummary" Text="Run checks to see the status of Windows components and the selected connection." Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="GuideTime" Style="{StaticResource Description}" Margin="0,4,0,0" Visibility="Collapsed"/>
+        <ItemsControl x:Name="GuideResults" Margin="0,8,0,0">
+         <ItemsControl.ItemTemplate><DataTemplate>
+          <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,4">
+           <Expander>
+            <Expander.Header>
+             <DockPanel>
+              <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" Width="20" VerticalAlignment="Center">
+               <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                 <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+                 <Style.Triggers>
+                  <DataTrigger Binding="{Binding Tone}" Value="Success"><Setter Property="Foreground" Value="{DynamicResource Success}"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Tone}" Value="Warning"><Setter Property="Foreground" Value="{DynamicResource Warning}"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Tone}" Value="Error"><Setter Property="Foreground" Value="{DynamicResource Error}"/></DataTrigger>
+                 </Style.Triggers>
+                </Style>
+               </TextBlock.Style>
+              </TextBlock>
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,8,0"/>
+              <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Muted}"/>
+             </DockPanel>
+            </Expander.Header>
+            <StackPanel Margin="20,0,0,4">
+             <TextBlock Text="{Binding Instructions}" Style="{StaticResource Description}" Margin="0"/>
+             <Button Content="{Binding ActionLabel}" Tag="{Binding Key}" Click="GuideAction_Click" HorizontalAlignment="Left" Margin="0,8,0,0">
+              <Button.Style>
+               <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Style.Triggers>
+                 <DataTrigger Binding="{Binding ActionLabel}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                </Style.Triggers>
+               </Style>
+              </Button.Style>
+             </Button>
+            </StackPanel>
+           </Expander>
+          </Border>
+         </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource CardStyle}">
+       <StackPanel>
+        <TextBlock Text="Troubleshooting data" Style="{StaticResource SectionTitle}"/>
+        <TextBlock x:Name="SessionStatus" FontWeight="SemiBold"/>
+        <TextBlock Text="Raw logs in %LOCALAPPDATA%\addiDisplay may contain device identifiers, network addresses and personal paths."
+                   Style="{StaticResource Description}"/>
+        <WrapPanel Margin="0,12,0,0">
+         <Button Content="Open session logs" Click="Logs_Click" Margin="0,0,8,8"/>
+         <Button x:Name="CopyGuide" Content="Copy diagnostic summary" Click="CopyGuide_Click" IsEnabled="False" Margin="0,0,8,8"/>
+         <Button x:Name="ExportGuide" Content="Export diagnostic report" Click="ExportGuide_Click" IsEnabled="False" Margin="0,0,0,8"/>
+        </WrapPanel>
+        <TextBlock x:Name="GuideFeedback" Style="{StaticResource Description}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+       </StackPanel>
+      </Border>
      </StackPanel>
      <StackPanel x:Name="AboutPage" Visibility="Collapsed">
       <Border Style="{StaticResource CardStyle}"><StackPanel>
@@ -390,12 +578,19 @@
      </StackPanel>
     </StackPanel>
    </ScrollViewer>
-   <StackPanel Grid.Row="2">
-    <ProgressBar x:Name="OperationProgress" Height="2" Margin="0,6,0,0" IsIndeterminate="True"
+   <Grid Grid.Row="2" Margin="0,8,0,0">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <ProgressBar x:Name="OperationProgress" Height="2" VerticalAlignment="Top" AutomationProperties.Name="Operation in progress"
                  Foreground="{DynamicResource Accent}" Visibility="Collapsed"/>
-    <TextBlock x:Name="Status" Text="Plug in your Android device or choose Wi-Fi." Style="{StaticResource Description}"
-               Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
-   </StackPanel>
+    <Grid Grid.Row="1" Margin="0,6,0,0">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <TextBlock x:Name="GlobalStatus" Style="{StaticResource Description}" Margin="0,4,0,4" AutomationProperties.LiveSetting="Polite"/>
+     <Border x:Name="Toast" Grid.Column="1" Visibility="Collapsed" MaxWidth="270" Padding="8,4" Margin="8,0,0,0"
+             Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8">
+      <TextBlock x:Name="ToastMessage" Foreground="{DynamicResource Success}" FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+     </Border>
+    </Grid>
+   </Grid>
   </Grid>
  </Grid>
 </Window>

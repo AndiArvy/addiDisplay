@@ -9,6 +9,7 @@ public partial class MainWindow
 {
     private long telemetryStart = Stopwatch.GetTimestamp();
     private double? telemetryClockOffset;
+    private long? lastRenderedSample;
 
     private void UpdateStreamMetrics(string line)
     {
@@ -50,7 +51,7 @@ public partial class MainWindow
     {
         bool streaming = connectionState == ConnectionState.Streaming;
         bool live = streaming && (FpsGraph.SampleCount > 0 || LatencyGraph.SampleCount > 0 || BandwidthGraph.SampleCount > 0);
-        PerformanceStatus.Text = live ? "Live" : streaming ? "Waiting for data" : "Idle";
+        PerformanceStatus.Text = live ? "Live" : streaming ? "Waiting for data" : "No active stream";
         string brush = live ? "Success" : "Muted";
         PerformanceDot.SetResourceReference(Shape.FillProperty, brush);
         PerformanceStatus.SetResourceReference(TextBlock.ForegroundProperty, brush);
@@ -58,14 +59,25 @@ public partial class MainWindow
 
     private void ClearStreamMetrics()
     {
-        ActualFps.Text = CapturedFps.Text = AndroidRenderFps.Text = "—";
+        ActualFps.Text = CapturedFps.Text = "—";
+        UpdateRenderedFps(null);
         TargetFps.Text = "Target — FPS";
         EncodeLatency.Text = VideoMbps.Text = "—";
         telemetryStart = Stopwatch.GetTimestamp();
         telemetryClockOffset = null;
         FpsGraph.Clear();
+        FpsGraph.Maximum = 144;
         LatencyGraph.Clear();
         BandwidthGraph.Clear();
+        BandwidthGraph.Maximum = 144;
         UpdatePerformanceStatus();
+    }
+
+    private void UpdateRenderedFps(double? fps)
+    {
+        lastRenderedSample = fps.HasValue ? Environment.TickCount64 : null;
+        AndroidRenderFps.Text = DisplayMetric(fps, "F0");
+        AndroidFpsMetric.Visibility = fps.HasValue ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        ActualFps.FontSize = fps.HasValue ? 26 : 36;
     }
 }

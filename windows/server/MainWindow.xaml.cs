@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 
 namespace AddiDisplay.Server;
@@ -15,7 +16,8 @@ namespace AddiDisplay.Server;
 public record AndroidDevice(string Serial, string State, string Model)
 {
     public bool Available => State is "device" or "usb";
-    public override string ToString() => Model;
+    internal string? SelectionLabel { get; init; }
+    public override string ToString() => SelectionLabel ?? Model;
 }
 
 public record UsbDevice(string Path, string Name);
@@ -77,7 +79,8 @@ public partial class MainWindow : Window
         WifiPublicAccess.IsChecked = settings.AllowPublicWifi;
         TouchMethod.SelectedIndex = settings.TouchMethod switch { "hid" => 1, "windows" => 0, _ => settings.NativeTouch ? 1 : 0 };
         NativeTouch.IsChecked = settings.NativeTouch;
-        TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
+        TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "";
+        pairingCredentialsSaved = File.Exists(WifiIdentity.StoragePath(SessionLog.DirectoryPath));
 
         string? Option(string key)
         {
@@ -87,9 +90,10 @@ public partial class MainWindow : Window
         string method = Option("--transport") ?? settings.Transport;
         if (!Methods.Contains(method)) method = "usb";
         requestedSerial = args.Contains("--auto-start") ? Option("--serial") : null;
-        Transport.ItemsSource = new[] { "USB accessory", "ADB", "Wi-Fi" };
+        Transport.ItemsSource = GuideMethod.ItemsSource = new[] { "USB accessory", "ADB", "Wi-Fi" };
+        GuideResults.ItemsSource = guideChecks;
         Transport.SelectedIndex = Array.IndexOf(Methods, method);
-        FrameRate.ItemsSource = FrameRates.Select(fps => $"{fps} fps").ToArray();
+        FrameRate.ItemsSource = FrameRates.Select(fps => $"{fps} FPS").ToArray();
         RestoreProfile(method);
         var imageSettings = Option("--quality") is string quality && (IsWifi || quality != "auto")
             ? StreamQuality.FromPreset(quality, IsWifi) : SelectedQuality;
@@ -104,6 +108,7 @@ public partial class MainWindow : Window
         }
         SaveProfile();
         SyncDeviceCard();
+        SetConnection(ConnectionState.Waiting);
 
         Loaded += async (_, _) =>
         {
@@ -171,14 +176,17 @@ public partial class MainWindow : Window
 
     private async Task RefreshUsbStateAsync()
     {
-        connectionRevision++;
+        int revision = ++connectionRevision;
         try
         {
-            usbEnabled = await IsUsbDriverInstalledAsync();
+            bool installed = await IsUsbDriverInstalledAsync();
+            if (revision != connectionRevision) return;
+            usbEnabled = installed;
             usbStateKnown = true;
         }
         catch (Exception error)
         {
+            if (revision != connectionRevision) return;
             usbStateKnown = false;
             DiagnosticDetail.Text = error.Message;
             SessionLog.Write("USB state: " + error.Message);
@@ -233,12 +241,13 @@ public partial class MainWindow : Window
 
     private async Task WatchConnectionAsync()
     {
+        if (lastRenderedSample is long sample && Environment.TickCount64 - sample > 6000) UpdateRenderedFps(null);
         if (closeRequested)
         {
             if (!busy) Close();
             return;
         }
-        if (busy || paused) return;
+        if (busy || paused || confirmingSetup) return;
         if (!IsHostRunning || restartHost)
         {
             if (Environment.TickCount64 < retryAfter) return;
@@ -300,8 +309,7 @@ public partial class MainWindow : Window
             : ParseAdbDevices(result.Output);
         if (usb && devices.Count > 1)
             devices = devices.OrderBy(device => device.Serial, StringComparer.OrdinalIgnoreCase)
-                .Select((device, index) => device with { Model = device.Model == "Android device"
-                    ? $"USB device {index + 1}" : $"{device.Model} · USB {index + 1}" }).ToList();
+                .Select((device, index) => device with { SelectionLabel = $"{device.Model} · USB {index + 1}" }).ToList();
         return devices;
     }
 
@@ -339,7 +347,11 @@ public partial class MainWindow : Window
         }
         catch (Exception error) { SessionLog.Write("ADB discovery: " + error.Message); }
         finally { checkingAdb = false; }
-        if (lost && host == owner && !paused && !IsUsb && !IsWifi) await RunConnectionAsync(replace: true);
+        if (lost && host == owner && !busy && !paused && !IsUsb && !IsWifi)
+        {
+            SetConnection(ConnectionState.Disconnected);
+            await RunConnectionAsync(replace: true);
+        }
     }
 
     private static List<AndroidDevice> ParseAdbDevices(string output)
@@ -445,7 +457,8 @@ public partial class MainWindow : Window
 
     private void ShowWaitingForDevice()
     {
-        var state = SelectedDevice == null ? ConnectionState.Waiting : ConnectionState.Detected;
+        var state = SelectedDevice != null ? ConnectionState.Detected
+            : connectionState == ConnectionState.Disconnected ? ConnectionState.Disconnected : ConnectionState.Waiting;
         if (connectionState != state)
         {
             SetConnection(state);
@@ -456,8 +469,8 @@ public partial class MainWindow : Window
 
     private void ReportConnectionFailure(Exception error)
     {
-        SetConnection(ConnectionState.Error);
         DiagnosticDetail.Text = error.Message;
+        SetConnection(ConnectionState.Error);
         Status.Text = IsWifi ? "Wi-Fi could not start. Open Diagnostics for details."
             : IsUsb ? "USB accessory could not connect. Check the cable or open Diagnostics."
             : "ADB could not connect. Check USB debugging or open Diagnostics.";
@@ -540,6 +553,7 @@ public partial class MainWindow : Window
         {
             RefreshWifiAddresses();
             wifiIdentity ??= WifiIdentity.LoadOrCreate(SessionLog.DirectoryPath);
+            pairingCredentialsSaved = true;
             wifi = new WifiServer(wifiIdentity, localPort, token, mode.Divisor, fps, (state, name) => WifiEvent(running, state, name));
             ShowWifiWaiting();
             SessionLog.Write("Wi-Fi server started (TLS, local-network discovery)");
@@ -606,7 +620,8 @@ public partial class MainWindow : Window
             var feedback = Regex.Match(line, @"rendered_millifps=(\d+) bitrate_mbps=(\d+)");
             if (feedback.Success)
             {
-                AndroidRenderFps.Text = DisplayMetric(double.Parse(feedback.Groups[1].Value, CultureInfo.InvariantCulture) / 1000, "F0");
+                if (connectionState == ConnectionState.Streaming)
+                    UpdateRenderedFps(double.Parse(feedback.Groups[1].Value, CultureInfo.InvariantCulture) / 1000);
                 ShowEncodingDetail(int.Parse(feedback.Groups[2].Value, CultureInfo.InvariantCulture));
             }
         }
@@ -648,6 +663,9 @@ public partial class MainWindow : Window
             Status.Text = "Drag a window onto your Android display.";
             TargetFps.Text = $"Target {activeFps} FPS";
             FpsGraph.Target = activeFps;
+            FpsGraph.Maximum = activeFps > 0 ? Math.Ceiling(activeFps * 1.2) : 144;
+            BandwidthGraph.Target = activeImageSettings.MaxBandwidth;
+            BandwidthGraph.Maximum = Math.Ceiling(activeImageSettings.MaxBandwidth * 1.2);
         }
         if (connectionState == ConnectionState.Streaming && line.StartsWith("frames=", StringComparison.Ordinal))
         {
@@ -691,113 +709,161 @@ public partial class MainWindow : Window
                 catch (Exception error) { SessionLog.Write("ADB cleanup: " + error.Message); }
             }
             ResetMetrics();
-            TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
+            TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "";
             restartHost = false;
         }
         finally { stoppingHost = false; }
     }
 
-    private async void InstallDriver_Click(object sender, RoutedEventArgs e) => await InstallDisplayAsync();
-
-    private async Task InstallDisplayAsync()
+    private async void InstallDriver_Click(object sender, RoutedEventArgs e)
     {
-        if (busy) return;
-        bool installed = await RunSetupAsync("Installing the Windows display driver…", "install-display.ps1",
-            $" -PackageDirectory \"{Path.Combine(root, "driver")}\"");
+        if (busy || refreshingSettings) return;
+        string title = InstallDriverLabel.Text;
+        if (!ConfirmSetup(title, "This stops the active stream and requires Windows administrator permission.", title)) return;
+        bool installed = await RunSetupAsync("Setting up the Windows display driver…", "install-display.ps1",
+            $" -PackageDirectory \"{Path.Combine(root, "driver")}\"", async () =>
+            {
+                displayDriver = await CheckDriverAsync(touch: false);
+                return ConfirmDriverReady(displayDriver, "Windows display driver is ready.");
+            });
         if (installed) await RunConnectionAsync();
     }
 
     private async void NativeTouchChanged(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || busy) return;
+        var next = settings with
+        {
+            NativeTouch = sender is ToggleButton toggle ? toggle.IsChecked == true : settings.NativeTouch,
+            TouchMethod = TouchMethod.SelectedIndex == 1 ? "hid" : "windows"
+        };
+        if (next == settings) return;
         bool wasEnabled = settings.NativeTouch;
-        settings = settings with { NativeTouch = NativeTouch.IsChecked == true, TouchMethod = TouchMethod.SelectedIndex == 1 ? "hid" : "windows" };
+        settings = next;
         SaveSettings();
-        TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
+        TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "";
         UpdateButtons();
         if ((wasEnabled || settings.NativeTouch) && IsHostRunning && !paused) await RunConnectionAsync(replace: true);
+        if (SettingsPage.Visibility == Visibility.Visible) await RefreshHidAsync();
     }
 
     private async void InstallTouch_Click(object sender, RoutedEventArgs e)
     {
-        if (busy) return;
-        bool installed = await RunSetupAsync("Installing the native touch driver…", "install-touch.ps1",
-            $" -PackageDirectory \"{Path.Combine(root, "touch-driver")}\"");
-        TouchState.Text = installed ? "Driver installed. Enable native touch and start addiDisplay as administrator."
-            : DiagnosticDetail.Text;
+        if (busy || refreshingHid) return;
+        string title = InstallTouchLabel.Text;
+        if (!ConfirmSetup(title, "This stops the active stream and requires Windows administrator permission.", title)) return;
+        bool installed = await RunSetupAsync("Setting up the HID touchscreen driver…", "install-touch.ps1",
+            $" -PackageDirectory \"{Path.Combine(root, "touch-driver")}\"", async () =>
+            {
+                hidDriver = await CheckDriverAsync(touch: true);
+                return ConfirmDriverReady(hidDriver, "HID touchscreen driver is ready.");
+            });
         if (installed) await RunConnectionAsync();
     }
 
-    private async void UsbServer_Click(object sender, RoutedEventArgs e)
+    private static string ConfirmDriverReady(DriverStatus status, string success)
     {
-        if (busy) return;
-        if (!usbStateKnown)
-        {
-            busy = true;
-            UpdateButtons();
-            try { await RefreshUsbStateAsync(); }
-            finally { busy = false; UpdateButtons(); }
-            return;
-        }
-        await ChangeUsbServiceAsync(!usbEnabled);
+        if (status.State is DriverState.Installed or DriverState.UpdateAvailable) return success;
+        throw new InvalidOperationException(status.Detail);
+    }
+
+    private async void UsbServer_ToggleRequested(object? sender, EventArgs e)
+    {
+        if (!busy && usbStateKnown) await ChangeUsbServiceAsync(!usbEnabled);
     }
 
     private async void UsbEnable_Click(object sender, RoutedEventArgs e) => await ChangeUsbServiceAsync(true);
-    private async void UsbRepair_Click(object sender, RoutedEventArgs e) => await ChangeUsbServiceAsync(true);
+    private async void UsbRepair_Click(object sender, RoutedEventArgs e) => await ChangeUsbServiceAsync(true, repair: true);
 
-    private async Task ChangeUsbServiceAsync(bool enable)
+    private async Task ChangeUsbServiceAsync(bool enable, bool repair = false)
     {
         if (busy) return;
-        bool installed = await RunSetupAsync(enable ? "Enabling the Windows USB accessory driver…" : "Restoring the Windows file-transfer driver…",
+        string action = repair ? "Repair" : enable ? "Enable" : "Disable";
+        string consequences = enable
+            ? "File transfer may be unavailable while the accessory driver is active."
+            : "Reconnect the USB cable afterward to restore file transfer.";
+        if (!ConfirmSetup($"{action} USB accessory service",
+                $"This stops the active stream and requires Windows administrator permission. {consequences}", action)) return;
+
+        bool changed = await RunSetupAsync(enable ? "Setting up the USB accessory service…" : "Restoring Windows file transfer…",
             enable ? "install-usb.ps1" : "uninstall-usb.ps1",
-            enable ? $" -PackageDirectory \"{Path.Combine(root, "usb-driver")}\"" : "");
-        busy = true;
-        UpdateButtons();
-        try { await RefreshUsbStateAsync(); }
-        finally { busy = false; UpdateButtons(); }
-        if (installed && usbStateKnown && usbEnabled != enable)
-        {
-            DiagnosticDetail.Text = "Windows has not finished changing the USB driver. Reconnect the Android device.";
-            SetConnection(ConnectionState.Error);
-        }
-        UpdateButtons();
-        if (installed) await RunConnectionAsync();
+            enable ? $" -PackageDirectory \"{Path.Combine(root, "usb-driver")}\"" : "", () =>
+            {
+                if (!usbStateKnown || usbEnabled != enable)
+                    throw new InvalidOperationException("Windows could not confirm the USB driver change. Reconnect the device and check Settings.");
+                return Task.FromResult(repair ? "USB accessory service repaired." : enable
+                    ? "USB accessory service enabled." : "USB accessory service disabled. Reconnect the cable.");
+            }, refreshUsb: true);
+        if (changed) await RunConnectionAsync();
     }
 
-    private async Task<bool> RunSetupAsync(string message, string script, string extra)
+    private async Task<bool> RunSetupAsync(string message, string script, string extra, Func<Task<string>> verify, bool refreshUsb = false)
     {
         connectionRevision++;
         busy = true;
+        setupOperation = message;
+        SettingsFeedback.Visibility = Visibility.Collapsed;
         UpdateButtons();
         try
         {
+            string installer = Path.Combine(root, "tools", script);
+            if (!File.Exists(installer))
+                throw new FileNotFoundException("Extract the complete Windows bundle to restore the installer.");
             await StopCoreAsync();
-            Status.Text = message;
-            var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
-                Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(root, "tools", script)}\"{extra} -ReportDirectory \"{SessionLog.DirectoryPath}\"" };
-            using var install = Process.Start(start) ?? throw new InvalidOperationException("Installer did not start.");
+            SetConnection(paused ? ConnectionState.Paused : ConnectionState.Waiting);
+            var start = new ProcessStartInfo("powershell.exe")
+            {
+                UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{installer}\"{extra} -ReportDirectory \"{SessionLog.DirectoryPath}\""
+            };
+            using var install = Process.Start(start) ?? throw new InvalidOperationException("The installer did not start.");
             await install.WaitForExitAsync();
+            if (refreshUsb) await RefreshUsbStateAsync();
             if (script == "install-touch.ps1" && install.ExitCode == 52)
-                throw new InvalidOperationException("Windows blocked the native touch driver signature (Code 52). See the touch test guide.");
-            if (install.ExitCode != 0) throw new InvalidOperationException("Windows setup failed. Open the session logs for details.");
+            {
+                hidDriver = await CheckDriverAsync(touch: true);
+                throw new InvalidOperationException("Windows blocked the HID touch driver signature (Code 52). See the touch test guide.");
+            }
+            if (install.ExitCode != 0)
+            {
+                if (script == "install-display.ps1") displayDriver = await CheckDriverAsync(touch: false);
+                if (script == "install-touch.ps1") hidDriver = await CheckDriverAsync(touch: true);
+                throw new InvalidOperationException($"Windows setup exited with code {install.ExitCode}. Open session logs for the installer output.");
+            }
+            ShowToast(await verify());
             return true;
         }
         catch (Exception error)
         {
-            SetConnection(ConnectionState.Error);
-            Status.Text = "Windows setup did not finish. Open Diagnostics for details.";
-            DiagnosticDetail.Text = error.Message;
+            string detail = error is Win32Exception { NativeErrorCode: 1223 }
+                ? "Windows administrator permission was canceled. Try the action again when ready." : error.Message;
+            ShowSettingsError(detail);
+            if (SettingsPage.Visibility != Visibility.Visible) Status.Text = detail;
+            ShowToast("Windows setup did not finish.", error: true);
             SessionLog.Write("Setup: " + error.Message);
             retryAfter = Environment.TickCount64 + 5000;
             return false;
         }
-        finally { busy = false; UpdateButtons(); }
+        finally
+        {
+            setupOperation = null;
+            busy = false;
+            UpdateButtons();
+        }
     }
 
     private void Logs_Click(object sender, RoutedEventArgs e)
     {
-        Directory.CreateDirectory(SessionLog.DirectoryPath);
-        Process.Start(new ProcessStartInfo("explorer.exe", SessionLog.DirectoryPath) { UseShellExecute = true });
+        try
+        {
+            Directory.CreateDirectory(SessionLog.DirectoryPath);
+            Process.Start(new ProcessStartInfo("explorer.exe", SessionLog.DirectoryPath) { UseShellExecute = true });
+        }
+        catch (Exception error)
+        {
+            SessionLog.Write("Open session logs: " + error.Message);
+            ShowGuideError("Could not open the log folder. Open %LOCALAPPDATA%\\addiDisplay in File Explorer.");
+        }
     }
 
     private async void OnClosing(object? sender, CancelEventArgs e)
@@ -812,6 +878,7 @@ public partial class MainWindow : Window
         {
             await StopCoreAsync();
             watcher.Stop();
+            toastTimer?.Stop();
             SaveWindow();
             wifiIdentity?.Dispose();
             closing = true;

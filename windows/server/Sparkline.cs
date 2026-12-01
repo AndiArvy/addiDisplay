@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace AddiDisplay.Server;
@@ -7,8 +9,17 @@ public sealed class Sparkline : FrameworkElement
 {
     private const int Capacity = 32;
     private const double WindowSeconds = 60;
+    private const double Inset = 4;
     private readonly Queue<(double Time, double? Value)> samples = new(Capacity);
+    private readonly ToolTip sampleTip = new();
     private double latest;
+
+    public Sparkline()
+    {
+        ToolTip = sampleTip;
+        ToolTipOpening += (_, _) => UpdateSampleTip();
+        MouseMove += (_, _) => { if (sampleTip.IsOpen) UpdateSampleTip(); };
+    }
 
     public static readonly DependencyProperty StrokeProperty = DependencyProperty.Register(nameof(Stroke), typeof(Brush),
         typeof(Sparkline), new FrameworkPropertyMetadata(Brushes.Transparent, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -27,6 +38,7 @@ public sealed class Sparkline : FrameworkElement
     public double Maximum { get => (double)GetValue(MaximumProperty); set => SetValue(MaximumProperty, value); }
     public double Target { get => (double)GetValue(TargetProperty); set => SetValue(TargetProperty, value); }
     public Brush TargetStroke { get => (Brush)GetValue(TargetStrokeProperty); set => SetValue(TargetStrokeProperty, value); }
+    public string MetricUnit { get; set; } = "";
     public int SampleCount => samples.Count(sample => sample.Value.HasValue);
 
     public void Append(double time, double? value)
@@ -35,6 +47,7 @@ public sealed class Sparkline : FrameworkElement
         if (samples.Count == Capacity) samples.Dequeue();
         samples.Enqueue((latest, value));
         while (samples.Peek().Time < latest - WindowSeconds) samples.Dequeue();
+        if (sampleTip.IsOpen) UpdateSampleTip();
         InvalidateVisual();
     }
 
@@ -43,16 +56,37 @@ public sealed class Sparkline : FrameworkElement
         samples.Clear();
         latest = 0;
         Target = 0;
+        if (sampleTip.IsOpen) UpdateSampleTip();
         InvalidateVisual();
+    }
+
+    private void UpdateSampleTip()
+    {
+        double width = Math.Max(1, ActualWidth - 2 * Inset);
+        double position = Math.Clamp((Mouse.GetPosition(this).X - Inset) / width, 0, 1);
+        double time = latest - (1 - position) * WindowSeconds;
+        (double Time, double? Value) nearest = default;
+        double distance = double.PositiveInfinity;
+        foreach (var sample in samples)
+        {
+            double gap = Math.Abs(sample.Time - time);
+            if (gap >= distance) continue;
+            distance = gap;
+            nearest = sample;
+        }
+        sampleTip.Content = nearest.Value is double value && distance <= 4
+            ? $"{value:0.#} {MetricUnit} · {latest - nearest.Time:0} s before latest sample"
+            : samples.Count == 0 ? "No samples yet" : "No sample at this time";
     }
 
     protected override void OnRender(DrawingContext drawing)
     {
-        const double inset = 4;
+        const double inset = Inset;
         double width = ActualWidth - 2 * inset;
         double height = ActualHeight - 2 * inset;
         if (width <= 0 || height <= 0) return;
 
+        drawing.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         double bottom = inset + height;
         var guide = new Pen(Guide, 1);
         for (int tick = 0; tick <= 2; tick++)
