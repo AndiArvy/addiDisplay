@@ -26,8 +26,9 @@ public sealed class WifiIdentity : IDisposable {
         using var generated=request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1),DateTimeOffset.UtcNow.AddYears(5));
         return new(Guid.NewGuid().ToString("N"),RandomNumberGenerator.GetBytes(32),new X509Certificate2(generated.Export(X509ContentType.Pfx),"",X509KeyStorageFlags.Exportable));
     }
+    internal static string StoragePath(string directory) => Path.Combine(directory, "wifi-identity.bin");
     public static WifiIdentity LoadOrCreate(string directory){
-        Directory.CreateDirectory(directory);string file=Path.Combine(directory,"wifi-identity.bin");
+        Directory.CreateDirectory(directory);string file=StoragePath(directory);
         if(!File.Exists(file)){var created=Create();created.Save(directory);return created;}
         byte[] plain=ProtectedData.Unprotect(File.ReadAllBytes(file),null,DataProtectionScope.CurrentUser);
         try{
@@ -38,7 +39,7 @@ public sealed class WifiIdentity : IDisposable {
     }
     public void Save(string directory){
         Directory.CreateDirectory(directory);var plain=JsonSerializer.SerializeToUtf8Bytes(new Stored(Id,Convert.ToHexString(Key),Convert.ToBase64String(Certificate.Export(X509ContentType.Pfx))));
-        try{var target=Path.Combine(directory,"wifi-identity.bin");File.WriteAllBytes(target+".tmp",ProtectedData.Protect(plain,null,DataProtectionScope.CurrentUser));File.Move(target+".tmp",target,true);}
+        try{var target=StoragePath(directory);File.WriteAllBytes(target+".tmp",ProtectedData.Protect(plain,null,DataProtectionScope.CurrentUser));File.Move(target+".tmp",target,true);}
         finally{CryptographicOperations.ZeroMemory(plain);}
     }
     public string PairingCode(string address,int port=WifiServer.Port){

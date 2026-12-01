@@ -20,7 +20,7 @@ public partial class App : Application {
 public record ModeChoice(string Key,string Label,int Divisor,int Width,int Height){
     public override string ToString()=>Label;
     public static List<ModeChoice> ForSize(int width,int height)=>new[]{("native","Native",1),("half","Half",2),("quarter","Quarter",4)}
-        .Select(x=>new ModeChoice(x.Item1,$"{x.Item2} · {(width/x.Item3)&~1} × {(height/x.Item3)&~1}",x.Item3,(width/x.Item3)&~1,(height/x.Item3)&~1)).ToList();
+        .Select(x=>new ModeChoice(x.Item1,$"{x.Item2} ({(width/x.Item3)&~1} × {(height/x.Item3)&~1})",x.Item3,(width/x.Item3)&~1,(height/x.Item3)&~1)).ToList();
     public static void Verify(){
         var modes=ForSize(3200,2136);if(modes.Count!=3||modes[1].Width!=1600||modes[2].Height!=534)throw new Exception("Scale mapping failed");
         var other=ForSize(2560,1600);if(other[0].Width!=2560||other[2].Height!=400)throw new Exception("Device dimensions ignored");

@@ -93,9 +93,11 @@ public partial class MainWindow
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
 
-    private bool TryUpdateTitleBar()
+    private bool TryUpdateTitleBar() => ApplyCaption(this);
+
+    private bool ApplyCaption(Window window)
     {
-        IntPtr handle = new WindowInteropHelper(this).Handle;
+        IntPtr handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero) return false;
 
         bool SetAttribute(int attribute, int value) => DwmSetWindowAttribute(handle, attribute, ref value, sizeof(int)) == 0;

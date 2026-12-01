@@ -33,23 +33,50 @@ public partial class MainWindow {
         }catch(Exception error){Status.Text=error.Message;}
     }
     private void WifiCopy_Click(object sender,RoutedEventArgs e){
-        try{if(pairingCode!=null){Clipboard.SetText(pairingCode);Status.Text="Pairing code copied. Paste it into Wi-Fi pairing on Android. Keep it private.";}}
+        try{if(pairingCode!=null){Clipboard.SetText(pairingCode);ShowToast("Private pairing code copied.");Status.Text="Paste the code into Wi-Fi pairing on Android.";} }
         catch(Exception){Status.Text="The clipboard is busy. Scan the QR code instead.";}
     }
-    private async void WifiReset_Click(object sender,RoutedEventArgs e){
-        if(busy)return;busy=true;UpdateButtons();
-        bool reset=false;
-        try{
-            if(IsWifi)await StopCoreAsync();
-            var replacement=WifiIdentity.Create();
-            try{replacement.Save(SessionLog.DirectoryPath);}
-            catch{replacement.Dispose();throw;}
-            wifiIdentity?.Dispose();wifiIdentity=replacement;
-            Status.Text="Wi-Fi pairing reset. Scan the new QR on Android.";
-            reset=true;
-        }catch(Exception error){DiagnosticDetail.Text=error.Message;Status.Text="Could not reset Wi-Fi pairing. Open Diagnostics.";}
-        finally{busy=false;UpdateButtons();}
-        if(reset&&IsWifi)await RunConnectionAsync();
+    private async void WifiReset_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy || !pairingCredentialsSaved || !ConfirmSetup("Reset Wi-Fi pairing",
+            "This stops any active Wi-Fi stream and revokes all existing pairing codes. Each Android device will need to scan a new QR code.",
+            "Reset pairing", danger: true)) return;
+        busy = true;
+        setupOperation = "Resetting Wi-Fi pairing…";
+        SettingsFeedback.Visibility = Visibility.Collapsed;
+        UpdateButtons();
+        bool reset = false;
+        try
+        {
+            if (IsWifi)
+            {
+                await StopCoreAsync();
+                SetConnection(paused ? ConnectionState.Paused : ConnectionState.Waiting);
+            }
+            var replacement = await Task.Run(() =>
+            {
+                var identity = WifiIdentity.Create();
+                try { identity.Save(SessionLog.DirectoryPath); return identity; }
+                catch { identity.Dispose(); throw; }
+            });
+            wifiIdentity?.Dispose();
+            wifiIdentity = replacement;
+            ShowToast("Wi-Fi pairing reset. Scan the new QR on Android.");
+            reset = true;
+        }
+        catch (Exception error)
+        {
+            SessionLog.Write("Wi-Fi pairing reset: " + error.Message);
+            ShowSettingsError("Could not reset Wi-Fi pairing. Open session logs in Diagnostics for details.");
+            ShowToast("Could not reset Wi-Fi pairing.", error: true);
+        }
+        finally
+        {
+            busy = false;
+            setupOperation = null;
+            UpdateButtons();
+        }
+        if (reset && IsWifi) await RunConnectionAsync();
     }
     private async void WifiFirewall_Click(object sender,RoutedEventArgs e){
         if(busy)return;busy=true;UpdateButtons();
@@ -60,13 +87,14 @@ public partial class MainWindow {
             using var setup=Process.Start(start)??throw new Exception("Firewall setup did not start");await setup.WaitForExitAsync();
             if(setup.ExitCode!=0)throw new Exception("Firewall setup did not finish. Allow the Windows administrator prompt and retry.");
             Status.Text=allowPublic?"Wi-Fi allowed for this app's two ports on the local subnet, on Private and Public networks.":"Wi-Fi allowed on Private networks. If Windows labels your network Public, select Allow this app on Public networks and apply again.";
+            ShowToast("Windows Firewall rules updated.");
         }catch(Exception error){Status.Text=error.Message;}
         finally{busy=false;UpdateButtons();}
     }
-    private void ShowWifiWaiting(){
+    private void ShowWifiWaiting(bool disconnected = false){
         wifiDeviceName=null;
         WifiStatus.Text="";
-        SetConnection(ConnectionState.Ready);
+        SetConnection(disconnected ? ConnectionState.Disconnected : ConnectionState.Ready);
         Status.Text="Open addiDisplay on Android. Select Wi-Fi to reconnect, or pair a device for the first time.";
     }
     private void WifiEvent(Process owner,string state,string? name){
@@ -77,7 +105,8 @@ public partial class MainWindow {
                 wifiDeviceName=name;
                 WifiStatus.Text="";
             }else if(state=="disconnected"){
-                ResetMetrics();ShowWifiWaiting();
+                bool wasStreaming = connectionState is ConnectionState.Streaming or ConnectionState.Error;
+                ResetMetrics();ShowWifiWaiting(wasStreaming);
             }else if(state=="discovery-unavailable")WifiStatus.Text="Server running · discovery unavailable; use the pairing QR or saved PC address";
             else {WifiStatus.Text="Connection interrupted · waiting for a reconnect";}
             UpdateButtons();
