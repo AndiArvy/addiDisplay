@@ -33,13 +33,57 @@ struct Channel {
     }
 };
 inline std::string usbJson(const std::wstring& value){
-    std::string result="\"";for(wchar_t c:value){if(c=='\\'||c=='\"')result+='\\';result+=c>=32&&c<127?static_cast<char>(c):'?';}return result+'\"';
+    constexpr char hex[]="0123456789abcdef";
+    std::string result="\"";
+    for(wchar_t c:value){
+        if(c<32||c>=127){
+            result+="\\u";
+            for(int shift:{12,8,4,0})result+=hex[(c>>shift)&15];
+        }else{
+            if(c=='\\'||c=='\"')result+='\\';
+            result+=static_cast<char>(c);
+        }
+    }
+    return result+'\"';
+}
+inline std::wstring usbModel(const std::wstring& path){
+    DEVPROPTYPE type=0;
+    wchar_t instance[MAX_DEVICE_ID_LEN]{};
+    ULONG size=sizeof(instance);
+    DEVINST node=0;
+    if(CM_Get_Device_Interface_PropertyW(path.c_str(),&DEVPKEY_Device_InstanceId,&type,
+        reinterpret_cast<BYTE*>(instance),&size,0)!=CR_SUCCESS||type!=DEVPROP_TYPE_STRING||
+        CM_Locate_DevNodeW(&node,instance,CM_LOCATE_DEVNODE_NORMAL)!=CR_SUCCESS)return L"Android device";
+
+    auto product=[](DEVINST device)->std::wstring{
+        wchar_t name[128]{};
+        ULONG bytes=sizeof(name);
+        DEVPROPTYPE propertyType=0;
+        if(CM_Get_DevNode_PropertyW(device,&DEVPKEY_Device_BusReportedDeviceDesc,&propertyType,
+            reinterpret_cast<BYTE*>(name),&bytes,0)!=CR_SUCCESS||propertyType!=DEVPROP_TYPE_STRING)return {};
+        std::wstring model=name;
+        const auto first=model.find_first_not_of(L" \t\r\n");
+        if(first==std::wstring::npos)return {};
+        model=model.substr(first,model.find_last_not_of(L" \t\r\n")-first+1);
+        for(const wchar_t* generic:{L"Android",L"Android device",L"Android accessory",L"USB device",L"USB composite device",L"MTP",L"MTP USB device"})
+            if(_wcsicmp(model.c_str(),generic)==0)return {};
+        return model;
+    };
+    auto model=product(node);
+    // Composite interfaces may expose a generic function name while the USB device reports its product.
+    std::wstring id=instance;
+    if(model.empty()&&(id.find(L"&MI_")!=std::wstring::npos||id.find(L"&mi_")!=std::wstring::npos)){
+        DEVINST parent=0;
+        if(CM_Get_Parent(&parent,node,0)==CR_SUCCESS)model=product(parent);
+    }
+    return model.empty()?L"Android device":model;
 }
 inline void listNativeUsb(){
     std::cout<<'[';bool first=true;
     for(const auto& path:addi::usb::paths(addi::usb::accessoryInterface)){
         if(!first)std::cout<<',';first=false;
-        std::cout<<"{\"Path\":"<<usbJson(path)<<",\"Name\":\"Android device\",\"Accessory\":"<<(addi::usb::accessoryPath(path)?"true":"false")<<'}';
+        std::cout<<"{\"Path\":"<<usbJson(path)<<",\"Name\":"<<usbJson(usbModel(path))
+            <<",\"Accessory\":"<<(addi::usb::accessoryPath(path)?"true":"false")<<'}';
     }
     std::cout<<']'<<std::endl;
 }

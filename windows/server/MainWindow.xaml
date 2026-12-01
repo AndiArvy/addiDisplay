@@ -16,10 +16,48 @@
    </Style>
    <Style TargetType="local:Sparkline">
     <Setter Property="Stroke" Value="{DynamicResource Accent}"/><Setter Property="Guide" Value="{DynamicResource Line}"/>
-    <Setter Property="Height" Value="34"/><Setter Property="Margin" Value="0,5,0,0"/>
+    <Setter Property="TargetStroke" Value="{DynamicResource Muted}"/><Setter Property="Height" Value="36"/>
+   </Style>
+   <Style x:Key="ChartTick" TargetType="TextBlock" BasedOn="{StaticResource MetricLabel}">
+    <Setter Property="FontSize" Value="10"/><Setter Property="TextWrapping" Value="NoWrap"/>
+   </Style>
+   <Style x:Key="ChartScale" TargetType="ContentControl">
+    <Setter Property="Focusable" Value="False"/><Setter Property="Margin" Value="0,4,0,0"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContentControl">
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <TextBlock Text="{Binding Content.Maximum, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource ChartTick}"
+                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,3,0"/>
+      <TextBlock Text="0" Style="{StaticResource ChartTick}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,3,0"/>
+      <ContentPresenter Grid.Column="1"/>
+      <DockPanel Grid.Row="1" Grid.Column="1" Margin="4,0,4,0">
+       <TextBlock DockPanel.Dock="Right" Text="Now" Style="{StaticResource ChartTick}"/>
+       <TextBlock Text="60 s ago" Style="{StaticResource ChartTick}"/>
+      </DockPanel>
+     </Grid>
+    </ControlTemplate></Setter.Value></Setter>
+   </Style>
+   <Style x:Key="TransportIcon" TargetType="Path">
+    <Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/>
+    <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}"/>
+    <Setter Property="StrokeThickness" Value="1.25"/><Setter Property="StrokeStartLineCap" Value="Round"/>
+    <Setter Property="StrokeEndLineCap" Value="Round"/><Setter Property="StrokeLineJoin" Value="Round"/>
+    <Style.Triggers>
+     <DataTrigger Binding="{Binding}" Value="USB accessory">
+      <Setter Property="Data" Value="M 8,14 L 8,2 M 6,4 L 8,2 L 10,4 M 8,11 L 4,8 L 4,6 M 8,9 L 12,6 L 12,4 M 3,6 L 5,6 M 11,4 L 13,4 M 9,14 A 1,1 0 1 1 7,14 A 1,1 0 1 1 9,14"/>
+     </DataTrigger>
+     <DataTrigger Binding="{Binding}" Value="ADB">
+      <Setter Property="Data" Value="M 2,3 L 14,3 L 14,13 L 2,13 Z M 5,6 L 7,8 L 5,10 M 9,10 L 11,10"/>
+     </DataTrigger>
+     <DataTrigger Binding="{Binding}" Value="Wi-Fi">
+      <Setter Property="Data" Value="M 1.5,6 A 9,9 0 0 1 14.5,6 M 4,8.5 A 5.5,5.5 0 0 1 12,8.5 M 6.5,11 A 2,2 0 0 1 9.5,11 M 8,13.5 L 8.1,13.5"/>
+     </DataTrigger>
+    </Style.Triggers>
    </Style>
    <Geometry x:Key="SunIcon">M 8,2 L 8,3 M 8,13 L 8,14 M 2,8 L 3,8 M 13,8 L 14,8 M 3.75,3.75 L 4.5,4.5 M 11.5,11.5 L 12.25,12.25 M 3.75,12.25 L 4.5,11.5 M 11.5,4.5 L 12.25,3.75 M 11,8 A 3,3 0 1 1 5,8 A 3,3 0 1 1 11,8</Geometry>
    <Geometry x:Key="MoonIcon">M 14,9 A 6,6 0 1 1 7,2 A 5.2,5.2 0 0 0 14,9 Z</Geometry>
+   <Geometry x:Key="SystemThemeIcon">M 2,3 L 14,3 L 14,11 L 2,11 Z M 8,11 L 8,14 M 5,14 L 11,14</Geometry>
   </ResourceDictionary>
  </Window.Resources>
  <Grid Background="{DynamicResource Background}">
@@ -42,17 +80,25 @@
      <RadioButton x:Name="DiagnosticsNav" GroupName="Page" Tag="Diagnostics" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="Diagnostics" AutomationProperties.Name="Diagnostics">
       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" Style="{StaticResource NavGlyph}"/><TextBlock x:Name="DiagnosticsLabel" Text="Diagnostics" Style="{StaticResource NavLabel}"/></StackPanel>
      </RadioButton>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Bottom">
      <RadioButton x:Name="AboutNav" GroupName="Page" Tag="About" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="About addiDisplay" AutomationProperties.Name="About addiDisplay">
       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE946;" Style="{StaticResource NavGlyph}"/><TextBlock x:Name="AboutLabel" Text="About" Style="{StaticResource NavLabel}"/></StackPanel>
      </RadioButton>
-    </StackPanel>
-    <StackPanel DockPanel.Dock="Bottom">
-     <TextBlock x:Name="VersionLabel" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="NoWrap" HorizontalAlignment="Center" Margin="0,0,0,8"/>
-     <Button x:Name="ThemeButton" Click="ThemeButton_Click" Style="{StaticResource SideButton}"
-             ToolTip="Switch to light mode" AutomationProperties.Name="Switch to light mode">
+     <TextBlock x:Name="VersionLabel" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="NoWrap" HorizontalAlignment="Center" Margin="0,2,0,6"/>
+     <Button x:Name="ThemeButton" Click="ThemeButton_Click" Style="{StaticResource SideButton}" AutomationProperties.Name="Choose theme">
+      <Button.ContextMenu>
+       <ContextMenu Style="{StaticResource ThemeMenu}" Placement="Top">
+        <MenuItem Header="Light" Tag="light" IsCheckable="True" Click="ThemeChoice_Click" Style="{StaticResource ThemeMenuItem}"/>
+        <MenuItem Header="Dark" Tag="dark" IsCheckable="True" Click="ThemeChoice_Click" Style="{StaticResource ThemeMenuItem}"/>
+        <MenuItem Header="System" Tag="system" IsCheckable="True" Click="ThemeChoice_Click" Style="{StaticResource ThemeMenuItem}"/>
+       </ContextMenu>
+      </Button.ContextMenu>
       <StackPanel Orientation="Horizontal">
-       <Path x:Name="ThemeIcon" Data="{StaticResource SunIcon}" Width="16" Height="16" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"/>
-       <TextBlock x:Name="ThemeLabel" Text="Light mode" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"/>
+       <Path x:Name="ThemeIcon" Data="{StaticResource MoonIcon}" Width="16" Height="16" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"/>
+       <TextBlock x:Name="ThemeLabel" Text="Dark" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"/>
+       <Path x:Name="ThemeChevron" Data="M 0,4 L 4,0 L 8,4" Stroke="{DynamicResource Muted}" StrokeThickness="1.25"
+             StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="10" Height="6" Margin="8,0,0,0" VerticalAlignment="Center"/>
       </StackPanel>
      </Button>
     </StackPanel>
@@ -70,7 +116,7 @@
       <Border x:Name="DeviceCard" Style="{StaticResource CardStyle}" Background="{DynamicResource Hero}" Padding="22" Margin="0,0,0,16">
        <StackPanel>
         <Grid>
-         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
          <Border Width="76" Height="70" CornerRadius="12" Background="{DynamicResource ControlBg}" Margin="0,0,16,0" VerticalAlignment="Center">
           <Viewbox Width="54" Height="46" IsHitTestVisible="False">
            <Canvas Width="56" Height="46">
@@ -91,6 +137,8 @@
                      ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
           <TextBlock x:Name="DeviceSummary" Style="{StaticResource Description}" Margin="0,4,0,0"/>
          </StackPanel>
+         <Button x:Name="ArrangeDisplaysButton" Grid.Column="2" Content="Arrange displays" Click="DisplaySettings_Click"
+                 VerticalAlignment="Center" Margin="12,0,0,0"/>
         </Grid>
         <TextBlock Text="{Binding Text, ElementName=Status}" Style="{StaticResource Description}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite"/>
         <Border Height="1" Background="{DynamicResource Line}" Margin="0,15,0,13"/>
@@ -99,7 +147,7 @@
           <ColumnDefinition Width="*"/><ColumnDefinition x:Name="DeviceActionGap" Width="16"/><ColumnDefinition x:Name="DeviceActionColumn" Width="Auto"/>
          </Grid.ColumnDefinitions>
          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-         <StackPanel MaxWidth="355" HorizontalAlignment="Left">
+         <StackPanel MaxWidth="380" HorizontalAlignment="Left">
           <Label Content="Connection _method" Target="{Binding ElementName=Transport}" Style="{StaticResource FieldLabel}"/>
           <ListBox x:Name="Transport" SelectionChanged="TransportChanged" AutomationProperties.Name="Connection method"
                    Background="{DynamicResource ControlBg}" BorderThickness="0" Padding="3" ItemContainerStyle="{StaticResource ConnectionOption}">
@@ -107,13 +155,21 @@
             <ControlTemplate TargetType="ListBox"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="9"><ItemsPresenter/></Border></ControlTemplate>
            </ListBox.Template>
            <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+           <ListBox.ItemTemplate>
+            <DataTemplate>
+             <StackPanel Orientation="Horizontal">
+              <Path Style="{StaticResource TransportIcon}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+              <TextBlock Text="{Binding}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+             </StackPanel>
+            </DataTemplate>
+           </ListBox.ItemTemplate>
           </ListBox>
          </StackPanel>
          <WrapPanel x:Name="ConnectionActions" Grid.Column="2" VerticalAlignment="Bottom">
           <Button x:Name="UsbSetupButton" Content="Enable USB accessory" Click="UsbEnable_Click" Visibility="Collapsed" Margin="0,0,7,0"
                   Style="{StaticResource PrimaryButton}"/>
           <Button x:Name="StartButton" Content="Connect" Click="Start_Click" Margin="0,0,7,0" Style="{StaticResource PrimaryButton}"/>
-          <Button x:Name="StopButton" Content="Pause auto-connect" Click="Stop_Click" Margin="0,0,7,0"/>
+          <Button x:Name="StopButton" Content="Pause auto-connect" Click="Stop_Click" Margin="0,0,7,0" Style="{StaticResource ConnectionStopButton}"/>
           <Button Content="Connection guide" Click="ConnectionGuide_Click" Style="{StaticResource QuietButton}"/>
          </WrapPanel>
         </Grid>
@@ -159,6 +215,8 @@
        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="DashboardGap" Width="16"/><ColumnDefinition x:Name="PerformanceColumn" Width="*"/></Grid.ColumnDefinitions>
        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
        <Border x:Name="DisplayCard" Style="{StaticResource CardStyle}" Margin="0,0,0,16">
+        <Grid>
+         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <StackPanel>
          <TextBlock Text="Display settings" Style="{StaticResource SectionTitle}"/>
          <Grid>
@@ -183,32 +241,44 @@
          </DockPanel>
          <Slider x:Name="MaxBandwidth" AutomationProperties.Name="Maximum bandwidth in Mbps" ToolTip="Limits the video encoder bitrate target." ValueChanged="ConfigurationChanged"/>
          <TextBlock x:Name="QualityHint" Style="{StaticResource Description}" Margin="0,9,0,0"/>
-         <Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,8"/>
-         <Expander x:Name="AdvancedDisplay" Header="Advanced display settings">
-          <StackPanel>
-           <CheckBox x:Name="AdaptiveQuality" Content="Adjust bitrate automatically on Wi-Fi"
-                     Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Visibility="Collapsed" Margin="0,0,0,8"/>
-           <Button Content="Arrange displays" Click="DisplaySettings_Click" HorizontalAlignment="Left"/>
-          </StackPanel>
-         </Expander>
          <StackPanel x:Name="PendingChanges" Margin="0,12,0,0" Visibility="Collapsed">
           <Button x:Name="ApplyButton" Content="Apply changes" Click="Start_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"/>
           <TextBlock Text="Applying display settings briefly restarts the connection." Style="{StaticResource Description}"/>
          </StackPanel>
         </StackPanel>
+        <StackPanel Grid.Row="1">
+         <Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,8"/>
+         <Expander x:Name="AdvancedDisplay" Header="Advanced display settings">
+          <StackPanel>
+           <CheckBox x:Name="AdaptiveQuality" Content="Adjust bitrate automatically on Wi-Fi"
+                     Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Visibility="Collapsed" Margin="0,0,0,8"/>
+           <TextBlock x:Name="EncodingDetail" Text="No active encoder" Style="{StaticResource Description}" Margin="0"/>
+           <TextBlock x:Name="WifiQualityStatus" Style="{StaticResource Description}"/>
+          </StackPanel>
+         </Expander>
+        </StackPanel>
+        </Grid>
        </Border>
        <Border x:Name="PerformanceCard" Grid.Column="2" Style="{StaticResource CardStyle}" Margin="0,0,0,16">
+        <Grid>
+         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <StackPanel>
-         <DockPanel Margin="0,0,0,13">
+         <DockPanel Margin="0,0,0,14">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
            <Ellipse x:Name="PerformanceDot" Width="6" Height="6" Fill="{DynamicResource Muted}" Margin="0,0,6,0"/>
            <TextBlock x:Name="PerformanceStatus" Text="Idle" Style="{StaticResource MetricLabel}" TextWrapping="NoWrap"/>
           </StackPanel>
           <TextBlock Text="Performance" Style="{StaticResource SectionTitle}" Margin="0"/>
          </DockPanel>
-         <TextBlock Text="Sent FPS" Style="{StaticResource MetricLabel}" ToolTip="Video frames sent per second, including repeated frames."/>
+         <DockPanel>
+          <TextBlock x:Name="TargetFps" DockPanel.Dock="Right" Text="Target — FPS" Style="{StaticResource MetricLabel}"
+                     ToolTip="The dashed line shows the negotiated frame rate."/>
+          <TextBlock Text="Sent FPS" Style="{StaticResource MetricLabel}" ToolTip="Video frames sent per second, including repeated frames."/>
+         </DockPanel>
          <TextBlock x:Name="ActualFps" Text="—" Style="{StaticResource MetricValue}" FontSize="40" Margin="0,-3,0,0"/>
-         <local:Sparkline x:Name="FpsGraph" MinimumScale="60" Height="43" ToolTip="Recent video frames sent per second."/>
+         <ContentControl Style="{StaticResource ChartScale}" ToolTip="Sent FPS over the last 60 seconds. A marker at the top indicates a sample above the scale.">
+          <local:Sparkline x:Name="FpsGraph" Maximum="120" Height="42"/>
+         </ContentControl>
          <Grid Margin="0,15,0,0">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <StackPanel>
@@ -217,7 +287,9 @@
             <TextBlock x:Name="EncodeLatency" Text="—" Style="{StaticResource MetricValue}"/>
             <TextBlock Text="ms" Style="{StaticResource MetricLabel}" Margin="5,0,0,4" VerticalAlignment="Bottom"/>
            </StackPanel>
-           <local:Sparkline x:Name="LatencyGraph" MinimumScale="10" ToolTip="Time from frame submission until encoder output on Windows."/>
+           <ContentControl Style="{StaticResource ChartScale}" ToolTip="Time from frame submission until encoder output on Windows. A marker at the top indicates a sample above the scale.">
+            <local:Sparkline x:Name="LatencyGraph" Maximum="40"/>
+           </ContentControl>
           </StackPanel>
           <StackPanel Grid.Column="2">
            <TextBlock Text="Video bandwidth" Style="{StaticResource MetricLabel}"/>
@@ -225,23 +297,25 @@
             <TextBlock x:Name="VideoMbps" Text="—" Style="{StaticResource MetricValue}"/>
             <TextBlock Text="Mbps" Style="{StaticResource MetricLabel}" Margin="5,0,0,4" VerticalAlignment="Bottom"/>
            </StackPanel>
-           <local:Sparkline x:Name="BandwidthGraph" MinimumScale="10" ToolTip="Rate of encoded video payload sent during each sample."/>
+           <ContentControl Style="{StaticResource ChartScale}" ToolTip="Encoded video payload sent per second. A marker at the top indicates a sample above the scale.">
+            <local:Sparkline x:Name="BandwidthGraph" Maximum="120"/>
+           </ContentControl>
           </StackPanel>
          </Grid>
+        </StackPanel>
+        <StackPanel Grid.Row="1">
          <Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,8"/>
-         <Expander Header="Advanced statistics">
+         <Expander x:Name="AdvancedStatistics" Header="Advanced statistics">
           <StackPanel>
            <UniformGrid Columns="2">
-            <StackPanel><TextBlock Text="Target FPS" Style="{StaticResource MetricLabel}"/><TextBlock x:Name="TargetFps" Text="—" Style="{StaticResource MetricValue}"/></StackPanel>
             <StackPanel><TextBlock Text="Unique capture FPS" Style="{StaticResource MetricLabel}"/><TextBlock x:Name="CapturedFps" Text="—" Style="{StaticResource MetricValue}"/></StackPanel>
             <StackPanel x:Name="AndroidFpsMetric" Visibility="Collapsed"><TextBlock Text="Android rendered FPS" Style="{StaticResource MetricLabel}"/><TextBlock x:Name="AndroidRenderFps" Text="—" Style="{StaticResource MetricValue}"/></StackPanel>
            </UniformGrid>
            <TextBlock x:Name="ActiveTarget" Text="No active stream" Style="{StaticResource Description}"/>
-           <TextBlock x:Name="EncodingDetail" Text="No active encoder" Style="{StaticResource Description}"/>
-           <TextBlock x:Name="WifiQualityStatus" Style="{StaticResource Description}"/>
           </StackPanel>
          </Expander>
         </StackPanel>
+        </Grid>
        </Border>
       </Grid>
      </StackPanel>

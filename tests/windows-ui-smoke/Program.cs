@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -60,7 +61,10 @@ internal static class Program {
         var theme = Named<Button>("ThemeButton");
         var apply = Named<StackPanel>("PendingChanges");
         Color ColorOf(Brush brush) => ((SolidColorBrush)brush).Color;
-        Invoke("SetTheme", false, false);
+        Color Palette(string name) => ColorOf((Brush)window.FindResource(name));
+        var themeChoices = theme.ContextMenu.Items.Cast<MenuItem>().ToDictionary(item=>(string)item.Tag);
+        void ChooseTheme(string preference) => themeChoices[preference].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Invoke("SetTheme", "dark", false);
         var touchMethod=Named<ComboBox>("TouchMethod");
         touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
         Check(Named<Button>("InstallTouchButton").Visibility==Visibility.Collapsed,
@@ -93,9 +97,11 @@ internal static class Program {
             "Automatic detection must be pausable before a device appears");
         Field("paused",true);
         ((Task)typeof(MainWindow).GetMethod("RunConnectionAsync",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(window,new object[]{false,false})!).GetAwaiter().GetResult();
-        Check(Named<TextBlock>("Badge").Text=="Paused"&&Named<Button>("StartButton").Content.Equals("Connect") &&
+        Check(Named<TextBlock>("Badge").Text=="Disconnected" && ColorOf(Named<TextBlock>("Badge").Foreground)==Palette("Muted") &&
+            Named<Button>("StartButton").Content.Equals("Connect") &&
             Named<Button>("StopButton").Visibility==Visibility.Collapsed,"Pausing must stop discovery and leave Connect available");
         Field("paused",false);State("Waiting");
+        Invoke("ShowWiredStatus");
         Check(Named<Button>("UsbRepairButton").IsEnabled,"USB package repair must be available even before discovery succeeds");
         Field("busy",true);Invoke("UpdateButtons");
         Check(!Named<Button>("UsbRepairButton").IsEnabled,"USB repair must not overlap another operation");
@@ -103,7 +109,7 @@ internal static class Program {
         Capture("dashboard-empty",1060,830);
         // Use the discovery guard to select a fixture without triggering device IO.
         Field("refreshing",true);
-        Named<ComboBox>("Devices").ItemsSource=new[]{new AndroidDevice("test-device","device","Android tablet")};
+        Named<ComboBox>("Devices").ItemsSource=new[]{new AndroidDevice("test-device","device","Test Android tablet")};
         Named<ComboBox>("Devices").SelectedIndex=0;
         Named<ListBox>("Transport").SelectedIndex=1;
         Named<ComboBox>("Resolution").ItemsSource=ModeChoice.ForSize(2560,1600);Named<ComboBox>("Resolution").SelectedIndex=0;
@@ -111,65 +117,78 @@ internal static class Program {
         Invoke("SyncDeviceCard");State("Ready");
         Named<TextBlock>("DeviceDetail").Text="USB connected · 2560 × 1600 native · reported by Android";
         Named<TextBlock>("Status").Text="Unlock your Android device to show the display.";
-        Check(Named<TextBlock>("DeviceName").Text=="Android tablet" && Named<TextBlock>("DeviceSummary").Text=="ADB · 2560 × 1600",
+        Check(Named<TextBlock>("DeviceName").Text=="Test Android tablet" && Named<TextBlock>("DeviceSummary").Text=="ADB · 2560 × 1600",
             "The device panel must show the wired model, method, and available resolution together");
         Check(Named<ComboBox>("Devices").Visibility==Visibility.Collapsed,"One device must not show a selector");
         var primary = Named<Button>("StartButton");
-        Check(ColorOf(primary.Foreground) == Color.FromRgb(10, 25, 44), "Dark mode must use dark text on blue primary buttons");
-        Check(ColorOf(window.Foreground) == Color.FromRgb(243, 246, 252), "Window text must inherit the dark palette");
+        Check(ColorOf(primary.Foreground) == Colors.White && ColorOf(primary.Background) == Palette("PrimaryFill"),
+            "Connect must use a solid blue fill with white text");
+        Check(ColorOf(window.Foreground) == Palette("Ink"), "Window text must inherit the dark palette");
         Capture("dashboard-ready",1060,830);
         using var owner=Process.GetCurrentProcess();Field("host",owner);
         Field("activeResolution","native");Field("activeFps",60);Field("activeDevice","test-device");
         State("Connecting");
+        var badge = Named<TextBlock>("Badge");
+        Check(ColorOf(badge.Foreground)==Palette("Warning"),"Connecting must use the warning color");
         Check(Named<ListBox>("Transport").IsEnabled,"Waiting on Android permission must allow protocol changes");
         Check(Named<Button>("StopButton").IsEnabled && Named<Button>("StopButton").Content.Equals("Cancel connection"),"Connecting must remain cancellable");
         Invoke("ProcessLine","Connected: 2560x1600 @ 60 HEVC",false,owner);
-        Check(Named<TextBlock>("Badge").Text=="Streaming" && Named<Button>("StopButton").Content.Equals("Disconnect"),
-            "Host confirmation must set Streaming and expose Disconnect");
+        Check(badge.Text=="Streaming" && ColorOf(badge.Foreground)==Palette("Success") &&
+            Named<Button>("StopButton").Content.Equals("Disconnect") && ColorOf(Named<Button>("StopButton").Background)==Palette("DangerFill"),
+            "Host confirmation must use semantic streaming and disconnect colors");
+        Check(Named<TextBlock>("TargetFps").Text=="Target 60 FPS" && Named<Sparkline>("FpsGraph").Target==60,
+            "The FPS readout and reference line must show the negotiated target");
         Check(Named<TextBlock>("PerformanceStatus").Text=="Waiting for data" && Named<Sparkline>("LatencyGraph").SampleCount==0,
             "A newly connected device must wait for measured telemetry");
         Invoke("ProcessLine","frames=1 avg_fps=55.2 captured_fps=41.1 Mbps=8.14",false,owner);
-        Check(Named<TextBlock>("ActualFps").Text==55.2.ToString("F1") && Named<TextBlock>("VideoMbps").Text==8.14.ToString("F2") &&
+        Check(Named<TextBlock>("ActualFps").Text==55.2.ToString("F0") && Named<TextBlock>("VideoMbps").Text==8.14.ToString("F1") &&
             Named<TextBlock>("EncodeLatency").Text=="—","Older host counters must populate only the metrics they provide");
         for (int i=0; i<30; i++)
         {
-            string sample = FormattableString.Invariant($"frames={i + 1} avg_fps=50 captured_fps=30 recent_fps={54 + (i % 9) * 0.7} recent_capture_fps=42.1 encode_ms={4.5 + (i % 4) * 0.4} Mbps=20 recent_mbps={9.0 + (i % 7) * 0.63}");
+            string sample = FormattableString.Invariant($"frames={i + 2} avg_fps=50 captured_fps=30 recent_fps={54 + (i % 9) * 0.7} recent_capture_fps=42.1 encode_ms={4.5 + (i % 4) * 0.4} Mbps=20 sample_s={(i + 1) * 3.1} recent_mbps={23.0 + (i % 7) * 2.63}");
             Invoke("ProcessLine", sample, false, owner);
         }
-        Invoke("ProcessLine","frames=31 recent_fps=58.8 recent_capture_fps=42.1 encode_ms=5.3 Mbps=20 recent_mbps=12.75",false,owner);
-        Check(Named<TextBlock>("ActualFps").Text==58.8.ToString("F1") && Named<TextBlock>("CapturedFps").Text==42.1.ToString("F1") &&
-            Named<TextBlock>("EncodeLatency").Text==5.3.ToString("F1") && Named<TextBlock>("VideoMbps").Text==12.75.ToString("F2") &&
+        Invoke("ProcessLine","frames=32 recent_fps=58.8 recent_capture_fps=42.1 encode_ms=5.3 Mbps=20 sample_s=96.1 recent_mbps=38.27",false,owner);
+        Check(Named<TextBlock>("ActualFps").Text==58.8.ToString("F0") && Named<TextBlock>("CapturedFps").Text==42.1.ToString("F0") &&
+            Named<TextBlock>("EncodeLatency").Text==5.3.ToString("F1") && Named<TextBlock>("VideoMbps").Text==38.27.ToString("F1") &&
             Named<TextBlock>("PerformanceStatus").Text=="Live", "Performance must show the host's recent samples and live state");
-        Check(new[]{"FpsGraph","LatencyGraph","BandwidthGraph"}.All(name=>Named<Sparkline>(name).SampleCount==24),
-            "Each trace must retain only the rolling history");
-        Invoke("ProcessLine","frames=32 recent_fps=Infinity encode_ms=-1 Mbps=broken",false,owner);
-        Check(Named<TextBlock>("ActualFps").Text==58.8.ToString("F1") && Named<TextBlock>("EncodeLatency").Text==5.3.ToString("F1"),
+        Check(new[]{"FpsGraph","LatencyGraph","BandwidthGraph"}.All(name=>Named<Sparkline>(name).SampleCount==20) &&
+            Named<Sparkline>("FpsGraph").Maximum==120 && Named<Sparkline>("LatencyGraph").Maximum==40 && Named<Sparkline>("BandwidthGraph").Maximum==120,
+            "The graphs must use fixed ranges and retain only samples within the same 60-second window");
+        Invoke("ProcessLine","frames=33 recent_fps=Infinity encode_ms=-1 Mbps=broken",false,owner);
+        Check(Named<TextBlock>("ActualFps").Text==58.8.ToString("F0") && Named<TextBlock>("EncodeLatency").Text==5.3.ToString("F1"),
             "Malformed or non-finite metric fields must be ignored");
         Invoke("ProcessLine","Touch: Windows blocked the native touch driver signature (Code 52). See the touch test guide.",false,owner);
         Check(Named<TextBlock>("TouchState").Text.Contains("Code 52")&&Named<TextBlock>("Badge").Text=="Streaming",
             "A touch signature failure must appear in Settings while video remains streaming");
-        theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        var badge = Named<TextBlock>("Badge");
-        Check(badge.Text == "Streaming" && ColorOf(badge.Foreground) == Color.FromRgb(32, 94, 179) &&
-            ColorOf(Named<Sparkline>("FpsGraph").Stroke) == ColorOf(badge.Foreground),
+        ChooseTheme("light");
+        Check(badge.Text == "Streaming" && ColorOf(badge.Foreground) == Palette("Success") &&
+            ColorOf(Named<Sparkline>("FpsGraph").Stroke) == Palette("Accent"),
             "Changing theme must recolor the active status without changing the connection");
-        Check(ColorOf(primary.Foreground) == Colors.White && ColorOf(window.Foreground) == Color.FromRgb(17, 28, 48),
+        Check(ColorOf(primary.Foreground) == Colors.White && ColorOf(window.Foreground) == Palette("Ink"),
             "Light mode must apply readable text and primary action colors");
-        Check(File.ReadAllText(Path.Combine(output,"fixture-settings.json")).Contains("\"Theme\":\"light\"") && Equals(theme.ToolTip,"Switch to dark mode"),
-            "The theme button must save the selection and identify the next action");
+        Check(File.ReadAllText(Path.Combine(output,"fixture-settings.json")).Contains("\"Theme\":\"light\"") &&
+            themeChoices["light"].IsChecked && Equals(theme.ToolTip,"Choose theme (Light)"),"The theme menu must save and indicate the current selection");
         Capture("dashboard-light", 1060, 830);
         Check(Grid.GetColumn(Named<Border>("PerformanceCard"))==2 && Grid.GetRow(Named<Border>("PerformanceCard"))==0 &&
-            Math.Abs(Named<Border>("DisplayCard").ActualWidth-Named<Border>("PerformanceCard").ActualWidth)<2,
-            "Wide layouts must give both dashboard columns comparable space");
+            Math.Abs(Named<Border>("DisplayCard").ActualWidth-Named<Border>("PerformanceCard").ActualWidth)<2 &&
+            Math.Abs(Named<Expander>("AdvancedDisplay").TranslatePoint(new Point(), Named<Grid>("DashboardColumns")).Y-
+                Named<Expander>("AdvancedStatistics").TranslatePoint(new Point(), Named<Grid>("DashboardColumns")).Y)<2,
+            "Wide layouts must give the dashboard cards comparable space and align their advanced sections");
         Capture("dashboard-light-compact", 640, 520);
         Check(Grid.GetColumn(Named<Border>("PerformanceCard"))==0 && Grid.GetRow(Named<Border>("PerformanceCard"))==1 &&
-            Named<TextBlock>("ThemeLabel").Visibility==Visibility.Collapsed && theme.ActualWidth>30,
+            Named<TextBlock>("ThemeLabel").Visibility==Visibility.Collapsed && theme.ActualWidth>30 && Named<Button>("ArrangeDisplaysButton").ActualWidth>100,
             "Compact layouts must stack the cards and keep the theme button available");
         Named<RadioButton>("SettingsNav").IsChecked = true;
         Capture("settings-light", 1060, 830);
         Named<RadioButton>("DashboardNav").IsChecked = true;
-        theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(ColorOf(badge.Foreground) == Color.FromRgb(129, 186, 255), "Switching back must restore the dark accent");
+        ChooseTheme("system");
+        var windowsLight = (bool)typeof(MainWindow).GetMethod("SystemPrefersLight", BindingFlags.NonPublic|BindingFlags.Static)!.Invoke(null, null)!;
+        Check(themeChoices["system"].IsChecked && !themeChoices["light"].IsChecked && File.ReadAllText(Path.Combine(output,"fixture-settings.json")).Contains("\"Theme\":\"system\"") &&
+            window.Resources.MergedDictionaries[0].Source.OriginalString.EndsWith(windowsLight ? "Light.xaml" : "Dark.xaml"),
+            "System mode must save the preference and use the Windows palette");
+        ChooseTheme("dark");
+        Check(themeChoices["dark"].IsChecked && ColorOf(badge.Foreground) == Palette("Success"), "Switching back must restore the dark theme");
         Capture("dashboard-dark", 1060, 830);
         Check(Named<ListBox>("Transport").IsEnabled,"Active streams must allow protocol changes");
         Check(apply.Visibility==Visibility.Collapsed,"Unchanged stream must hide Apply");
@@ -208,10 +227,11 @@ internal static class Program {
             Equals(sponsor.Content, "Support on GitHub") &&
             Equals(sponsor.Tag, "https://github.com/sponsors/AndiArvy"), "About must show the GitHub Sponsors button");
         Invoke("ProcessLine","Session: fixture disconnect",true,owner);
-        Check(Named<TextBlock>("Badge").Text=="Needs attention","Errors must not retain Streaming status");
+        Check(badge.Text=="Connection error" && ColorOf(badge.Foreground)==Palette("Error"),"Errors must use the error status and color");
         Check(Named<TextBlock>("ActualFps").Text=="—" && Named<TextBlock>("EncodeLatency").Text=="—" &&
             Named<TextBlock>("VideoMbps").Text=="—" && Named<TextBlock>("PerformanceStatus").Text=="Idle" &&
-            new[]{"FpsGraph","LatencyGraph","BandwidthGraph"}.All(name=>Named<Sparkline>(name).SampleCount==0),"Errors must clear stale metrics and traces");
+            new[]{"FpsGraph","LatencyGraph","BandwidthGraph"}.All(name=>Named<Sparkline>(name).SampleCount==0) &&
+            Named<Sparkline>("FpsGraph").Target==0,"Errors must clear stale metrics, traces, and target");
         Check(Named<Button>("RecoveryButton").Visibility==Visibility.Visible,"Errors must provide recovery");
         Field("host",null!);
         Named<ComboBox>("Devices").ItemsSource=new[]{new AndroidDevice("a","unauthorized","Device A"),new AndroidDevice("b","device","Device B")};Named<ComboBox>("Devices").SelectedIndex=0;
@@ -261,7 +281,7 @@ internal static class Program {
             "A Wi-Fi client's name and connection method must appear in the shared device panel");
         Invoke("ProcessLine","Encoder: backend=NVENC slots=4 quality=auto bitrate_mbps=8",false,owner);
         Invoke("ProcessLine","Wi-Fi metrics: rendered_millifps=57700 bitrate_mbps=6",false,owner);
-        Check(Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F1")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),
+        Check(Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F0")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),
             "The Wi-Fi dashboard must display Android callback FPS and the updated target");
         Invoke("ResetMetrics");
         Check(Named<TextBlock>("AndroidRenderFps").Text=="—","Reconnect must clear Android callback FPS");
@@ -275,9 +295,25 @@ internal static class Program {
         Invoke("RestoreProfile","adb");
         Check(adaptive.Visibility==Visibility.Collapsed && adaptive.IsChecked==false,"Adaptive bitrate must be limited to Wi-Fi");
         VerifyIdleDiscovery(window, output);
-        Console.WriteLine("PASS: unified device panel, connect and disconnect, stable discovery, USB and Wi-Fi setup, profile and slider behavior, telemetry, theme switching, recovery, navigation, compact/wide layouts and DPI fixtures.");
+        if (OperatingSystem.IsWindowsVersionAtLeast(10,0,22000) && !SystemParameters.HighContrast)
+        {
+            new WindowInteropHelper(window).EnsureHandle();
+            try
+            {
+                var applyCaption = typeof(MainWindow).GetMethod("TryUpdateTitleBar", BindingFlags.NonPublic|BindingFlags.Instance)!;
+                foreach (string preference in new[]{"light", "dark"})
+                {
+                    ChooseTheme(preference);
+                    Check((bool)applyCaption.Invoke(window,null)!, $"DWM must accept the {preference} caption palette");
+                }
+                Console.WriteLine("PASS: DWM accepted caption, caption text and border colors in both palettes.");
+            }
+            finally { Field("closing",true); window.Close(); }
+        }
+        Console.WriteLine("PASS: semantic connection states, device details and actions, stable discovery, profile and slider behavior, fixed-window telemetry, three theme choices, recovery, navigation, compact/wide layouts and DPI fixtures.");
         return 0;
     }
+
 
     private static void VerifyIdleDiscovery(MainWindow window, string output)
     {
@@ -316,7 +352,7 @@ internal static class Program {
                 var stop = (Button)window.FindName("StopButton");
                 typeof(MainWindow).GetMethod("Stop_Click", flags)!.Invoke(window, [stop, new RoutedEventArgs(Button.ClickEvent)]);
                 await Task.Delay(400, timeout.Token);
-                if (((TextBlock)window.FindName("Badge")).Text != "Paused")
+                if (((TextBlock)window.FindName("Badge")).Text != "Disconnected")
                     throw new InvalidOperationException("An in-flight device scan overwrote Pause.");
 
                 var method = (ComboBox)window.FindName("GuideMethod");
