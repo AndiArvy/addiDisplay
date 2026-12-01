@@ -93,11 +93,11 @@ To pair by text, choose **Copy pairing code** on Windows and **Wi-Fi options > P
 
 1. Wait for **Streaming** in the Dashboard. Select **Arrange displays** if you want to change the virtual monitor position in Windows Display settings.
 2. Drag a window from your PC onto the Android display.
-3. To adjust the stream, choose the resolution, frame rate, or image quality in **Display settings** and click **Apply changes**. Use **Pause connection** and **Resume connection** to control the session.
+3. In **Display settings**, set the resolution and frame rate, then use **Image quality** (1–100%) and **Max bandwidth** (3–120 Mbps). Higher quality raises the video bitrate target up to the bandwidth limit. Windows shows the resulting target and saves the controls separately for USB, ADB, and Wi-Fi. Click **Apply changes** to restart an active connection with the new settings.
 
 ![Windows Dashboard in Light mode with Streaming, Arrange displays, and resolution, frame rate, and quality controls](docs/images/windows-streaming-light.png)
 
-The screenshots show the Windows app in example connection states.
+The screenshots show example connection states from an earlier Windows build.
 
 ### 3. Customize appearance and touch
 
@@ -122,7 +122,7 @@ On Windows, open **Connection guide** to check the virtual display driver, hardw
 
 The new Windows build tries NVIDIA NVENC first, then a hardware Media Foundation HEVC encoder registered by an Intel or AMD driver. In the extracted folder, run `.\addi-host.exe --encoder-check` to test 720p at 60 FPS, or add `--encoder intel` or `--encoder amd` to test a particular adapter. Choose a lower resolution or frame rate if the requested mode fails to start. [Hardware encoder requirements](https://learn.microsoft.com/en-us/windows/win32/medfound/hardware-mfts)
 
-On Wi-Fi, choose **Wi-Fi Auto** to let the host adjust bitrate with render feedback from Android 0.7.4. **Wi-Fi fixed** keeps the starting target. Windows shows **Android rendered FPS** on the Dashboard, and Android offers **Show rendered FPS** in its stream settings. The values come from the Android decoder's render callbacks.
+On Wi-Fi, **Adjust bitrate automatically on Wi-Fi** uses render feedback from Android 0.7.4 to lower the bitrate under congestion and restore it up to the target shown. Turn it off to use a fixed encoder target. The bandwidth slider limits the encoder target. Actual link traffic varies with frame sizes and transport overhead. Windows shows **Android rendered FPS** on the Dashboard, and Android offers **Show rendered FPS** in its stream settings. The values come from the Android decoder's render callbacks.
 
 For the TLS, QR, Android Java, and Windows UI regression checks, install ripgrep and run `tools/test-wireless.ps1` after building. See the [build and release guide](docs/releasing.md).
 Use `tools/test-wireless.ps1 -Encoder amd` or `-Encoder intel` to target an installed hardware encoder for the native Wi-Fi checks.

@@ -128,13 +128,15 @@ internal static class Program {
         var quality=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var recovered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(string argument in new[]{"--token",token,"--test-pattern","--port","0","--control","--encoder",backend,"--quality",adaptive?"auto":"wireless","--software-touch"})info.ArgumentList.Add(argument);
+        foreach(string argument in new[]{"--token",token,"--test-pattern","--port","0","--control","--encoder",backend,
+                "--image-quality",adaptive?"80":"15","--max-bandwidth",adaptive?"9":"17","--software-touch"})info.ArgumentList.Add(argument);
+        if(adaptive){info.ArgumentList.Add("--quality");info.ArgumentList.Add("auto");}
         using var host=new Process {StartInfo=info};
         host.OutputDataReceived+=(_,e)=>{
             if(e.Data?.StartsWith("Listening on loopback:")==true)ready.TrySetResult(int.Parse(e.Data.Split(':')[1].Split(';')[0]));
             const string prefix="Encoder: backend=";
-            if(e.Data?.StartsWith(prefix)==true)selected.TrySetResult(e.Data[prefix.Length..].Split(' ')[0]);
-            if(e.Data=="Wi-Fi metrics: rendered_millifps=39000 bitrate_mbps=6")quality.TrySetResult("8 to 6 Mbps");
+            if(e.Data?.StartsWith(prefix)==true)selected.TrySetResult(e.Data[prefix.Length..]);
+            if(e.Data=="Wi-Fi metrics: rendered_millifps=39000 bitrate_mbps=6")quality.TrySetResult("9 to 6 Mbps");
             if(e.Data=="Wi-Fi metrics: rendered_millifps=58000 bitrate_mbps=7")recovered.TrySetResult();
             if(e.Data=="Wi-Fi quality: encoder could not change bitrate")quality.TrySetResult("fixed by driver");
         };
@@ -195,12 +197,15 @@ internal static class Program {
                     await client.WriteAsync(feedback,limit.Token);
                 }
             }
-            string actualBackend=await selected.Task.WaitAsync(limit.Token);
+            string encoder=await selected.Task.WaitAsync(limit.Token);
+            string actualBackend=encoder.Split(' ')[0];
             Check(backend=="auto"||actualBackend.Equals(backend,StringComparison.OrdinalIgnoreCase),"Requested hardware encoder must be used");
+            Check(encoder.EndsWith(adaptive?"quality=auto bitrate_mbps=9":"quality=custom bitrate_mbps=11"),
+                "Custom quality and bandwidth must determine the initial encoder target at the negotiated resolution");
             if(adaptive){
                 string change=await quality.Task.WaitAsync(limit.Token);
-                Check(actualBackend!="NVENC"||change=="8 to 6 Mbps","Authenticated feedback must adjust NVENC from 8 to 6 Mbps mid-stream");
-                if(change=="8 to 6 Mbps"){
+                Check(actualBackend!="NVENC"||change=="9 to 6 Mbps","Authenticated feedback must adjust NVENC from 9 to 6 Mbps mid-stream");
+                if(change=="9 to 6 Mbps"){
                     Check(recovered.Task.IsCompletedSuccessfully,"Stable render feedback must restore one Mbps without reconnecting");
                     change+=" to 7 Mbps";
                 }
