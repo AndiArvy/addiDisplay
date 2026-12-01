@@ -17,6 +17,7 @@
 #include <iostream>
 #include <memory>
 #include <atomic>
+#include <charconv>
 
 using Microsoft::WRL::ComPtr;
 using Clock=std::chrono::steady_clock;
@@ -95,11 +96,20 @@ struct DetachOnExit {
         addi::detachMonitor();
     }}
 };
+unsigned parseQualityOption(std::string_view value,unsigned minimum,unsigned maximum,std::string_view option){
+    unsigned number=0;
+    const auto end=value.data()+value.size();
+    const auto result=std::from_chars(value.data(),end,number);
+    if(result.ec!=std::errc{}||result.ptr!=end||number<minimum||number>maximum)
+        throw std::invalid_argument(std::string(option)+" must be a whole number between "+std::to_string(minimum)+" and "+std::to_string(maximum));
+    return number;
+}
 int main(int argc,char** argv){
     try {
         std::string token,usbPath,resolution="native",quality="balanced",preferredEncoder="auto";
         bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false,nativeTouch=false,softwareTouch=false,touchStatus=false,encoderCheck=false,displayStatus=false;
         int seconds=0,targetFps=120,port=27183;
+        unsigned qualityPercent=0,maxBandwidth=0;
         for(int i=1;i<argc;++i){std::string a=argv[i];
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
@@ -112,6 +122,8 @@ int main(int argc,char** argv){
             else if(a=="--resolution"&&i+1<argc)resolution=argv[++i];
             else if(a=="--fps"&&i+1<argc)targetFps=std::stoi(argv[++i]);
             else if(a=="--quality"&&i+1<argc)quality=argv[++i];
+            else if(a=="--image-quality"&&i+1<argc)qualityPercent=parseQualityOption(argv[++i],1,100,a);
+            else if(a=="--max-bandwidth"&&i+1<argc)maxBandwidth=parseQualityOption(argv[++i],addi::StreamQuality::minBandwidth,addi::StreamQuality::maxBandwidth,a);
             else if(a=="--port"&&i+1<argc)port=std::stoi(argv[++i]);
             else if(a=="--control")controlledTcp=true;
             else if(a=="--touch")nativeTouch=true;
@@ -120,7 +132,7 @@ int main(int argc,char** argv){
             else if(a=="--encoder-check")encoderCheck=true;
             else if(a=="--display-status")displayStatus=true;
             else if(a=="--encoder"&&i+1<argc)preferredEncoder=argv[++i];
-            else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--encoder auto|nvenc|intel|amd] [--touch | --software-touch] [--test-pattern] [--seconds N] | --encoder-check | --display-status | --list | --touch-status");
+            else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--image-quality 1..100] [--max-bandwidth 3..120] [--quality auto|wireless|balanced|high|maximum] [--encoder auto|nvenc|intel|amd] [--touch | --software-touch] [--test-pattern] [--seconds N] | --encoder-check | --display-status | --list | --touch-status");
         }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         if(usbList){listNativeUsb();return 0;}
@@ -154,7 +166,10 @@ int main(int argc,char** argv){
             std::cout<<"Touch: "<<(paths.empty()?addi::unavailableTouchDriver():"Windows found the native touch driver interface.")<<std::endl;
             return 0;
         }
-        addi::qualityBitrate(quality,3200); // Validate before opening any streaming resources.
+        auto imageSettings=addi::StreamQuality::fromPreset(quality); // Validate before opening any streaming resources.
+        if(qualityPercent)imageSettings.percent=qualityPercent;
+        if(maxBandwidth)imageSettings.bandwidth=maxBandwidth;
+        if((qualityPercent||maxBandwidth)&&quality!="auto")quality="custom";
         if(port<0||port>65535)throw std::runtime_error("Invalid loopback port");
         if(resolution!="native"&&resolution!="half"&&resolution!="quarter")throw std::runtime_error("Invalid initial USB resolution");
         if(targetFps!=60&&targetFps!=90&&targetFps!=120)throw std::runtime_error("Invalid initial USB frame rate");
@@ -255,7 +270,8 @@ int main(int argc,char** argv){
                 std::cout<<"Device: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight<<std::endl;
                 UINT width=requested.width,height=requested.height,fps=requested.fps;
                 if(!pattern)addi::configureDriver(requested.nativeWidth,requested.nativeHeight);
-                addi::StreamEncoder encoder(width,height,fps,addi::qualityBitrate(quality,width),controlledTcp,preferredEncoder);
+                const auto targetMbps=imageSettings.targetMbps(width);
+                addi::StreamEncoder encoder(width,height,fps,targetMbps*1000000u,controlledTcp,preferredEncoder);
                 auto& device=encoder.device;
                 auto& context=encoder.context;
                 DetachOnExit detach;std::unique_ptr<MonitorCapture> capture;
@@ -325,7 +341,7 @@ int main(int argc,char** argv){
                 });
                 UINT64 submitted=0;auto start=Clock::now();
                 addi::FrameTimeline timeline(fps);FramePacer pacer;
-                addi::WifiQuality adaptive(width);
+                addi::WifiQuality adaptive(width,targetMbps);
                 bool adjusting=feedbackEnabled&&quality=="auto";
                 if(quality=="auto"&&!feedbackEnabled)std::cout<<"Wi-Fi quality: feedback unavailable"<<std::endl;
                 while(!stopping&&(!control||!control->stopped)){

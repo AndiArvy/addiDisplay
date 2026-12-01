@@ -5,6 +5,10 @@
    <ResourceDictionary.MergedDictionaries>
     <ResourceDictionary Source="/addiDisplay;component/Themes/Dark.xaml"/>
    </ResourceDictionary.MergedDictionaries>
+   <Style x:Key="StreamSlider" TargetType="Slider">
+    <Setter Property="IsMoveToPointEnabled" Value="True"/><Setter Property="IsSnapToTickEnabled" Value="True"/>
+    <Setter Property="TickFrequency" Value="1"/><Setter Property="SmallChange" Value="1"/><Setter Property="LargeChange" Value="10"/>
+   </Style>
   </ResourceDictionary>
  </Window.Resources>
  <Grid Background="{DynamicResource Background}">
@@ -100,12 +104,30 @@
         <Button DockPanel.Dock="Right" Content="Arrange displays" Click="DisplaySettings_Click"/>
         <TextBlock Text="Display settings" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
        </DockPanel>
-       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <StackPanel><Label Content="_Resolution" Target="{Binding ElementName=Resolution}" Foreground="{DynamicResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="Resolution" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Resolution"/></StackPanel>
         <StackPanel Grid.Column="2"><Label Content="Target _frame rate" Target="{Binding ElementName=FrameRate}" Foreground="{DynamicResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="FrameRate" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Target frame rate"/></StackPanel>
-        <StackPanel Grid.Column="4"><Label Content="Image _quality" Target="{Binding ElementName=Quality}" Foreground="{DynamicResource Muted}" Padding="0,0,0,8"/><ComboBox x:Name="Quality" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Image quality"/></StackPanel>
        </Grid>
-       <TextBlock Text="Native gives the sharpest image. A lower resolution can improve performance." Style="{StaticResource Description}" Margin="0,12,0,0"/>
+       <Grid Margin="0,16,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <StackPanel>
+         <DockPanel Margin="0,0,0,6">
+          <TextBlock x:Name="QualityValue" DockPanel.Dock="Right" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+          <Label Content="Image _quality" Target="{Binding ElementName=ImageQuality}" Foreground="{DynamicResource Muted}" Padding="0"/>
+         </DockPanel>
+         <Slider x:Name="ImageQuality" Style="{StaticResource StreamSlider}" AutomationProperties.Name="Image quality"
+                 ToolTip="Higher quality raises the encoder bitrate target." ValueChanged="ConfigurationChanged"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2">
+         <DockPanel Margin="0,0,0,6">
+          <TextBlock x:Name="BandwidthValue" DockPanel.Dock="Right" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+          <Label Content="Max _bandwidth" Target="{Binding ElementName=MaxBandwidth}" Foreground="{DynamicResource Muted}" Padding="0"/>
+         </DockPanel>
+         <Slider x:Name="MaxBandwidth" Style="{StaticResource StreamSlider}" AutomationProperties.Name="Maximum bandwidth in Mbps"
+                 ToolTip="Limits the video encoder bitrate target." ValueChanged="ConfigurationChanged"/>
+        </StackPanel>
+       </Grid>
+       <CheckBox x:Name="AdaptiveQuality" Content="Adjust bitrate automatically on Wi-Fi" Margin="0,12,0,0"
+                 Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Visibility="Collapsed"/>
        <TextBlock x:Name="QualityHint" Style="{StaticResource Description}"/>
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>

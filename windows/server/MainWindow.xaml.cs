@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,9 +19,12 @@ public record AndroidDevice(string Serial, string State, string Model)
 }
 
 public record UsbDevice(string Path, string Name);
-public record DisplayPreferences(string? Serial, string Resolution, int Fps, string Quality);
+public record DisplayPreferences(string? Serial, string Resolution, int Fps,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quality = null,
+    StreamQuality? ImageSettings = null);
 public record SavedSettings(string? Serial = null, string Resolution = "native", int Fps = 60,
-    string Transport = "usb", string Quality = "balanced", bool AllowPublicWifi = false,
+    string Transport = "usb", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quality = null,
+    bool AllowPublicWifi = false,
     Dictionary<string, DisplayPreferences>? Profiles = null, bool NativeTouch = false, string? TouchMethod = null,
     string Theme = "dark");
 
@@ -50,6 +54,10 @@ public partial class MainWindow : Window
     public MainWindow(string[] args)
     {
         InitializeComponent();
+        ImageQuality.Minimum = StreamQuality.MinPercent;
+        ImageQuality.Maximum = StreamQuality.MaxPercent;
+        MaxBandwidth.Minimum = StreamQuality.MinBandwidth;
+        MaxBandwidth.Maximum = StreamQuality.MaxBandwidthLimit;
         string? appVersion = typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
         VersionLabel.Text = $"Preview · {appVersion}";
         AboutVersion.Text = $"Personal preview · Version {appVersion}";
@@ -83,8 +91,11 @@ public partial class MainWindow : Window
         Transport.SelectedIndex = Array.IndexOf(Methods, method);
         FrameRate.ItemsSource = FrameRates.Select(fps => $"{fps} fps").ToArray();
         RestoreProfile(method);
-        if (Option("--quality") is string quality && (IsWifi || quality != "auto"))
-            Quality.SelectedItem = QualityChoice.ForKey(quality);
+        var imageSettings = Option("--quality") is string quality && (IsWifi || quality != "auto")
+            ? StreamQuality.FromPreset(quality, IsWifi) : SelectedQuality;
+        if (int.TryParse(Option("--image-quality"), out int percent)) imageSettings = imageSettings with { Percent = percent };
+        if (int.TryParse(Option("--max-bandwidth"), out int bandwidth)) imageSettings = imageSettings with { MaxBandwidth = bandwidth };
+        SelectQuality(imageSettings.Normalize(IsWifi));
         if (args.Contains("--auto-start"))
         {
             if (Option("--resolution") is string resolution) SelectResolution(AutoModes, resolution);
@@ -182,23 +193,30 @@ public partial class MainWindow : Window
 
     private void RestoreProfile(string method)
     {
-        var profile = profiles.GetValueOrDefault(method) ?? new(null, "native", 60, method == "wifi" ? "auto" : "balanced");
+        bool wifi = method == "wifi";
+        var profile = profiles.GetValueOrDefault(method) ?? new(null, "native", 60, wifi ? "auto" : null);
         refreshing = true;
-        Quality.ItemsSource = method == "wifi" ? QualityChoice.All : QualityChoice.All.Where(choice => choice.Key != "auto").ToArray();
         Devices.ItemsSource = null;
         SelectResolution(AutoModes, profile.Resolution);
         FrameRate.SelectedIndex = Math.Max(0, Array.IndexOf(FrameRates, profile.Fps));
-        Quality.SelectedItem = QualityChoice.ForKey(method != "wifi" && profile.Quality == "auto" ? "balanced" : profile.Quality);
+        SelectQuality((profile.ImageSettings ?? StreamQuality.FromPreset(profile.Quality, wifi)).Normalize(wifi));
         refreshing = false;
+    }
+
+    private void SelectQuality(StreamQuality quality)
+    {
+        ImageQuality.Value = quality.Percent;
+        MaxBandwidth.Value = quality.MaxBandwidth;
+        AdaptiveQuality.IsChecked = quality.Adaptive;
     }
 
     private void SaveProfile()
     {
         string method = SelectedMethod;
         string? serial = SelectedDevice?.Serial ?? profiles.GetValueOrDefault(method)?.Serial;
-        profiles[method] = new(serial, SelectedMode.Key, SelectedFps, SelectedQuality.Key);
+        profiles[method] = new(serial, SelectedMode.Key, SelectedFps, ImageSettings: SelectedQuality);
         settings = settings with { Serial = serial, Resolution = SelectedMode.Key, Fps = SelectedFps,
-            Transport = method, Quality = SelectedQuality.Key, Profiles = profiles };
+            Transport = method, Quality = null, Profiles = profiles };
     }
 
     private async void TransportChanged(object sender, SelectionChangedEventArgs e)
@@ -454,6 +472,7 @@ public partial class MainWindow : Window
         string apk = Path.Combine(root, "addiDisplay.apk");
         var mode = SelectedMode;
         int fps = SelectedFps;
+        var quality = SelectedQuality;
         string? serial = SelectedMethod == "adb" ? device?.Serial : null;
         SetConnection(ConnectionState.Connecting);
         TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
@@ -478,7 +497,9 @@ public partial class MainWindow : Window
 
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         var info = new ProcessStartInfo(hostPath) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        List<string> args = ["--token", token, "--quality", settings.Quality];
+        List<string> args = ["--token", token, "--image-quality", quality.Percent.ToString(CultureInfo.InvariantCulture),
+            "--max-bandwidth", quality.MaxBandwidth.ToString(CultureInfo.InvariantCulture)];
+        if (quality.Adaptive) args.AddRange(["--quality", "auto"]);
         if (IsUsb) args.AddRange(["--usb", "--usb-path", device!.Serial, "--resolution", mode.Key, "--fps", fps.ToString(), "--usb-auto"]);
         if (IsWifi) args.AddRange(["--port", "0", "--control"]);
         if (settings.NativeTouch) args.Add(TouchMethod.SelectedIndex == 1 ? "--touch" : "--software-touch");
@@ -510,6 +531,7 @@ public partial class MainWindow : Window
         activeResolution = mode.Key;
         activeFps = fps;
         activeDevice = device?.Serial;
+        activeImageSettings = quality;
         running.BeginOutputReadLine();
         running.BeginErrorReadLine();
 
@@ -570,7 +592,7 @@ public partial class MainWindow : Window
             if (encoding.Success)
             {
                 encoderBackend = backend.Success ? backend.Groups[1].Value : null;
-                activeQuality = QualityChoice.ForKey(encoding.Groups[1].Value).Key;
+                adaptiveEncoding = encoding.Groups[1].Value == "auto";
                 ShowEncodingDetail(int.Parse(encoding.Groups[2].Value, CultureInfo.InvariantCulture));
             }
         }
