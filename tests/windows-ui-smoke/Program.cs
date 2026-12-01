@@ -45,8 +45,14 @@ internal static class Program {
         Field("settingsPath",Path.Combine(output,"fixture-settings.json"));
         Field("settings",new SavedSettings());
         Field("profiles",new Dictionary<string,DisplayPreferences>());
-        Named<ComboBox>("Quality").SelectedIndex=0;
-        Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Quality=="balanced","Old saved settings must retain the previous quality");
+        var qualitySlider = Named<Slider>("ImageQuality");
+        var bandwidthSlider = Named<Slider>("MaxBandwidth");
+        var adaptive = Named<CheckBox>("AdaptiveQuality");
+        Check(qualitySlider.Minimum==1 && qualitySlider.Maximum==100 && bandwidthSlider.Minimum==3 && bandwidthSlider.Maximum==120,
+            "Slider bounds must match the native host limits");
+        Invoke("RestoreProfile","usb");
+        Check(qualitySlider.Value==33 && bandwidthSlider.Value==120 && !adaptive.IsChecked.GetValueOrDefault(),
+            "Wired defaults must retain the previous Balanced bitrate policy");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.AllowPublicWifi,"Legacy settings must keep Public firewall access opt-in");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.NativeTouch,"Existing settings must keep native touch opt-in");
         Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Theme == "dark",
@@ -62,8 +68,9 @@ internal static class Program {
         Check(Named<Button>("InstallTouchButton").Visibility==Visibility.Visible,
             "HID touch must expose its driver installer");
         touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
-        Check(QualityChoice.ForKey("unknown").Key=="balanced","Unknown saved quality must have a safe fallback");
-        Check(QualityChoice.All[1].BitrateMbps(3200)==80&&QualityChoice.All[2].BitrateMbps(1600)==72,"UI quality hints must match host bitrate policy");
+        Check(StreamQuality.FromPreset("unknown",false)==new StreamQuality(),"Unknown saved quality must have a safe fallback");
+        Check(StreamQuality.FromPreset("high",false).TargetMbps(3200)==80 && StreamQuality.FromPreset("maximum",false).TargetMbps(1600)==72,
+            "Migrated presets must match the host bitrate policy");
         void State(string state){var type=typeof(MainWindow).GetNestedType("ConnectionState",BindingFlags.NonPublic)!;Invoke("SetConnection",Enum.Parse(type,state));Invoke("UpdateButtons");}
         void Capture(string name,int width,int height,double scale=1){
             // No HWND or Loaded event: these checks never enumerate USB, install drivers, or start a stream.
@@ -135,13 +142,20 @@ internal static class Program {
         Capture("dashboard-pending",1060,830);
         Named<ComboBox>("FrameRate").SelectedIndex=0;Invoke("UpdateButtons");
         Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting settings must hide Apply");
-        Named<ComboBox>("Quality").SelectedIndex=1;Invoke("UpdateButtons");
+        qualitySlider.Value=66;Invoke("UpdateButtons");
         Check(Named<Button>("StartButton").Visibility==Visibility.Visible&&Named<Button>("StartButton").IsEnabled,"Quality-only changes must enable Apply");
-        Check(Named<TextBlock>("QualityHint").Text.Contains("80 Mbps"),"Native High must explain the requested bitrate");
-        Named<ComboBox>("Quality").SelectedIndex=0;Invoke("UpdateButtons");
+        Check(Named<TextBlock>("QualityValue").Text=="66%" && Named<TextBlock>("QualityHint").Text.Contains("80 Mbps"),
+            "A quality edit must update the percentage and target for the negotiated resolution");
+        qualitySlider.Value=33;Invoke("UpdateButtons");
         Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting quality must hide Apply");
-        Invoke("ProcessLine","Encoder: async slots=4 preset=P1 quality=high bitrate_mbps=80",false,owner);
-        Check(Named<TextBlock>("EncodingDetail").Text.Contains("High")&&Named<TextBlock>("EncodingDetail").Text.Contains("80 Mbps"),"Active quality must come from the encoder confirmation");
+        bandwidthSlider.Value=11;Invoke("UpdateButtons");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Visible && Named<TextBlock>("BandwidthValue").Text=="11 Mbps" &&
+            Named<TextBlock>("QualityHint").Text.Contains("11 Mbps"),"A bandwidth-only edit must enable Apply and cap the target");
+        bandwidthSlider.Value=120;Invoke("UpdateButtons");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting the bandwidth must hide Apply");
+        Invoke("ProcessLine","Encoder: backend=NVENC slots=4 preset=P1 quality=custom bitrate_mbps=40",false,owner);
+        Check(Named<TextBlock>("EncodingDetail").Text.Contains("NVENC HEVC") && Named<TextBlock>("EncodingDetail").Text.Contains("40 Mbps"),
+            "The active target must come from the encoder confirmation");
         foreach(var scale in new[]{1.0,1.25,1.5,2.0})Capture($"dashboard-scale-{scale:0.00}",1060,830,scale);
         Capture("dashboard-compact",640,600);Capture("dashboard-minimum",640,520);Capture("dashboard-wide",1600,900);
         foreach(var page in new[]{"Settings","Diagnostics","About"}){Named<RadioButton>(page+"Nav").IsChecked=true;Check(Named<StackPanel>(page+"Page").Visibility==Visibility.Visible,"Navigation must show "+page);Capture(page.ToLowerInvariant(),1060,830);Capture(page.ToLowerInvariant()+"-compact",640,600);}
@@ -170,15 +184,35 @@ internal static class Program {
         Named<ListBox>("Transport").SelectedIndex=2;Field("usbEnabled",false);
         Named<ComboBox>("Devices").ItemsSource=null;
         Named<ComboBox>("Resolution").ItemsSource=new[]{new ModeChoice("native","Native · auto size",1,0,0)};Named<ComboBox>("Resolution").SelectedIndex=0;
-        Named<ComboBox>("Quality").SelectedItem=QualityChoice.ForKey("wireless");Invoke("SyncDeviceCard");State("Ready");
+        Invoke("SyncDeviceCard");State("Ready");
         Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Wi-Fi is a listening mode without a Start action");
         Check(Named<Border>("WifiCard").Visibility==Visibility.Visible,"Wi-Fi pairing controls belong to the Wi-Fi mode");
         Check(Named<Border>("WiredCard").Visibility==Visibility.Collapsed,"Wi-Fi does not need a USB device selector");
         Check(!Named<Button>("WifiPairButton").IsEnabled&&Named<StackPanel>("WifiPairingPanel").Visibility==Visibility.Collapsed,"Pairing secrets must stay hidden until a server is started and QR requested");
-        Check(QualityChoice.ForKey("wireless").BitrateMbps(3200)==12&&QualityChoice.ForKey("wireless").BitrateMbps(1600)==8,"Wi-Fi bitrate must match the native host");
         Invoke("RestoreProfile","wifi");
-        Check(((QualityChoice)Named<ComboBox>("Quality").SelectedItem).Key=="auto","New Wi-Fi profiles must default to automatic quality");
+        Invoke("UpdateButtons");
+        Check(adaptive.Visibility==Visibility.Visible && adaptive.IsChecked==true && qualitySlider.Value==10 && bandwidthSlider.Value==12 &&
+            Named<TextBlock>("QualityHint").Text.Contains("8–12 Mbps"),"New Wi-Fi profiles must retain the previous automatic bitrate policy");
+        qualitySlider.Value=54;
+        bandwidthSlider.Value=18;
+        Invoke("SaveProfile");Invoke("SaveSettings");
+        var saved = System.Text.Json.JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(Path.Combine(output,"fixture-settings.json")))!;
+        Check(saved.Profiles!["wifi"].ImageSettings==new StreamQuality(54,18,true),"Wi-Fi sliders and adaptive state must persist together");
+        var oldProfile = System.Text.Json.JsonSerializer.Deserialize<DisplayPreferences>("{\"Resolution\":\"native\",\"Fps\":60,\"Quality\":\"wireless\"}")!;
+        saved.Profiles["usb"] = oldProfile;
+        Field("profiles",saved.Profiles);
+        Named<ListBox>("Transport").SelectedIndex=0;Invoke("RestoreProfile","usb");
+        Check(qualitySlider.Value==10 && bandwidthSlider.Value==12 && adaptive.IsChecked==false,
+            "An old fixed Wi-Fi preset must migrate to its original target even in a wired profile");
+        Named<ListBox>("Transport").SelectedIndex=2;Invoke("RestoreProfile","wifi");
+        Check(qualitySlider.Value==54 && bandwidthSlider.Value==18 && adaptive.IsChecked==true,"Switching back must restore the saved Wi-Fi settings");
         Field("host",owner);
+        Field("activeImageSettings",new StreamQuality(54,18,true));
+        Field("activeDevice",null!);
+        adaptive.IsChecked=false;Invoke("UpdateButtons");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Visible,"Changing only Wi-Fi adaptation must enable Apply");
+        adaptive.IsChecked=true;Invoke("UpdateButtons");
+        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting Wi-Fi adaptation must hide Apply");
         Invoke("ProcessLine","Encoder: backend=NVENC slots=4 quality=auto bitrate_mbps=8",false,owner);
         Invoke("ProcessLine","Wi-Fi metrics: rendered_millifps=57700 bitrate_mbps=6",false,owner);
         Check(Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F1")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),
@@ -191,9 +225,9 @@ internal static class Program {
         Named<ListBox>("Transport").SelectedIndex=1;Invoke("UpdateButtons");
         Check(Named<Border>("WifiCard").Visibility==Visibility.Collapsed,"Wi-Fi controls must hide in USB modes");
         Invoke("RestoreProfile","adb");
-        Check(!Named<ComboBox>("Quality").Items.Cast<QualityChoice>().Any(choice=>choice.Key=="auto"),"Automatic quality must be limited to Wi-Fi");
+        Check(adaptive.Visibility==Visibility.Collapsed && adaptive.IsChecked==false,"Adaptive bitrate must be limited to Wi-Fi");
         VerifyIdleDiscovery(window, output);
-        Console.WriteLine("PASS: background discovery keeps controls and layout stable, pause before attach, protocol switching controls, USB setup, Wi-Fi pairing, display presets, FPS, error recovery, navigation, compact/wide layouts and DPI fixtures.");
+        Console.WriteLine("PASS: stable background discovery, pause before attach, transport controls, USB setup, Wi-Fi pairing, image sliders and profile migration, FPS, recovery, navigation, compact/wide layouts and DPI fixtures.");
         return 0;
     }
 

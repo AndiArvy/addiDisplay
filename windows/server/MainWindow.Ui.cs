@@ -14,12 +14,15 @@ public partial class MainWindow {
     private ConnectionState connectionState;
     private string? activeResolution,activeDevice;
     private int activeFps;
-    private string? encoderBackend, activeQuality;
+    private string? encoderBackend;
+    private bool adaptiveEncoding;
+    private StreamQuality activeImageSettings = new();
     private bool IsHostRunning => host is { HasExited: false };
     private bool HasChanges => SelectedMode.Key != activeResolution || SelectedFps != activeFps ||
-        SelectedQuality.Key != settings.Quality || SelectedDevice?.Serial != activeDevice;
+        SelectedQuality != activeImageSettings || SelectedDevice?.Serial != activeDevice;
     private int SelectedFps => FrameRates[Math.Clamp(FrameRate.SelectedIndex, 0, FrameRates.Length - 1)];
-    private QualityChoice SelectedQuality => Quality.SelectedItem as QualityChoice ?? QualityChoice.All[0];
+    private StreamQuality SelectedQuality => new((int)ImageQuality.Value, (int)MaxBandwidth.Value,
+        IsWifi && AdaptiveQuality.IsChecked == true);
 
     private void SetConnection(ConnectionState state)
     {
@@ -65,7 +68,10 @@ public partial class MainWindow {
         Devices.IsEnabled = !busy;
         Resolution.IsEnabled = !busy;
         FrameRate.IsEnabled = !busy;
-        Quality.IsEnabled = !busy;
+        ImageQuality.IsEnabled = !busy;
+        MaxBandwidth.IsEnabled = !busy;
+        AdaptiveQuality.IsEnabled = !busy;
+        AdaptiveQuality.Visibility = IsWifi ? Visibility.Visible : Visibility.Collapsed;
         UpdateQualityHint();
         RefreshButton.IsEnabled = !busy && !paused && !running;
         UsbSetupButton.Visibility = IsUsb && usbStateKnown && !usbEnabled ? Visibility.Visible : Visibility.Collapsed;
@@ -117,7 +123,7 @@ public partial class MainWindow {
         if (Status.Text != message) Status.Text = message;
     }
 
-    private void ConfigurationChanged(object sender, SelectionChangedEventArgs e)
+    private void ConfigurationChanged(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || busy || refreshing) return;
         if (!IsHostRunning) { SaveProfile(); SaveSettings(); }
@@ -128,28 +134,32 @@ public partial class MainWindow {
         try{Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(settingsPath,JsonSerializer.Serialize(settings));}
         catch(Exception error){SessionLog.Write("Settings: "+error.Message);}
     }
-    private void UpdateQualityHint(){
-        var choice=SelectedQuality;
-        string bitrate=Resolution.SelectedItem is ModeChoice {Width:>0} mode?$"Target {choice.BitrateMbps(mode.Width)} Mbps. ":"Bitrate adapts to the selected resolution. ";
-        QualityHint.Text=choice.Key switch {
-            "auto"=>"Adjusts bitrate as Wi-Fi conditions change. Requires current Android and graphics drivers.",
-            "wireless"=>bitrate+"Uses a lower, fixed bitrate for a steadier wireless connection.",
-            _=>bitrate+"Higher quality keeps more detail during motion and uses more bandwidth."
-        };
+    private void UpdateQualityHint()
+    {
+        var quality = SelectedQuality;
+        QualityValue.Text = $"{quality.Percent}%";
+        BandwidthValue.Text = $"{quality.MaxBandwidth} Mbps";
+
+        int width = SelectedMode.Width;
+        int lower = quality.TargetMbps(width);
+        int upper = width > 0 ? lower : quality.TargetMbps(StreamQuality.WideFrameThreshold + 1);
+        string target = lower == upper ? $"{lower} Mbps" : $"{lower}–{upper} Mbps, depending on resolution";
+        QualityHint.Text = quality.Adaptive ? $"Wi-Fi adjusts bitrate up to {target}." : $"Encoder target {target}.";
     }
     private void ShowEncodingDetail(int bitrate)
     {
-        var quality = QualityChoice.ForKey(activeQuality).Label;
+        string target = adaptiveEncoding ? $"Adaptive Wi-Fi · {bitrate} Mbps target" : $"{bitrate} Mbps target";
         EncodingDetail.Text = encoderBackend is null
-            ? $"{quality} · {bitrate} Mbps target"
-            : $"{encoderBackend} HEVC · {quality} · {bitrate} Mbps target";
+            ? target
+            : $"{encoderBackend} HEVC · {target}";
     }
     private void ResetMetrics(){
         ActualFps.Text=CapturedFps.Text=AndroidRenderFps.Text=TargetFps.Text="—";
         WifiQualityStatus.Text="";
         ActiveTarget.Text="No active stream";
         EncodingDetail.Text="No active encoder";
-        encoderBackend=activeQuality=null;
+        encoderBackend=null;
+        adaptiveEncoding=false;
     }
     private void Navigation_Checked(object sender,RoutedEventArgs e){
         if(DashboardPage==null)return;

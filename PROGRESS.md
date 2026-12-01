@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-12-01 - Image quality and bandwidth sliders**
+
+- Replaced the Windows image presets with Image quality (1–100%) and Max bandwidth (3–120 Mbps). The Dashboard shows the resulting encoder target before applying it. USB, ADB and Wi-Fi save separate values. The Wi-Fi checkbox enables adaptive bitrate within the displayed target. Existing presets migrate to equivalent targets for both encoded width ranges, and the native host accepts the legacy preset arguments.
+- Native Release builds and both CTest suites passed, including 3,781 protocol and touch checks. Six invalid or fractional native arguments were rejected. The Windows smoke fixture passed slider ranges, quality-only and cap-only apply and revert, profile round-tripping, Wi-Fi defaults, and compact and scaled layouts. An initial fixture run found WPF required double values for slider bounds. Assigning the numeric bounds in the controller fixed initialization.
+- The first Wi-Fi test run could not load its temporary certificate in the sandbox. The approved loopback run passed 45 checks. Synthetic NVENC streaming confirmed an 11 Mbps fixed target and adaptation from a custom 9 Mbps cap to 6 Mbps and back to 7 Mbps. Live Android streaming, actual link usage, and visual quality remain unverified. The bandwidth control limits the encoder target, and link traffic varies with frame sizes and transport overhead.
+- Built and self-tested a local Windows preview under `out/app/addiDisplay-image-controls` with the rebuilt native host and the verified preview's Android APK and driver packages. All 84 payload hashes matched the manifest in `out/app/addiDisplay-image-controls-win-x64.zip`. Generated builds, fixtures, and the package stay ignored.
+
 **2026-11-29 - GitHub preview visibility check**
 
 - Authenticated GitHub API verified private visibility, one branch (main), one tag (v0.7.5-preview), and one prerelease with the Windows ZIP, Android APK, and SHA256SUMS.txt. Both refs point to 4202944. The public web fetch failed and GitHub CLI was unavailable. Git Credential Manager enabled the API check.
