@@ -10,6 +10,7 @@ public partial class MainWindow {
     private WifiIdentity? wifiIdentity;
     private WifiServer? wifi;
     private string? pairingCode;
+    private string? wifiDeviceName;
     private void WifiPublicAccessChanged(object sender,RoutedEventArgs e){if(IsLoaded&&!busy){settings=settings with {AllowPublicWifi=WifiPublicAccess.IsChecked==true};SaveSettings();}}
     private void WifiAddresses_Click(object sender,RoutedEventArgs e){HidePairing();RefreshWifiAddresses();UpdateButtons();}
     private void WifiAddressChanged(object sender,System.Windows.Controls.SelectionChangedEventArgs e){if(IsLoaded){HidePairing();UpdateButtons();}}
@@ -63,8 +64,8 @@ public partial class MainWindow {
         finally{busy=false;UpdateButtons();}
     }
     private void ShowWifiWaiting(){
-        DeviceName.Text="Wi-Fi";
-        WifiStatus.Text="Server on · waiting for Android";
+        wifiDeviceName=null;
+        WifiStatus.Text="";
         SetConnection(ConnectionState.Ready);
         Status.Text="Open addiDisplay on Android. Select Wi-Fi to reconnect, or pair a device for the first time.";
     }
@@ -73,8 +74,8 @@ public partial class MainWindow {
             if(wifi==null||host!=owner||stoppingHost)return;
             if(state=="connected"){
                 HidePairing();
-                DeviceName.Text=name??"Android device";
-                WifiStatus.Text="Connected over encrypted Wi-Fi";
+                wifiDeviceName=name;
+                WifiStatus.Text="";
             }else if(state=="disconnected"){
                 ResetMetrics();ShowWifiWaiting();
             }else if(state=="discovery-unavailable")WifiStatus.Text="Server running · discovery unavailable; use the pairing QR or saved PC address";

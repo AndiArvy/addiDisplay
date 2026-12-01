@@ -57,9 +57,10 @@ internal static class Program {
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.NativeTouch,"Existing settings must keep native touch opt-in");
         Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Theme == "dark",
             "Existing settings must retain the previous dark appearance");
-        var theme = Named<ComboBox>("AppTheme");
+        var theme = Named<Button>("ThemeButton");
+        var apply = Named<StackPanel>("PendingChanges");
         Color ColorOf(Brush brush) => ((SolidColorBrush)brush).Color;
-        theme.SelectedIndex = 1;
+        Invoke("SetTheme", false, false);
         var touchMethod=Named<ComboBox>("TouchMethod");
         touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
         Check(Named<Button>("InstallTouchButton").Visibility==Visibility.Collapsed,
@@ -76,16 +77,24 @@ internal static class Program {
             // No HWND or Loaded event: these checks never enumerate USB, install drivers, or start a stream.
             window.Width=width;window.Height=height;
             Invoke("LayoutNavigation",(double)width);
-            var content=(FrameworkElement)window.Content;content.Measure(new Size(width,height));content.Arrange(new Rect(0,0,width,height));content.UpdateLayout();
+            var content=(FrameworkElement)window.Content;
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            content.InvalidateMeasure();
+            content.Measure(new Size(width,height));
+            content.Arrange(new Rect(0,0,width,height));
+            content.UpdateLayout();
             var bitmap=new RenderTargetBitmap((int)(width*scale),(int)(height*scale),96*scale,96*scale,PixelFormats.Pbgra32);bitmap.Render(content);
             var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));using var file=File.Create(Path.Combine(output,name+".png"));png.Save(file);
         }
         State("Waiting");
-        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Automatic connection must not require Start");
-        Check(Named<Button>("StopButton").IsEnabled,"Automatic detection must be pausable before a device appears");
+        Check(Named<Button>("StartButton").Content.Equals("Connect") && Named<Button>("StartButton").Visibility==Visibility.Visible,
+            "A manual Connect action must be available while background discovery runs");
+        Check(Named<Button>("StopButton").IsEnabled && Named<Button>("StopButton").Content.Equals("Pause auto-connect"),
+            "Automatic detection must be pausable before a device appears");
         Field("paused",true);
         ((Task)typeof(MainWindow).GetMethod("RunConnectionAsync",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(window,new object[]{false,false})!).GetAwaiter().GetResult();
-        Check(Named<TextBlock>("Badge").Text=="Paused"&&Named<Button>("StartButton").Content.ToString()=="Resume connection","Pausing without a device must stop automatic discovery");
+        Check(Named<TextBlock>("Badge").Text=="Paused"&&Named<Button>("StartButton").Content.Equals("Connect") &&
+            Named<Button>("StopButton").Visibility==Visibility.Collapsed,"Pausing must stop discovery and leave Connect available");
         Field("paused",false);State("Waiting");
         Check(Named<Button>("UsbRepairButton").IsEnabled,"USB package repair must be available even before discovery succeeds");
         Field("busy",true);Invoke("UpdateButtons");
@@ -94,7 +103,7 @@ internal static class Program {
         Capture("dashboard-empty",1060,830);
         // Use the discovery guard to select a fixture without triggering device IO.
         Field("refreshing",true);
-        Named<ComboBox>("Devices").ItemsSource=new[]{new AndroidDevice("test-device","device","Android device")};
+        Named<ComboBox>("Devices").ItemsSource=new[]{new AndroidDevice("test-device","device","Android tablet")};
         Named<ComboBox>("Devices").SelectedIndex=0;
         Named<ListBox>("Transport").SelectedIndex=1;
         Named<ComboBox>("Resolution").ItemsSource=ModeChoice.ForSize(2560,1600);Named<ComboBox>("Resolution").SelectedIndex=0;
@@ -102,57 +111,88 @@ internal static class Program {
         Invoke("SyncDeviceCard");State("Ready");
         Named<TextBlock>("DeviceDetail").Text="USB connected · 2560 × 1600 native · reported by Android";
         Named<TextBlock>("Status").Text="Unlock your Android device to show the display.";
-        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"An available device is connected automatically");
+        Check(Named<TextBlock>("DeviceName").Text=="Android tablet" && Named<TextBlock>("DeviceSummary").Text=="ADB · 2560 × 1600",
+            "The device panel must show the wired model, method, and available resolution together");
         Check(Named<ComboBox>("Devices").Visibility==Visibility.Collapsed,"One device must not show a selector");
         var primary = Named<Button>("StartButton");
-        Check(ColorOf(primary.Foreground) == Color.FromRgb(8, 24, 44), "Dark mode must use dark text on blue primary buttons");
-        Check(ColorOf(window.Foreground) == Color.FromRgb(241, 246, 254), "Window text must inherit the dark palette");
+        Check(ColorOf(primary.Foreground) == Color.FromRgb(10, 25, 44), "Dark mode must use dark text on blue primary buttons");
+        Check(ColorOf(window.Foreground) == Color.FromRgb(243, 246, 252), "Window text must inherit the dark palette");
         Capture("dashboard-ready",1060,830);
         using var owner=Process.GetCurrentProcess();Field("host",owner);
         Field("activeResolution","native");Field("activeFps",60);Field("activeDevice","test-device");
         State("Connecting");
         Check(Named<ListBox>("Transport").IsEnabled,"Waiting on Android permission must allow protocol changes");
-        Check(Named<Button>("StopButton").IsEnabled,"Connecting must remain cancellable");
+        Check(Named<Button>("StopButton").IsEnabled && Named<Button>("StopButton").Content.Equals("Cancel connection"),"Connecting must remain cancellable");
         Invoke("ProcessLine","Connected: 2560x1600 @ 60 HEVC",false,owner);
-        Check(Named<TextBlock>("Badge").Text=="Streaming","Host confirmation must set Streaming");
+        Check(Named<TextBlock>("Badge").Text=="Streaming" && Named<Button>("StopButton").Content.Equals("Disconnect"),
+            "Host confirmation must set Streaming and expose Disconnect");
+        Check(Named<TextBlock>("PerformanceStatus").Text=="Waiting for data" && Named<Sparkline>("LatencyGraph").SampleCount==0,
+            "A newly connected device must wait for measured telemetry");
+        Invoke("ProcessLine","frames=1 avg_fps=55.2 captured_fps=41.1 Mbps=8.14",false,owner);
+        Check(Named<TextBlock>("ActualFps").Text==55.2.ToString("F1") && Named<TextBlock>("VideoMbps").Text==8.14.ToString("F2") &&
+            Named<TextBlock>("EncodeLatency").Text=="—","Older host counters must populate only the metrics they provide");
+        for (int i=0; i<30; i++)
+        {
+            string sample = FormattableString.Invariant($"frames={i + 1} avg_fps=50 captured_fps=30 recent_fps={54 + (i % 9) * 0.7} recent_capture_fps=42.1 encode_ms={4.5 + (i % 4) * 0.4} Mbps=20 recent_mbps={9.0 + (i % 7) * 0.63}");
+            Invoke("ProcessLine", sample, false, owner);
+        }
+        Invoke("ProcessLine","frames=31 recent_fps=58.8 recent_capture_fps=42.1 encode_ms=5.3 Mbps=20 recent_mbps=12.75",false,owner);
+        Check(Named<TextBlock>("ActualFps").Text==58.8.ToString("F1") && Named<TextBlock>("CapturedFps").Text==42.1.ToString("F1") &&
+            Named<TextBlock>("EncodeLatency").Text==5.3.ToString("F1") && Named<TextBlock>("VideoMbps").Text==12.75.ToString("F2") &&
+            Named<TextBlock>("PerformanceStatus").Text=="Live", "Performance must show the host's recent samples and live state");
+        Check(new[]{"FpsGraph","LatencyGraph","BandwidthGraph"}.All(name=>Named<Sparkline>(name).SampleCount==24),
+            "Each trace must retain only the rolling history");
+        Invoke("ProcessLine","frames=32 recent_fps=Infinity encode_ms=-1 Mbps=broken",false,owner);
+        Check(Named<TextBlock>("ActualFps").Text==58.8.ToString("F1") && Named<TextBlock>("EncodeLatency").Text==5.3.ToString("F1"),
+            "Malformed or non-finite metric fields must be ignored");
         Invoke("ProcessLine","Touch: Windows blocked the native touch driver signature (Code 52). See the touch test guide.",false,owner);
         Check(Named<TextBlock>("TouchState").Text.Contains("Code 52")&&Named<TextBlock>("Badge").Text=="Streaming",
             "A touch signature failure must appear in Settings while video remains streaming");
-        theme.SelectedIndex = 0;
+        theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var badge = Named<TextBlock>("Badge");
-        Check(badge.Text == "Streaming" && ColorOf(badge.Foreground) == Color.FromRgb(18, 96, 188),
+        Check(badge.Text == "Streaming" && ColorOf(badge.Foreground) == Color.FromRgb(32, 94, 179) &&
+            ColorOf(Named<Sparkline>("FpsGraph").Stroke) == ColorOf(badge.Foreground),
             "Changing theme must recolor the active status without changing the connection");
-        Check(ColorOf(primary.Foreground) == Colors.White && ColorOf(window.Foreground) == Color.FromRgb(11, 22, 40),
+        Check(ColorOf(primary.Foreground) == Colors.White && ColorOf(window.Foreground) == Color.FromRgb(17, 28, 48),
             "Light mode must apply readable text and primary action colors");
+        Check(File.ReadAllText(Path.Combine(output,"fixture-settings.json")).Contains("\"Theme\":\"light\"") && Equals(theme.ToolTip,"Switch to dark mode"),
+            "The theme button must save the selection and identify the next action");
         Capture("dashboard-light", 1060, 830);
+        Check(Grid.GetColumn(Named<Border>("PerformanceCard"))==2 && Grid.GetRow(Named<Border>("PerformanceCard"))==0 &&
+            Math.Abs(Named<Border>("DisplayCard").ActualWidth-Named<Border>("PerformanceCard").ActualWidth)<2,
+            "Wide layouts must give both dashboard columns comparable space");
         Capture("dashboard-light-compact", 640, 520);
+        Check(Grid.GetColumn(Named<Border>("PerformanceCard"))==0 && Grid.GetRow(Named<Border>("PerformanceCard"))==1 &&
+            Named<TextBlock>("ThemeLabel").Visibility==Visibility.Collapsed && theme.ActualWidth>30,
+            "Compact layouts must stack the cards and keep the theme button available");
         Named<RadioButton>("SettingsNav").IsChecked = true;
         Capture("settings-light", 1060, 830);
         Named<RadioButton>("DashboardNav").IsChecked = true;
-        theme.SelectedIndex = 1;
-        Check(ColorOf(badge.Foreground) == Color.FromRgb(118, 185, 255), "Switching back must restore the dark accent");
+        theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(ColorOf(badge.Foreground) == Color.FromRgb(129, 186, 255), "Switching back must restore the dark accent");
+        Capture("dashboard-dark", 1060, 830);
         Check(Named<ListBox>("Transport").IsEnabled,"Active streams must allow protocol changes");
-        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Unchanged stream must hide Apply");
+        Check(apply.Visibility==Visibility.Collapsed,"Unchanged stream must hide Apply");
         Named<ComboBox>("FrameRate").SelectedIndex=2;Invoke("UpdateButtons");
-        Check(Named<Button>("StartButton").Visibility==Visibility.Visible&&Named<Button>("StartButton").IsEnabled,"Changed FPS must enable Apply");
-        Check(Named<TextBlock>("PendingChanges").Visibility==Visibility.Visible,"Pending restart must be explained");
-        Invoke("ProcessLine","avg_fps=100 captured_fps=30 recent_fps=119.8 recent_capture_fps=42.1",false,owner);
-        Check(Named<TextBlock>("ActualFps").Text.Contains("119"),"Sent metric must parse independently");
-        Check(Named<TextBlock>("CapturedFps").Text.Contains("42"),"Unique metric must parse independently");
+        Check(apply.Visibility==Visibility.Visible && Named<Button>("ApplyButton").IsEnabled && Named<Button>("StartButton").Visibility==Visibility.Collapsed,
+            "An FPS edit must enable Apply inside display settings without changing the device actions");
+        Named<ComboBox>("Resolution").SelectedIndex=1;Invoke("UpdateButtons");
+        Check(Named<TextBlock>("DeviceSummary").Text=="ADB · 2560 × 1600","A pending resolution edit must leave the actual stream size on the device card");
+        Named<ComboBox>("Resolution").SelectedIndex=0;Invoke("UpdateButtons");
         Capture("dashboard-pending",1060,830);
         Named<ComboBox>("FrameRate").SelectedIndex=0;Invoke("UpdateButtons");
-        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting settings must hide Apply");
+        Check(apply.Visibility==Visibility.Collapsed,"Reverting settings must hide Apply");
         qualitySlider.Value=66;Invoke("UpdateButtons");
-        Check(Named<Button>("StartButton").Visibility==Visibility.Visible&&Named<Button>("StartButton").IsEnabled,"Quality-only changes must enable Apply");
+        Check(apply.Visibility==Visibility.Visible && Named<Button>("ApplyButton").IsEnabled,"Quality-only changes must enable Apply");
         Check(Named<TextBlock>("QualityValue").Text=="66%" && Named<TextBlock>("QualityHint").Text.Contains("80 Mbps"),
             "A quality edit must update the percentage and target for the negotiated resolution");
         qualitySlider.Value=33;Invoke("UpdateButtons");
-        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting quality must hide Apply");
+        Check(apply.Visibility==Visibility.Collapsed,"Reverting quality must hide Apply");
         bandwidthSlider.Value=11;Invoke("UpdateButtons");
-        Check(Named<Button>("StartButton").Visibility==Visibility.Visible && Named<TextBlock>("BandwidthValue").Text=="11 Mbps" &&
+        Check(apply.Visibility==Visibility.Visible && Named<TextBlock>("BandwidthValue").Text=="11 Mbps" &&
             Named<TextBlock>("QualityHint").Text.Contains("11 Mbps"),"A bandwidth-only edit must enable Apply and cap the target");
         bandwidthSlider.Value=120;Invoke("UpdateButtons");
-        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting the bandwidth must hide Apply");
+        Check(apply.Visibility==Visibility.Collapsed,"Reverting the bandwidth must hide Apply");
         Invoke("ProcessLine","Encoder: backend=NVENC slots=4 preset=P1 quality=custom bitrate_mbps=40",false,owner);
         Check(Named<TextBlock>("EncodingDetail").Text.Contains("NVENC HEVC") && Named<TextBlock>("EncodingDetail").Text.Contains("40 Mbps"),
             "The active target must come from the encoder confirmation");
@@ -169,7 +209,9 @@ internal static class Program {
             Equals(sponsor.Tag, "https://github.com/sponsors/AndiArvy"), "About must show the GitHub Sponsors button");
         Invoke("ProcessLine","Session: fixture disconnect",true,owner);
         Check(Named<TextBlock>("Badge").Text=="Needs attention","Errors must not retain Streaming status");
-        Check(Named<TextBlock>("ActualFps").Text=="—","Errors must clear stale metrics");
+        Check(Named<TextBlock>("ActualFps").Text=="—" && Named<TextBlock>("EncodeLatency").Text=="—" &&
+            Named<TextBlock>("VideoMbps").Text=="—" && Named<TextBlock>("PerformanceStatus").Text=="Idle" &&
+            new[]{"FpsGraph","LatencyGraph","BandwidthGraph"}.All(name=>Named<Sparkline>(name).SampleCount==0),"Errors must clear stale metrics and traces");
         Check(Named<Button>("RecoveryButton").Visibility==Visibility.Visible,"Errors must provide recovery");
         Field("host",null!);
         Named<ComboBox>("Devices").ItemsSource=new[]{new AndroidDevice("a","unauthorized","Device A"),new AndroidDevice("b","device","Device B")};Named<ComboBox>("Devices").SelectedIndex=0;
@@ -184,10 +226,11 @@ internal static class Program {
         Named<ListBox>("Transport").SelectedIndex=2;Field("usbEnabled",false);
         Named<ComboBox>("Devices").ItemsSource=null;
         Named<ComboBox>("Resolution").ItemsSource=new[]{new ModeChoice("native","Native · auto size",1,0,0)};Named<ComboBox>("Resolution").SelectedIndex=0;
+        Field("host",owner);
         Invoke("SyncDeviceCard");State("Ready");
         Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Wi-Fi is a listening mode without a Start action");
-        Check(Named<Border>("WifiCard").Visibility==Visibility.Visible,"Wi-Fi pairing controls belong to the Wi-Fi mode");
-        Check(Named<Border>("WiredCard").Visibility==Visibility.Collapsed,"Wi-Fi does not need a USB device selector");
+        Check(Named<StackPanel>("WifiCard").Visibility==Visibility.Visible,"Wi-Fi pairing controls belong to the Wi-Fi mode");
+        Check(Named<StackPanel>("WiredCard").Visibility==Visibility.Collapsed,"Wi-Fi does not need a USB device selector");
         Check(!Named<Button>("WifiPairButton").IsEnabled&&Named<StackPanel>("WifiPairingPanel").Visibility==Visibility.Collapsed,"Pairing secrets must stay hidden until a server is started and QR requested");
         Invoke("RestoreProfile","wifi");
         Invoke("UpdateButtons");
@@ -207,27 +250,32 @@ internal static class Program {
         Named<ListBox>("Transport").SelectedIndex=2;Invoke("RestoreProfile","wifi");
         Check(qualitySlider.Value==54 && bandwidthSlider.Value==18 && adaptive.IsChecked==true,"Switching back must restore the saved Wi-Fi settings");
         Field("host",owner);
+        Field("wifiDeviceName","Wi-Fi tablet");
         Field("activeImageSettings",new StreamQuality(54,18,true));
         Field("activeDevice",null!);
         adaptive.IsChecked=false;Invoke("UpdateButtons");
-        Check(Named<Button>("StartButton").Visibility==Visibility.Visible,"Changing only Wi-Fi adaptation must enable Apply");
+        Check(apply.Visibility==Visibility.Visible,"Changing only Wi-Fi adaptation must enable Apply");
         adaptive.IsChecked=true;Invoke("UpdateButtons");
-        Check(Named<Button>("StartButton").Visibility==Visibility.Collapsed,"Reverting Wi-Fi adaptation must hide Apply");
+        Check(apply.Visibility==Visibility.Collapsed,"Reverting Wi-Fi adaptation must hide Apply");
+        Check(Named<TextBlock>("DeviceName").Text=="Wi-Fi tablet" && Named<TextBlock>("DeviceSummary").Text=="Wi-Fi",
+            "A Wi-Fi client's name and connection method must appear in the shared device panel");
         Invoke("ProcessLine","Encoder: backend=NVENC slots=4 quality=auto bitrate_mbps=8",false,owner);
         Invoke("ProcessLine","Wi-Fi metrics: rendered_millifps=57700 bitrate_mbps=6",false,owner);
         Check(Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F1")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),
             "The Wi-Fi dashboard must display Android callback FPS and the updated target");
         Invoke("ResetMetrics");
         Check(Named<TextBlock>("AndroidRenderFps").Text=="—","Reconnect must clear Android callback FPS");
-        Field("host",null!);
+        Invoke("ShowWifiWaiting");Invoke("UpdateButtons");
+        Check(Named<TextBlock>("DeviceName").Text=="Android device","The device panel must clear the previous Wi-Fi client name");
         Named<RadioButton>("DashboardNav").IsChecked=true;
         Capture("dashboard-wifi",640,520);
+        Field("host",null!);
         Named<ListBox>("Transport").SelectedIndex=1;Invoke("UpdateButtons");
-        Check(Named<Border>("WifiCard").Visibility==Visibility.Collapsed,"Wi-Fi controls must hide in USB modes");
+        Check(Named<StackPanel>("WifiCard").Visibility==Visibility.Collapsed,"Wi-Fi controls must hide in USB modes");
         Invoke("RestoreProfile","adb");
         Check(adaptive.Visibility==Visibility.Collapsed && adaptive.IsChecked==false,"Adaptive bitrate must be limited to Wi-Fi");
         VerifyIdleDiscovery(window, output);
-        Console.WriteLine("PASS: stable background discovery, pause before attach, transport controls, USB setup, Wi-Fi pairing, image sliders and profile migration, FPS, recovery, navigation, compact/wide layouts and DPI fixtures.");
+        Console.WriteLine("PASS: unified device panel, connect and disconnect, stable discovery, USB and Wi-Fi setup, profile and slider behavior, telemetry, theme switching, recovery, navigation, compact/wide layouts and DPI fixtures.");
         return 0;
     }
 
