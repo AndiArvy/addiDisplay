@@ -10,8 +10,7 @@
         android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="true">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
             android:enableOnBackInvokedCallback="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density"
-            android:screenOrientation="sensorLandscape">
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

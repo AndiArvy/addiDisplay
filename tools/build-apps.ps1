@@ -1,4 +1,5 @@
-param([switch]$SkipNativeBuild,[switch]$SkipAndroidBuild,[string]$DestinationDirectory,[string]$ArchivePath)
+param([switch]$SkipNativeBuild,[switch]$SkipAndroidBuild,[string]$DestinationDirectory,[string]$ArchivePath,
+      [ValidatePattern('^[0-9a-f]{40}$')][string]$SourceRevision)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if(-not $SkipNativeBuild){& (Join-Path $PSScriptRoot 'build-windows.ps1')}
@@ -9,7 +10,10 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
 $env:DOTNET_GENERATE_ASPNET_CERTIFICATE='false'
 $destination=if($DestinationDirectory){[System.IO.Path]::GetFullPath($DestinationDirectory)}else{Join-Path $root 'out\app\addiDisplay'}
 New-Item -ItemType Directory -Force $destination | Out-Null
-dotnet publish (Join-Path $root 'windows\server\AddiDisplay.Server.csproj') -c Release -o $destination --nologo --self-contained false
+$publishArguments = @('publish', (Join-Path $root 'windows\server\AddiDisplay.Server.csproj'), '-c', 'Release',
+                      '-o', $destination, '--nologo', '--self-contained', 'false')
+if ($SourceRevision) { $publishArguments += "-p:SourceRevisionId=$SourceRevision" }
+dotnet @publishArguments
 if($LASTEXITCODE -ne 0){throw 'Windows app build failed'}
 & (Join-Path $PSScriptRoot 'package-display.ps1')
 & (Join-Path $PSScriptRoot 'package-usb.ps1')
@@ -54,7 +58,8 @@ foreach($file in @('android-profile-fix-2026-10-30.json','android-profile-host-2
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\presentation-pacing-2026-10-30.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\image-quality-2026-10-30.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\usb-cable-2026-10-30.json') -Destination $reports
-$manifest=@{version='0.7.5';androidVersion='0.7.4';usbDriverVersion='0.3.3';touchDriverVersion='0.1.1';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
+$manifest=@{version='0.7.6';androidVersion='0.7.5';usbDriverVersion='0.3.3';touchDriverVersion='0.1.1';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
+if ($SourceRevision) { $manifest.sourceRevision = $SourceRevision }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $destination 'manifest.json')
 $archive=if($ArchivePath){[System.IO.Path]::GetFullPath($ArchivePath)}else{Join-Path $root "out\app\addiDisplay-$($manifest.version)-win-x64.zip"}
 New-Item -ItemType Directory -Force (Split-Path $archive -Parent) | Out-Null

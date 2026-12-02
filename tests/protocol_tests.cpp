@@ -43,7 +43,12 @@ int main() {
         check(addi::qualityBitrate("wireless",1600)==8000000u);
         check(addi::qualityBitrate("wireless",2000)==8000000u);
         check(addi::qualityBitrate("auto",3200)==12000000u);
-        addi::WifiQuality autoQuality(3200);
+        const addi::StreamQuality customQuality{35,32};
+        check(customQuality.targetMbps(3200)==32);
+        check(customQuality.targetMbps(1600)==26);
+        const addi::StreamQuality minimumQuality{1,120};
+        check(minimumQuality.targetMbps(3200)==3 && minimumQuality.targetMbps(1600)==3);
+        addi::WifiQuality autoQuality(3200,12);
         check(autoQuality.update(12,60,40000,120,200)==12);
         check(autoQuality.update(12,60,40000,120,200)==9);
         for(int i=0;i<12;++i)check(autoQuality.update(9,60,30000,8,110)==9);
@@ -51,6 +56,14 @@ int main() {
         check(autoQuality.update(9,60,59000,8,25)==10);
         check(autoQuality.update(4,60,40000,120,200)==4);
         check(autoQuality.update(4,60,40000,120,200)==4);
+        addi::WifiQuality cappedQuality(3200,5);
+        check(cappedQuality.update(5,60,40000,120,200)==5);
+        check(cappedQuality.update(5,60,40000,120,200)==4);
+        for(int i=0;i<5;++i)check(cappedQuality.update(4,60,59000,8,25)==4);
+        check(cappedQuality.update(4,60,59000,8,25)==5);
+        for(int i=0;i<7;++i)check(cappedQuality.update(5,60,59000,8,25)==5);
+        addi::WifiQuality minimumCap(3200,3);
+        for(int i=0;i<7;++i)check(minimumCap.update(3,60,59000,8,25)==3);
         std::array<unsigned char,12> feedback{};
         addi::put(feedback,0,59940,4);addi::put(feedback,4,120,4);addi::put(feedback,8,200,4);
         addi::Header feedbackHeader{addi::Type::stats,12,53,2,1,0};
