@@ -10,7 +10,6 @@ import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.SeekBar;
 import android.widget.Spinner;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.RadioGroup;
 import org.json.JSONArray;
@@ -22,9 +21,14 @@ import java.nio.file.Files;
 /** Drives the real selectors and Apply button; records counters, never pixels. */
 public final class ProfileChangeInstrumentation extends Instrumentation {
     private MainActivity activity;
+    private boolean uiOnly;
     private final JSONArray results = new JSONArray();
 
-    @Override public void onCreate(Bundle arguments) { super.onCreate(arguments); start(); }
+    @Override public void onCreate(Bundle arguments) {
+        super.onCreate(arguments);
+        uiOnly = arguments != null && "true".equals(arguments.getString("uiOnly"));
+        start();
+    }
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
@@ -34,6 +38,12 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
             activity = (MainActivity) startActivitySync(launch);
             waitConnected();
             verifyAppearanceAndBack();
+            verifyPerformanceOverlay();
+            if (uiOnly) {
+                result.putString("result", "settings and overlay passed");
+                finish(0, result);
+                return;
+            }
             apply(1, 1, "half90");
             // Exercise a real background/resume with the unchanged Windows host.
             runOnMainSync(() -> activity.moveTaskToBack(true));
@@ -58,16 +68,16 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
 
     private View control(String tag) { return activity.getWindow().getDecorView().findViewWithTag(tag); }
 
-    private void openDisplaySettings() {
+    private void openSettings(String shortcut) {
         runOnMainSync(() -> {
             if (!control("displaySettingsShortcut").isShown())
                 throw new AssertionError("The active stream must expose display controls");
             control("displaySettingsShortcut").performClick();
             if (!control("displayQuickControls").isShown() || control("displaySettingsPanel").isShown())
                 throw new AssertionError("The floating button must open quick controls first");
-            control("quickDisplaySettings").performClick();
+            control(shortcut).performClick();
             if (!control("displaySettingsPanel").isShown())
-                throw new AssertionError("Display settings must open as a dedicated page");
+                throw new AssertionError("Settings must open as a dedicated page");
         });
         waitForIdleSync();
     }
@@ -83,27 +93,38 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
         });
         sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         waitForIdleSync();
-        openDisplaySettings();
+        openSettings("quickAppearanceSettings");
         runOnMainSync(() -> {
             RadioGroup categories = (RadioGroup) control("settingsCategories");
-            categories.check(4); // Overlay.
+            RadioGroup rail = (RadioGroup) control("settingsCategoryRail");
+            if (categories.getCheckedRadioButtonId() != 2 || rail.getCheckedRadioButtonId() != 2 ||
+                !control("displayTheme").isShown())
+                throw new AssertionError("The quick Settings action must select Appearance in both category layouts");
+            for (int id : new int[]{1, 3, 5, 2}) {
+                (categories.isShown() ? categories : rail).findViewById(id).performClick();
+                if (categories.getCheckedRadioButtonId() != id || rail.getCheckedRadioButtonId() != id)
+                    throw new AssertionError("Changing categories must keep both selectors synchronized");
+            }
+            rail.check(4); // Overlay.
+            if (categories.getCheckedRadioButtonId() != 4 || !control("performanceOverlayOptions").isShown())
+                throw new AssertionError("A programmatic category choice must select the matching section");
             ImageButton gear = (ImageButton) control("displaySettingsShortcut");
-            Switch compact = (Switch) control("minimizeSettingsShortcut");
+            SeekBar size = (SeekBar) control("settingsSizeSlider");
             SeekBar opacity = (SeekBar) control("settingsOpacitySlider");
+            ImageButton preview = (ImageButton) control("floatingControlPreview");
+            int initialSize = size.getProgress();
             int initialOpacity = opacity.getProgress();
-            boolean initialCompact = compact.isChecked();
             try {
-                compact.setChecked(false);
-                int normalWidth = gear.getLayoutParams().width;
-                if (gear.getDrawable() == null || !control("compactSettingsOpacity").isShown())
-                    throw new AssertionError("Both floating button sizes must offer an opacity preview");
-                compact.setChecked(true);
+                size.setProgress(size.getMin());
+                int smallest = gear.getLayoutParams().width;
+                size.setProgress(size.getMax());
                 opacity.setProgress(45);
-                if (gear.getLayoutParams().width >= normalWidth || Math.abs(gear.getAlpha() - 0.45f) > 0.001f)
-                    throw new AssertionError("Compact controls must be smaller and reflect the opacity slider");
+                if (gear.getLayoutParams().width <= smallest || gear.getLayoutParams().width != preview.getLayoutParams().width ||
+                    Math.abs(preview.getAlpha() - 0.45f) > 0.001f)
+                    throw new AssertionError("The size and opacity sliders must update the floating controls and preview");
             } finally {
                 opacity.setProgress(initialOpacity);
-                compact.setChecked(initialCompact);
+                size.setProgress(initialSize);
             }
             categories.check(2); // Appearance.
             RadioGroup theme = (RadioGroup) control("displayTheme");
@@ -134,6 +155,61 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
         });
     }
 
+    private void selectOverlayMode(int mode) {
+        openSettings("quickDisplaySettings");
+        runOnMainSync(() -> {
+            ((RadioGroup) control("settingsCategories")).check(4);
+            ((RadioGroup) control("performanceOverlayOptions")).check(mode);
+        });
+        for (int i = 0; i < 2; i++) {
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            waitForIdleSync();
+        }
+    }
+
+    private void verifyPerformanceOverlay() {
+        int[] originalMode = {-1};
+        runOnMainSync(() -> originalMode[0] = ((RadioGroup) control("performanceOverlayOptions")).getCheckedRadioButtonId());
+        try {
+            selectOverlayMode(2);
+            waitForOverlay(false);
+            runOnMainSync(() -> {
+                control("displaySettingsShortcut").performClick();
+                Button toggle = (Button) control("quickFpsOverlay");
+                toggle.performClick();
+                if (!"Show FPS".contentEquals(toggle.getText()))
+                    throw new AssertionError("The quick action must offer the FPS overlay after hiding it");
+            });
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            waitForIdleSync();
+            runOnMainSync(() -> {
+                if (control("displayFpsOverlay").isShown()) throw new AssertionError("The FPS overlay must be hidden");
+            });
+            selectOverlayMode(3);
+            waitForOverlay(true);
+        } finally {
+            boolean[] displaying = {false};
+            runOnMainSync(() -> displaying[0] = control("displaySettingsShortcut").isShown());
+            if (displaying[0] && originalMode[0] > 0) selectOverlayMode(originalMode[0]);
+        }
+    }
+
+    private void waitForOverlay(boolean detailed) {
+        long deadline = SystemClock.elapsedRealtime() + 6000;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            String[] label = {""};
+            runOnMainSync(() -> {
+                TextView overlay = (TextView) control("displayFpsOverlay");
+                if (overlay.isShown()) label[0] = overlay.getText().toString();
+            });
+            String[] lines = label[0].split("\n", 2);
+            if (lines[0].matches("\\p{Nd}+ FPS") &&
+                (detailed ? lines.length == 2 && lines[1].contains("FPS target") : lines.length == 1)) return;
+            SystemClock.sleep(150);
+        }
+        throw new AssertionError("The performance overlay did not show the expected FPS label");
+    }
+
     private void waitConnected() throws Exception {
         long deadline = SystemClock.elapsedRealtime() + 30000;
         while (SystemClock.elapsedRealtime() < deadline) {
@@ -147,7 +223,7 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
 
     private void apply(int scale, int rate, String expected) throws Exception {
         waitConnected();
-        openDisplaySettings();
+        openSettings("quickDisplaySettings");
         Files.deleteIfExists(new File(getTargetContext().getFilesDir(), "stream-stats.json").toPath());
         runOnMainSync(() -> {
             ((Spinner)control("streamResolution")).setSelection(scale);
