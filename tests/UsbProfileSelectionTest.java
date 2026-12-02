@@ -20,6 +20,10 @@ public final class UsbProfileSelectionTest {
         target(selection,"pc2",1,120,1,120); // Explicit Windows apply/restart wins.
         selection.selectLocal(1,90);
         target(selection,"pc2",1,120,1,90);
+        selection.selectForNextHost(4,60);
+        target(selection,"pc3",1,120,4,60);
+        target(selection,"pc3",1,120,4,60);
+        target(selection,"pc4",1,120,1,120);
         UsbProfileSelection firstConnect = new UsbProfileSelection();
         firstConnect.selectLocal(2,60);
         target(firstConnect,"pc3",1,120,2,60);

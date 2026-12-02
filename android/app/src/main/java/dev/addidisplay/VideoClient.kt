@@ -23,7 +23,8 @@ import java.util.concurrent.locks.LockSupport
 
 class VideoClient(private val surface: Surface, private val profile: StreamProfile, private val token: String,
                   private val files: File, private val status: (String, Boolean) -> Unit, private val onFps: (Double) -> Unit,
-                  private val usbConnection:StreamConnection?=null) {
+                  private val usbConnection:StreamConnection?=null,
+                  private val onDecoderPreparing: () -> Unit = {}) {
     @Volatile private var running = true
     @Volatile private var socket: Socket? = null
     @Volatile private var activeConnection:StreamConnection?=null
@@ -106,6 +107,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
             val features=if(b.remaining()==4) b.int else 0
             val touchEnabled=features and StreamWire.NATIVE_TOUCH != 0
             val feedbackEnabled=connection.name=="wifi-tls" && features and StreamWire.WIFI_FEEDBACK != 0
+            if (running) onDecoderPreparing()
             val candidates = CapabilityProbe.hevcDecoders
             require(candidates.isNotEmpty()) { "No hardware HEVC decoder found" }
             var selectedDecoder:MediaCodec?=null

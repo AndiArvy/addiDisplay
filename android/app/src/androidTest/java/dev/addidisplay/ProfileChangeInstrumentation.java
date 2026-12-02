@@ -12,6 +12,7 @@ import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.RadioGroup;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.File;
@@ -57,51 +58,79 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
 
     private View control(String tag) { return activity.getWindow().getDecorView().findViewWithTag(tag); }
 
+    private void openDisplaySettings() {
+        runOnMainSync(() -> {
+            if (!control("displaySettingsShortcut").isShown())
+                throw new AssertionError("The active stream must expose display controls");
+            control("displaySettingsShortcut").performClick();
+            if (!control("displayQuickControls").isShown() || control("displaySettingsPanel").isShown())
+                throw new AssertionError("The floating button must open quick controls first");
+            control("quickDisplaySettings").performClick();
+            if (!control("displaySettingsPanel").isShown())
+                throw new AssertionError("Display settings must open as a dedicated page");
+        });
+        waitForIdleSync();
+    }
+
     private void verifyAppearanceAndBack() {
         int[] previousTheme = {-1};
+        String[] selectedTheme = {""};
         sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         waitForIdleSync();
         runOnMainSync(() -> {
-            if (!control("displaySettingsPanel").isShown() || activity.isFinishing())
-                throw new AssertionError("Back must open settings during a stream");
+            if (!control("displayQuickControls").isShown() || activity.isFinishing())
+                throw new AssertionError("Back must reveal quick controls during a stream");
+        });
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        waitForIdleSync();
+        openDisplaySettings();
+        runOnMainSync(() -> {
+            RadioGroup categories = (RadioGroup) control("settingsCategories");
+            categories.check(4); // Overlay.
             ImageButton gear = (ImageButton) control("displaySettingsShortcut");
             Switch compact = (Switch) control("minimizeSettingsShortcut");
             SeekBar opacity = (SeekBar) control("settingsOpacitySlider");
-            Spinner theme = (Spinner) control("displayTheme");
             int initialOpacity = opacity.getProgress();
             boolean initialCompact = compact.isChecked();
             try {
                 compact.setChecked(false);
                 int normalWidth = gear.getLayoutParams().width;
-                if (gear.getDrawable() == null || gear.getAlpha() != 1f || control("compactSettingsOpacity").isShown())
-                    throw new AssertionError("Regular settings shortcut must be an opaque gear without opacity controls");
+                if (gear.getDrawable() == null || !control("compactSettingsOpacity").isShown())
+                    throw new AssertionError("Both floating button sizes must offer an opacity preview");
                 compact.setChecked(true);
                 opacity.setProgress(45);
-                if (!control("compactSettingsOpacity").isShown() || gear.getLayoutParams().width >= normalWidth ||
-                    Math.abs(gear.getAlpha() - 0.45f) > 0.001f)
-                    throw new AssertionError("Compact gear must be smaller and respond to the opacity slider");
+                if (gear.getLayoutParams().width >= normalWidth || Math.abs(gear.getAlpha() - 0.45f) > 0.001f)
+                    throw new AssertionError("Compact controls must be smaller and reflect the opacity slider");
             } finally {
                 opacity.setProgress(initialOpacity);
                 compact.setChecked(initialCompact);
             }
-            previousTheme[0] = theme.getSelectedItemPosition();
-            theme.setSelection(1 - previousTheme[0]);
+            categories.check(2); // Appearance.
+            RadioGroup theme = (RadioGroup) control("displayTheme");
+            previousTheme[0] = theme.getCheckedRadioButtonId();
+            int changed = previousTheme[0] == 3 ? 2 : 3;
+            selectedTheme[0] = changed == 2 ? "light" : "dark";
+            theme.check(changed);
         });
         waitForIdleSync();
         runOnMainSync(() -> {
-            Spinner theme = (Spinner) control("displayTheme");
-            String saved = activity.getSharedPreferences("settings", MainActivity.MODE_PRIVATE).getString("theme", "dark");
-            theme.setSelection(previousTheme[0]);
-            if (!(previousTheme[0] == 0 ? "dark" : "light").equals(saved))
-                throw new AssertionError("Theme choice must be persisted");
+            RadioGroup theme = (RadioGroup) control("displayTheme");
+            String saved = activity.getSharedPreferences("settings", MainActivity.MODE_PRIVATE).getString("theme", "system");
+            theme.check(previousTheme[0]);
+            if (!selectedTheme[0].equals(saved)) throw new AssertionError("Theme choice must be persisted");
         });
         waitForIdleSync();
         sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
         waitForIdleSync();
         runOnMainSync(() -> {
-            if (activity.isFinishing() || control("displaySettingsPanel").isShown() ||
-                !control("displaySettingsShortcut").isShown())
-                throw new AssertionError("Back must return from settings to the active stream");
+            if (!control("displayQuickControls").isShown() || control("displaySettingsPanel").isShown())
+                throw new AssertionError("Back must return from settings to quick controls");
+        });
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        waitForIdleSync();
+        runOnMainSync(() -> {
+            if (activity.isFinishing() || control("displayQuickControls").isShown() || !control("displaySettingsShortcut").isShown())
+                throw new AssertionError("Back must return to the active stream");
         });
     }
 
@@ -117,13 +146,19 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
     }
 
     private void apply(int scale, int rate, String expected) throws Exception {
+        waitConnected();
+        openDisplaySettings();
         Files.deleteIfExists(new File(getTargetContext().getFilesDir(), "stream-stats.json").toPath());
         runOnMainSync(() -> {
             ((Spinner)control("streamResolution")).setSelection(scale);
             ((Spinner)control("streamFps")).setSelection(rate);
         });
         waitForIdleSync();
-        runOnMainSync(() -> ((Button)control("connectDisplay")).performClick());
+        runOnMainSync(() -> {
+            Button apply = (Button) control("connectDisplay");
+            if (!apply.isShown() || !apply.isEnabled()) throw new AssertionError("Pending display changes must enable Apply");
+            apply.performClick();
+        });
         record(expected, "Android selectors and Apply button");
     }
 
