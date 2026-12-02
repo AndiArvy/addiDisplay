@@ -1,51 +1,69 @@
 ﻿using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
+using System.Windows.Media.Animation;
 using Shape = System.Windows.Shapes.Shape;
 
 namespace AddiDisplay.Server;
 
 public partial class MainWindow {
-    private enum ConnectionState { Waiting, Detected, Ready, Connecting, Streaming, Paused, Error }
+    private enum ConnectionState { Waiting, Detected, Ready, Connecting, Streaming, Paused, Disconnected, Error }
     private ConnectionState connectionState;
     private string? activeResolution,activeDevice;
+    private string? streamingSize;
     private int activeFps;
-    private string? encoderBackend, activeQuality;
+    private string? encoderBackend;
+    private bool adaptiveEncoding;
+    private StreamQuality activeImageSettings = new();
     private bool IsHostRunning => host is { HasExited: false };
     private bool HasChanges => SelectedMode.Key != activeResolution || SelectedFps != activeFps ||
-        SelectedQuality.Key != settings.Quality || SelectedDevice?.Serial != activeDevice;
+        SelectedQuality != activeImageSettings || SelectedDevice?.Serial != activeDevice;
     private int SelectedFps => FrameRates[Math.Clamp(FrameRate.SelectedIndex, 0, FrameRates.Length - 1)];
-    private QualityChoice SelectedQuality => Quality.SelectedItem as QualityChoice ?? QualityChoice.All[0];
+    private string ConnectionMethodLabel => Transport.SelectedItem as string ?? "USB accessory";
+    public static readonly DependencyProperty CompactSettingsProperty = DependencyProperty.Register(
+        nameof(CompactSettings), typeof(bool), typeof(MainWindow));
+    public bool CompactSettings
+    {
+        get => (bool)GetValue(CompactSettingsProperty);
+        private set => SetValue(CompactSettingsProperty, value);
+    }
+    private StreamQuality SelectedQuality => new((int)ImageQuality.Value, (int)MaxBandwidth.Value,
+        IsWifi && AdaptiveQuality.IsChecked == true);
 
     private void SetConnection(ConnectionState state)
     {
+        bool changed = connectionState != state;
         connectionState = state;
         Badge.Text = state switch
         {
-            ConnectionState.Detected => "Setup needed",
-            ConnectionState.Ready => "Listening",
+            ConnectionState.Detected when IsUsb && usbStateKnown && !usbEnabled => "Setup needed",
+            ConnectionState.Detected => "Device detected",
+            ConnectionState.Ready => IsWifi ? "Listening" : "Ready",
             ConnectionState.Connecting => "Connecting",
             ConnectionState.Streaming => "Streaming",
             ConnectionState.Paused => "Paused",
-            ConnectionState.Error => "Needs attention",
+            ConnectionState.Disconnected => "Disconnected",
+            ConnectionState.Error => "Connection failed",
             _ => "Waiting for device"
         };
         string brush = state switch
         {
-            ConnectionState.Streaming or ConnectionState.Ready => "Accent",
+            ConnectionState.Streaming => "Success",
+            ConnectionState.Ready => "Accent",
             ConnectionState.Connecting or ConnectionState.Detected => "Warning",
             ConnectionState.Error => "Error",
             _ => "Muted"
         };
         StatusDot.SetResourceReference(Shape.FillProperty, brush);
         Badge.SetResourceReference(TextBlock.ForegroundProperty, brush);
-        DiagnosticState.Text = Badge.Text;
-        if (state == ConnectionState.Streaming)
-            DiagnosticDetail.Text = "The host confirmed an active display session.";
+        if (changed) FadeIn(ConnectionStatus, 0.62, 150);
+        if (state == ConnectionState.Streaming) streamStartedAt ??= DateTimeOffset.Now;
+        else streamStartedAt = null;
+        UpdatePerformanceStatus();
+        UpdateConnectionHealth();
+        UpdateGlobalStatus();
         RecoveryButton.Visibility = state == ConnectionState.Error ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -55,38 +73,43 @@ public partial class MainWindow {
         if (StartButton == null || Transport == null || WifiResetButton == null) return;
         bool running = IsHostRunning;
         bool changed = running && HasChanges;
-        StartButton.Visibility = paused || changed || connectionState == ConnectionState.Error ? Visibility.Visible : Visibility.Collapsed;
+        bool setupNeeded = IsUsb && usbStateKnown && !usbEnabled;
+        bool connecting = connectionState == ConnectionState.Connecting;
+        bool active = running || connecting || connectionState == ConnectionState.Streaming;
+        StartButton.Visibility = (paused || !active || connectionState == ConnectionState.Error) && !setupNeeded
+            ? Visibility.Visible : Visibility.Collapsed;
         StartButton.IsEnabled = !busy;
-        StartButton.Content = paused ? "Resume connection" : changed ? "Apply changes" : "Retry connection";
+        StartButton.Content = connectionState == ConnectionState.Error ? "Retry connection" : "Connect";
         StopButton.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
         StopButton.IsEnabled = !busy;
+        StopButton.Content = connecting ? "Cancel connection" : active ? "Disconnect" : "Pause auto-connect";
+        StopButton.Tag = active && !connecting ? "Disconnect" : null;
+        ApplyButton.IsEnabled = !busy;
         PendingChanges.Visibility = changed ? Visibility.Visible : Visibility.Collapsed;
-        Transport.IsEnabled = !busy;
-        Devices.IsEnabled = !busy;
+        bool streaming = connectionState == ConnectionState.Streaming;
+        Transport.IsEnabled = !busy && !streaming;
+        Transport.ToolTip = streaming ? "Disconnect the current stream to change the connection method." : null;
+        Devices.IsEnabled = !busy && !streaming;
         Resolution.IsEnabled = !busy;
         FrameRate.IsEnabled = !busy;
-        Quality.IsEnabled = !busy;
+        ImageQuality.IsEnabled = !busy;
+        MaxBandwidth.IsEnabled = !busy;
+        AdaptiveQuality.IsEnabled = !busy;
+        AdaptiveQuality.Visibility = IsWifi ? Visibility.Visible : Visibility.Collapsed;
         UpdateQualityHint();
+        UpdateDevicePresentation();
         RefreshButton.IsEnabled = !busy && !paused && !running;
-        UsbSetupButton.Visibility = IsUsb && usbStateKnown && !usbEnabled ? Visibility.Visible : Visibility.Collapsed;
+        UsbSetupButton.Visibility = setupNeeded ? Visibility.Visible : Visibility.Collapsed;
         UsbSetupButton.IsEnabled = !busy;
-        UsbServerToggle.IsEnabled = !busy;
-        UsbRepairButton.IsEnabled = !busy;
         WifiPairButton.IsEnabled = !busy && wifi != null;
         WifiAddress.IsEnabled = !busy;
-        WifiResetButton.IsEnabled = !busy;
         WifiFirewallButton.IsEnabled = !busy;
         WifiCard.Visibility = IsWifi ? Visibility.Visible : Visibility.Collapsed;
-        AndroidFpsMetric.Visibility = IsWifi ? Visibility.Visible : Visibility.Collapsed;
-        PerformanceMetrics.Columns = IsWifi ? 4 : 3;
         WiredCard.Visibility = IsWifi ? Visibility.Collapsed : Visibility.Visible;
-        InstallDriverButton.IsEnabled = !busy;
-        InstallTouchButton.IsEnabled = !busy;
-        InstallTouchButton.Visibility = TouchMethod.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
-        TouchMethod.IsEnabled = !busy;
-        NativeTouch.IsEnabled = !busy;
-        UsbServerToggle.Content = !usbStateKnown ? "Check USB accessory driver" : usbEnabled ? "Disable USB accessory" : "Enable USB accessory";
-        UsbServiceStatus.Text = !usbStateKnown ? "Check whether the USB driver is installed." : usbEnabled ? "Enabled" : "One-time setup required.";
+        UpdateSettingsControls();
+        UpdateGuideControls();
+        UpdateConnectionHealth();
+        UpdateGlobalStatus();
         OperationProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         OperationProgress.IsIndeterminate = SystemParameters.ClientAreaAnimation;
         OperationProgress.Value = 50;
@@ -95,13 +118,26 @@ public partial class MainWindow {
     private void SyncDeviceCard()
     {
         var device = SelectedDevice;
-        WiredDeviceName.Text = device?.Model ?? "Android device";
         Devices.Visibility = Devices.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         DeviceDetail.Text = IsUsb
             ? "Install addiDisplay on Android once. If Android asks for a USB mode, choose File transfer."
             : "ADB opens addiDisplay automatically after you allow USB debugging.";
-        DeviceIdentifier.Text = device == null ? "No device selected" : $"Identifier: {device.Serial}\nDevice state: {device.State}";
+        string interfaceName = IsUsb ? "Interface: Android Accessory Interface\n" : "";
+        DeviceIdentifier.Text = device == null ? "No device selected" : $"{interfaceName}Identifier: {device.Serial}\nDevice state: {device.State}";
         UpdateButtons();
+    }
+
+    private void UpdateDevicePresentation()
+    {
+        string? model = IsWifi ? wifiDeviceName : SelectedDevice?.Model;
+        DeviceName.Text = string.IsNullOrWhiteSpace(model) ||
+            model.Equals("Android Accessory Interface", StringComparison.OrdinalIgnoreCase) ? "Android device" : model;
+
+        var mode = SelectedMode;
+        string? dimensions = connectionState == ConnectionState.Streaming ? streamingSize : null;
+        if (dimensions == null && !IsWifi && SelectedDevice != null && mode.Width > 0 && mode.Height > 0)
+            dimensions = $"{mode.Width} × {mode.Height}";
+        DeviceSummary.Text = dimensions == null ? ConnectionMethodLabel : $"{ConnectionMethodLabel} · {dimensions}";
     }
 
     private void ShowWiredStatus()
@@ -117,7 +153,7 @@ public partial class MainWindow {
         if (Status.Text != message) Status.Text = message;
     }
 
-    private void ConfigurationChanged(object sender, SelectionChangedEventArgs e)
+    private void ConfigurationChanged(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || busy || refreshing) return;
         if (!IsHostRunning) { SaveProfile(); SaveSettings(); }
@@ -128,67 +164,83 @@ public partial class MainWindow {
         try{Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(settingsPath,JsonSerializer.Serialize(settings));}
         catch(Exception error){SessionLog.Write("Settings: "+error.Message);}
     }
-    private void UpdateQualityHint(){
-        var choice=SelectedQuality;
-        string bitrate=Resolution.SelectedItem is ModeChoice {Width:>0} mode?$"Target {choice.BitrateMbps(mode.Width)} Mbps. ":"Bitrate adapts to the selected resolution. ";
-        QualityHint.Text=choice.Key switch {
-            "auto"=>"Adjusts bitrate as Wi-Fi conditions change. Requires current Android and graphics drivers.",
-            "wireless"=>bitrate+"Uses a lower, fixed bitrate for a steadier wireless connection.",
-            _=>bitrate+"Higher quality keeps more detail during motion and uses more bandwidth."
-        };
+    private void UpdateQualityHint()
+    {
+        var quality = SelectedQuality;
+        QualityValue.Text = $"{quality.Percent}%";
+        BandwidthValue.Text = $"{quality.MaxBandwidth} Mbps";
+
+        int width = SelectedMode.Width;
+        int lower = quality.TargetMbps(width);
+        int upper = width > 0 ? lower : quality.TargetMbps(StreamQuality.WideFrameThreshold + 1);
+        string target = lower == upper ? $"{lower} Mbps" : $"{lower}–{upper} Mbps, depending on resolution";
+        QualityHint.Text = quality.Adaptive ? $"Wi-Fi adjusts bitrate up to {target}." : $"Encoder target {target}.";
     }
     private void ShowEncodingDetail(int bitrate)
     {
-        var quality = QualityChoice.ForKey(activeQuality).Label;
+        string target = adaptiveEncoding ? $"Adaptive Wi-Fi · {bitrate} Mbps target" : $"{bitrate} Mbps target";
         EncodingDetail.Text = encoderBackend is null
-            ? $"{quality} · {bitrate} Mbps target"
-            : $"{encoderBackend} HEVC · {quality} · {bitrate} Mbps target";
+            ? target
+            : $"{encoderBackend} HEVC · {target}";
     }
     private void ResetMetrics(){
-        ActualFps.Text=CapturedFps.Text=AndroidRenderFps.Text=TargetFps.Text="—";
+        ClearStreamMetrics();
+        streamingSize=null;
         WifiQualityStatus.Text="";
         ActiveTarget.Text="No active stream";
         EncodingDetail.Text="No active encoder";
-        encoderBackend=activeQuality=null;
+        encoderBackend=null;
+        adaptiveEncoding=false;
     }
-    private void Navigation_Checked(object sender,RoutedEventArgs e){
-        if(DashboardPage==null)return;
-        string page=(string)((RadioButton)sender).Tag;
-        DashboardPage.Visibility=page=="Dashboard"?Visibility.Visible:Visibility.Collapsed;
-        SettingsPage.Visibility=page=="Settings"?Visibility.Visible:Visibility.Collapsed;
-        DiagnosticsPage.Visibility=page=="Diagnostics"?Visibility.Visible:Visibility.Collapsed;
-        AboutPage.Visibility=page=="About"?Visibility.Visible:Visibility.Collapsed;
-        PageTitle.Text=page=="About"?"About addiDisplay":page;
-        PageDescription.Text=page switch {
-            "Settings"=>"Appearance, connection preferences, and Windows setup.",
-            "Diagnostics"=>"Connection help and session details.",
-            "About"=>"Version, developer, and project support.",_=>"Use your Android device as a second display."
-        };
+    private void Navigation_Checked(object sender, RoutedEventArgs e)
+    {
+        if (Status == null) return;
+        string page = (string)((RadioButton)sender).Tag;
+        var current = page switch { "Settings" => SettingsPage, "Diagnostics" => DiagnosticsPage, "About" => AboutPage, _ => DashboardPage };
+        foreach (var panel in new[] { DashboardPage, SettingsPage, DiagnosticsPage, AboutPage })
+            panel.Visibility = panel == current ? Visibility.Visible : Visibility.Collapsed;
+        PageTitle.Text = page == "About" ? "About addiDisplay" : page;
         ContentScroll.ScrollToTop();
+        if (current == DiagnosticsPage) GuideMethod.SelectedIndex = Transport.SelectedIndex;
+        if (current == SettingsPage && IsLoaded) _ = RefreshSettingsAsync();
     }
-    private void AppThemeChanged(object sender, SelectionChangedEventArgs e)
+
+    private void UpdateGlobalStatus()
     {
-        if (AppTheme.SelectedIndex < 0) return;
-        bool light = AppTheme.SelectedIndex == 0;
-        string path = "/addiDisplay;component/Themes/" + (light ? "Light.xaml" : "Dark.xaml");
-        var dictionaries = Resources.MergedDictionaries;
-        if (dictionaries[0].Source.OriginalString != path)
-            dictionaries[0] = new ResourceDictionary { Source = new Uri(path, UriKind.Relative) };
-        UpdateTitleBar();
-        if (IsLoaded)
+        string method = SelectedMethod == "usb" ? "USB" : ConnectionMethodLabel;
+        string status = setupOperation ?? (connectionState switch
         {
-            settings = settings with { Theme = light ? "light" : "dark" };
-            SaveSettings();
-        }
+            ConnectionState.Streaming => $"Streaming via {method}",
+            ConnectionState.Connecting => $"Connecting via {method}",
+            ConnectionState.Ready when IsWifi => "Listening for Wi-Fi connection",
+            ConnectionState.Paused => "Auto-connect paused",
+            ConnectionState.Disconnected => "Device disconnected",
+            ConnectionState.Detected => Badge.Text,
+            ConnectionState.Error => $"{method} connection failed",
+            _ => "No device connected"
+        });
+        if (GlobalStatus.Text != status) GlobalStatus.Text = status;
     }
-    private void Diagnostics_Click(object sender,RoutedEventArgs e)=>DiagnosticsNav.IsChecked=true;
-    private void OpenAboutLink_Click(object sender, RoutedEventArgs e)
+
+    private void FadeIn(UIElement element, double initial, int milliseconds)
     {
-        string address = (string)((Button)sender).Tag;
+        if (!IsLoaded || !SystemParameters.ClientAreaAnimation) return;
+        element.BeginAnimation(OpacityProperty, new DoubleAnimation(initial, 1, TimeSpan.FromMilliseconds(milliseconds))
+        {
+            FillBehavior = FillBehavior.Stop
+        });
+    }
+
+    private void Diagnostics_Click(object sender,RoutedEventArgs e)=>DiagnosticsNav.IsChecked=true;
+    private void OpenAboutLink_Click(object sender, RoutedEventArgs e) => OpenLink((string)((Button)sender).Tag);
+
+    private void OpenLink(string address)
+    {
         try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true }); }
         catch (Exception error)
         {
-            Status.Text = $"Could not open a browser. Go to {address}.";
+            if (DiagnosticsPage.Visibility == Visibility.Visible) ShowGuideError("Could not open a browser. Try the link again.");
+            else ShowToast("Could not open a browser.", error: true);
             SessionLog.Write("Opening GitHub link: " + error.Message);
         }
     }
@@ -199,12 +251,29 @@ public partial class MainWindow {
     private void Window_SizeChanged(object sender,SizeChangedEventArgs e){
         LayoutNavigation(ActualWidth);
     }
-    private void LayoutNavigation(double width){
-        if(BrandName==null)return;
-        bool compact=width<900;
-        SidebarColumn.Width=new GridLength(compact?64:184);
-        foreach(var label in new[]{BrandName,DashboardLabel,SettingsLabel,DiagnosticsLabel,AboutLabel,VersionLabel})
-            label.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
+    private void LayoutNavigation(double width)
+    {
+        if (DashboardColumns == null) return;
+        bool compact = width < 850;
+        CompactSettings = width < 760;
+        SidebarColumn.Width = new GridLength(compact ? 64 : 186);
+        DeviceCard.Padding = new Thickness(compact ? 16 : 24);
+        foreach (var label in new FrameworkElement[] { BrandName, DashboardLabel, SettingsLabel, DiagnosticsLabel, AboutLabel, ThemeLabel, ThemeChevron })
+            label.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        VersionLabel.Margin = new Thickness(compact ? 0 : 12, 8, 0, 0);
+
+        bool columns = width >= 960;
+        PerformanceColumn.Width = columns ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        DashboardGap.Width = new GridLength(columns ? 16 : 0);
+        Grid.SetColumn(PerformanceCard, columns ? 2 : 0);
+        Grid.SetRow(PerformanceCard, columns ? 0 : 1);
+
+        bool inlineActions = width >= 1040;
+        DeviceActionColumn.Width = inlineActions ? GridLength.Auto : new GridLength(0);
+        DeviceActionGap.Width = new GridLength(inlineActions ? 16 : 0);
+        Grid.SetColumn(ConnectionActions, inlineActions ? 2 : 0);
+        Grid.SetRow(ConnectionActions, inlineActions ? 0 : 1);
+        ConnectionActions.Margin = new Thickness(0, inlineActions ? 0 : 10, 0, 0);
     }
     private record WindowPreferences(double Left,double Top,double Width,double Height,bool Maximized);
     private string WindowPreferencesPath=>Path.Combine(SessionLog.DirectoryPath,"window.json");
@@ -223,13 +292,5 @@ public partial class MainWindow {
     private void SaveWindow(){
         try{var bounds=RestoreBounds;Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(WindowPreferencesPath,JsonSerializer.Serialize(new WindowPreferences(bounds.Left,bounds.Top,bounds.Width,bounds.Height,WindowState==WindowState.Maximized)));}
         catch(Exception error){SessionLog.Write("Window preferences: "+error.Message);}
-    }
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr handle,int attribute,ref int value,int size);
-    private void UpdateTitleBar(){
-        IntPtr handle = new WindowInteropHelper(this).Handle;
-        if (handle == IntPtr.Zero) return;
-        try{int enabled=AppTheme.SelectedIndex==0?0:1;DwmSetWindowAttribute(handle,20,ref enabled,sizeof(int));}
-        catch(DllNotFoundException){ /* Older Windows versions retain the system title bar. */ }
     }
 }

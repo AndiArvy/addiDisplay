@@ -1,0 +1,829 @@
+package dev.addidisplay
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Color
+import android.view.Gravity
+import android.view.SurfaceView
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.widget.*
+import java.util.Locale
+
+internal enum class Transport(val label: String, val icon: Int, val preference: String) {
+    USB("USB", R.drawable.ic_usb, "usb"), WIFI("Wi-Fi", R.drawable.ic_wifi, "wifi"), ADB("ADB", R.drawable.ic_terminal, "adb");
+    val optionId get() = ordinal + 1
+}
+
+internal enum class ConnectionPhase(val label: String) {
+    WAITING("Waiting for connection"), DISCOVERING("Searching for PCs"), CONNECTING("Connecting"),
+    INITIALIZING("Preparing display"), APPLYING("Applying display settings"), CONNECTED("Connected"),
+    RECONNECTING("Reconnecting"), PAUSED("Connection paused"), FAILED("Connection failed")
+}
+
+internal class ReceiverScreen(private val activity: MainActivity, private val surface: SurfaceView,
+                              initialProfile: StreamProfile, initialTransport: Transport) {
+    private enum class Page { HOME, SETTINGS, DISPLAY, CONTROLS, HELP }
+    private enum class Category(val label: String) { DISPLAY("Display"), APPEARANCE("Appearance"), CONNECTION("Connection"), OVERLAY("Overlay"), ABOUT("About") }
+    private enum class Theme(val value: String, val label: String) { SYSTEM("system", "System"), LIGHT("light", "Light"), DARK("dark", "Dark") }
+    private enum class Overlay(val value: String, val label: String) { OFF("off", "Off"), FPS("fps", "FPS only"), DETAILS("details", "Details") }
+
+    private val prefs = activity.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private var theme = Theme.entries.firstOrNull { it.value == prefs.getString("theme", null) } ?: Theme.SYSTEM
+    private var overlayMode = Overlay.entries.firstOrNull { it.value == prefs.getString("overlayMode", null) }
+        ?: if (prefs.getBoolean("fpsOverlay", false)) Overlay.FPS else Overlay.OFF
+    private var compact = prefs.getBoolean("compactSettings", false)
+    private var opacity = prefs.getInt("settingsOpacity", if (compact) 85 else 65).coerceIn(25, 100)
+    var keepScreenAwake = prefs.getBoolean("keepScreenAwake", true)
+        private set
+    private val ui = DisplayUi(activity, paletteForTheme())
+    private val root = FrameLayout(activity).apply { setBackgroundColor(Color.BLACK) }
+    private val backdrop = ui.run { View(activity).themed { setBackgroundColor(palette.canvas) } }
+    private val layers = FrameLayout(activity)
+    private var page = Page.HOME
+    private var category = Category.DISPLAY
+    private var settingsReturn = Page.HOME
+    private var helpReturn = Page.HOME
+    private var profile = initialProfile
+    private var method = initialTransport
+    private var phase = ConnectionPhase.WAITING
+    private var renderedFps: Double? = null
+    private var lastStatus = ""
+    private var technicalDetail: String? = null
+    private var reconnectingNow = false
+    private var decoderAvailability: Boolean? = null
+    private var decoderChecked = false
+
+    private lateinit var homePanel: LinearLayout
+    private lateinit var homePage: ScrollView
+    private lateinit var settingsPage: LinearLayout
+    private lateinit var settingsStatus: TextView
+    private lateinit var categoryContent: ScrollView
+    private lateinit var categories: Map<Category, LinearLayout>
+    private lateinit var categoryTabs: RadioGroup
+    private lateinit var tabsScroll: HorizontalScrollView
+    private lateinit var categoryRail: RadioGroup
+    private lateinit var railScroll: ScrollView
+    private lateinit var helpPage: ScrollView
+    private lateinit var helpPanel: LinearLayout
+    private lateinit var helpSummary: TextView
+    private lateinit var helpDecoder: TextView
+    private lateinit var technical: TextView
+    private lateinit var controlsLayer: FrameLayout
+    private lateinit var quickPanel: ScrollView
+    private lateinit var quickSession: TextView
+    private lateinit var quickOverlay: Button
+    private lateinit var linkTitle: TextView
+    private lateinit var status: TextView
+    private lateinit var inProgress: ProgressBar
+    private lateinit var methodChoices: RadioGroup
+    private lateinit var wifiPanel: LinearLayout
+    lateinit var wifiAddress: EditText
+        private set
+    private lateinit var wifiSaved: TextView
+    private lateinit var forgetWifi: Button
+    private lateinit var findWifi: Button
+    private lateinit var resumeButton: Button
+    private lateinit var pauseButton: Button
+    private lateinit var resolution: Spinner
+    private lateinit var frameRate: Spinner
+    private lateinit var applyButton: Button
+    private lateinit var displayFeedback: TextView
+    private lateinit var fpsOverlay: TextView
+    private lateinit var overlayChoices: RadioGroup
+    private lateinit var floating: ImageButton
+    private lateinit var opacityPreview: ImageButton
+    private var wide = false
+
+    val showingVideoOnly get() = page == Page.DISPLAY
+
+    fun create(): View = with(ui) {
+        root.addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+        root.addView(layers, FrameLayout.LayoutParams(-1, -1))
+        homePage = makeHome()
+        layers.addView(homePage, FrameLayout.LayoutParams(-1, -1))
+        settingsPage = makeSettings()
+        layers.addView(settingsPage, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        helpPage = makeHelp()
+        layers.addView(helpPage, FrameLayout.LayoutParams(-1, -1))
+        controlsLayer = makeControls()
+        layers.addView(controlsLayer, FrameLayout.LayoutParams(-1, -1))
+        fpsOverlay = text("", 13f, bold = true).apply {
+            background = shape(0xe60b1220.toInt(), 10, AppPalette.DARK.line)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }.themed { setTextColor(Color.WHITE) }
+        layers.addView(fpsOverlay, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+            topMargin = dp(16); marginStart = dp(16)
+        })
+        floating = iconButton(R.drawable.ic_monitor, "Open display controls").apply {
+            tag = "displaySettingsShortcut"
+            setOnClickListener { show(Page.CONTROLS) }
+            setOnFocusChangeListener { _, _ -> paintFloating() }
+            setOnHoverListener { view, event ->
+                if (!view.isFocused) view.alpha = if (event.actionMasked == android.view.MotionEvent.ACTION_HOVER_EXIT) opacity / 100f else 1f
+                false
+            }
+        }
+        layers.addView(floating, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.TOP or Gravity.END))
+        floating.themed { paintFloating() }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layout() }
+        layers.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layout() }
+        layers.setOnApplyWindowInsetsListener { _, insets ->
+            val insetTypes = if (immersive()) WindowInsets.Type.displayCutout() or WindowInsets.Type.mandatorySystemGestures()
+                else WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+            val safe = insets.getInsets(insetTypes)
+            layers.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            layout()
+            insets
+        }
+        setTransport(method)
+        show(Page.HOME)
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                updateBars()
+                layers.requestApplyInsets()
+            }
+            override fun onViewDetachedFromWindow(view: View) = Unit
+        })
+        root
+    }
+
+    private fun DisplayUi.makeHome(): ScrollView {
+        homePanel = card().apply { tag = "connectionCard" }
+        val brand = row()
+        brand.addView(logo(), LinearLayout.LayoutParams(dp(44), dp(44)))
+        brand.addView(heading("addiDisplay", 26f), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        brand.addView(iconButton(R.drawable.ic_settings, "Open settings").apply {
+            setOnClickListener { openSettings(Category.DISPLAY) }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        homePanel.add(brand)
+        homePanel.add(heading("Extend your workspace", 24f), top = 16)
+        homePanel.add(text("Use this device as a second display for your PC.", 14f, secondary = true), top = 4)
+        val connection = card(12, elevated = true)
+        val connectionHeading = row()
+        linkTitle = heading(phase.label, 16f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        linkTitle.themed { paintLinkTitle() }
+        connectionHeading.addView(linkTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        inProgress = ProgressBar(activity, null, android.R.attr.progressBarStyleSmall).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            visibility = View.GONE
+        }.themed { indeterminateTintList = ColorStateList.valueOf(palette.accent) }
+        connectionHeading.addView(inProgress, LinearLayout.LayoutParams(dp(20), dp(20)))
+        connection.add(connectionHeading)
+        status = text("", 14f, secondary = true).apply { tag = "connectionStatus" }
+        connection.add(status, top = 4)
+        homePanel.add(connection, top = 16)
+        homePanel.add(heading("Connection method", 14f), top = 16, bottom = 8)
+        methodChoices = segments("Connection method", Transport.entries.map { Triple(it.optionId, it.label, it.icon) }).apply {
+            tag = "connectionMethods"
+            check(method.optionId)
+            setOnCheckedChangeListener { _, id ->
+                Transport.entries.firstOrNull { it.optionId == id && it != method }?.let(activity::selectTransport)
+            }
+        }
+        homePanel.add(methodChoices)
+        homePanel.add(makeWifi())
+        resumeButton = button("Retry connection", DisplayUi.Action.PRIMARY).apply { setOnClickListener { activity.resumeConnection() } }
+        pauseButton = button("Cancel connection").apply {
+            setOnClickListener {
+                if (phase == ConnectionPhase.DISCOVERING) activity.cancelWifiSearch() else activity.pauseConnection()
+            }
+        }
+        homePanel.add(resumeButton, top = 8)
+        homePanel.add(pauseButton, top = 8)
+        homePanel.add(button("Need help?", DisplayUi.Action.QUIET).apply { setOnClickListener { openHelp() } }, top = 4)
+        return centeredScroll(homePanel)
+    }
+
+    private fun DisplayUi.makeWifi(): LinearLayout {
+        wifiPanel = column()
+        wifiSaved = text("", 13f, secondary = true)
+        wifiPanel.add(wifiSaved, top = 12)
+        wifiPanel.add(button("Scan pairing QR", DisplayUi.Action.PRIMARY).apply {
+            setOnClickListener { activity.scanWifiPairing() }
+        }, top = 8)
+        findWifi = button("Find nearby PCs").apply { tag = "findWifiPcs"; setOnClickListener { activity.findWifiPcs() } }
+        wifiPanel.add(findWifi, top = 8)
+        val network = card(12, elevated = true).apply { visibility = View.GONE }
+        wifiPanel.add(button("Wi-Fi options", DisplayUi.Action.QUIET).apply {
+            setOnClickListener {
+                val show = network.visibility != View.VISIBLE
+                network.visibility = if (show) View.VISIBLE else View.GONE
+                text = if (show) "Hide Wi-Fi options" else "Wi-Fi options"
+            }
+        }, top = 4)
+        wifiAddress = addressInput("Paired PC address")
+        network.add(wifiAddress)
+        network.add(button("Connect to this address").apply { setOnClickListener { activity.connectToWifiAddress() } }, top = 8)
+        network.add(button("Paste pairing code").apply { setOnClickListener { showPairEntry() } }, top = 8)
+        forgetWifi = button("Forget paired PC", DisplayUi.Action.DANGER).apply {
+            setOnClickListener {
+                confirm("Forget paired PC?", "Scan the PC’s pairing QR to connect again.", "Forget PC", activity::forgetWifi)
+            }
+        }
+        network.add(forgetWifi, top = 8)
+        wifiPanel.add(network, top = 4)
+        return wifiPanel
+    }
+
+    private fun DisplayUi.makeSettings(): LinearLayout {
+        val layout = card(16)
+        layout.add(toolbar("Settings"))
+        settingsStatus = text("", 13f, secondary = true)
+        layout.add(settingsStatus, top = 4, bottom = 12)
+        val items = Category.entries.map { Triple(it.ordinal + 1, it.label, 0) }
+        categoryTabs = segments("Settings categories", items, fullWidth = false).apply {
+            tag = "settingsCategories"
+            setOnCheckedChangeListener { _, id -> selectCategory(id) }
+        }
+        tabsScroll = HorizontalScrollView(activity).apply {
+            isFillViewport = true; isHorizontalScrollBarEnabled = false; addView(categoryTabs)
+        }
+        layout.add(tabsScroll, bottom = 12)
+        val body = row().apply { gravity = Gravity.TOP }
+        layout.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        categoryRail = segments("Settings categories", items, vertical = true).apply {
+            setOnCheckedChangeListener { _, id -> selectCategory(id) }
+        }
+        railScroll = ScrollView(activity).apply { addView(categoryRail); visibility = View.GONE }
+        body.addView(railScroll, LinearLayout.LayoutParams(dp(176), -1).apply { marginEnd = dp(16) })
+        val groupHost = column()
+        categoryContent = ScrollView(activity).apply {
+            tag = "displaySettingsPanel"; isFillViewport = true; addView(groupHost)
+        }
+        body.addView(categoryContent, LinearLayout.LayoutParams(0, -1, 1f))
+        categories = mapOf(Category.DISPLAY to displaySettings(), Category.APPEARANCE to appearanceSettings(),
+            Category.CONNECTION to connectionSettings(), Category.OVERLAY to overlaySettings(), Category.ABOUT to aboutSettings())
+        categories.values.forEach(groupHost::addView)
+        updateCategory()
+        return layout
+    }
+
+    private fun DisplayUi.displaySettings() = section("Display").apply {
+        val sizes = StreamProfile.divisors.map { scale ->
+            val size = profile.copy(divisor = scale)
+            "${size.resolution.replaceFirstChar { it.uppercase() }} (${size.width} × ${size.height})"
+        }
+        resolution = spinner(sizes, StreamProfile.divisors.indexOf(profile.divisor), "Display resolution").apply { tag = "streamResolution" }
+        add(settingSelector("Display resolution", "Higher resolutions sharpen text and can increase bandwidth and processing load.", resolution))
+        addView(divider())
+        frameRate = spinner(StreamProfile.rates.map { "$it FPS" }, StreamProfile.rates.indexOf(profile.fps), "Target frame rate")
+            .apply { tag = "streamFps" }
+        add(settingSelector("Target frame rate", "Higher targets can make motion smoother and increase power use.", frameRate))
+        displayFeedback = text("", 13f, secondary = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        add(displayFeedback)
+        applyButton = button("Apply changes", DisplayUi.Action.PRIMARY).apply {
+            tag = "connectDisplay"
+            setOnClickListener {
+                val divisor = StreamProfile.divisors.getOrNull(resolution.selectedItemPosition) ?: return@setOnClickListener
+                val fps = StreamProfile.rates.getOrNull(frameRate.selectedItemPosition) ?: return@setOnClickListener
+                activity.applyDisplaySelection(divisor, fps)
+            }
+        }
+        add(applyButton, top = 8)
+        addView(divider())
+        add(settingSwitch("Keep screen awake", keepScreenAwake) { checked ->
+            keepScreenAwake = checked
+            prefs.edit().putBoolean("keepScreenAwake", checked).apply()
+            activity.updateWakeLock()
+        })
+        add(text("Keeps the screen on during a display session.", 13f, secondary = true))
+        val selections = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                updateApply(clearFeedback = !followsProfile())
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        resolution.onItemSelectedListener = selections
+        frameRate.onItemSelectedListener = selections
+    }
+
+    private fun DisplayUi.appearanceSettings() = section("Appearance").apply {
+        add(heading("Theme", 15f))
+        add(segments("Theme", Theme.entries.map { Triple(it.ordinal + 1, it.label, 0) }).apply {
+            tag = "displayTheme"
+            check(theme.ordinal + 1)
+            setOnCheckedChangeListener { _, id ->
+                theme = Theme.entries.getOrNull(id - 1) ?: return@setOnCheckedChangeListener
+                prefs.edit().putString("theme", theme.value).apply()
+                applyPalette(paletteForTheme())
+                updateBars()
+            }
+        }, top = 8)
+    }
+
+    private fun DisplayUi.connectionSettings() = section("Connection").apply {
+        add(text("addiDisplay remembers your last connection method. A paired Wi-Fi PC reconnects automatically.", 14f, secondary = true))
+        add(button("Connection help").apply { setOnClickListener { openHelp() } }, top = 12)
+    }
+
+    private fun DisplayUi.overlaySettings() = section("Overlay").apply {
+        add(heading("Performance overlay", 15f))
+        overlayChoices = segments("Performance overlay", Overlay.entries.map { Triple(it.ordinal + 1, it.label, 0) }).apply {
+            check(overlayMode.ordinal + 1)
+            setOnCheckedChangeListener { _, id -> Overlay.entries.getOrNull(id - 1)?.let(::setOverlay) }
+        }
+        add(overlayChoices, top = 8)
+        add(text("Rendered FPS counts Android renderer callbacks, including frames that may repeat content.", 13f, secondary = true), top = 8)
+        addView(divider())
+        add(settingSwitch("Compact floating controls", compact) { checked ->
+            compact = checked
+            prefs.edit().putBoolean("compactSettings", checked).apply()
+            paintFloating()
+            paintPreview()
+        }.apply { tag = "minimizeSettingsShortcut" })
+        add(text("Use a smaller button while streaming. Its touch target stays at least 48 dp.", 13f, secondary = true))
+        addView(divider())
+        val labels = row()
+        labels.addView(heading("Control button opacity", 15f), LinearLayout.LayoutParams(0, -2, 1f))
+        val value = text("$opacity%", 14f, secondary = true)
+        labels.addView(value)
+        add(labels)
+        val slider = SeekBar(activity).apply {
+            tag = "settingsOpacitySlider"
+            min = 25; max = 100; progress = opacity; keyProgressIncrement = 5
+            contentDescription = "Control button opacity"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                    opacity = progress
+                    value.text = "$opacity%"
+                    paintPreview()
+                    paintFloating()
+                    prefs.edit().putInt("settingsOpacity", progress).apply()
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) {}
+                override fun onStopTrackingTouch(bar: SeekBar) {}
+            })
+        }.themed {
+            progressTintList = ColorStateList.valueOf(palette.accent)
+            progressBackgroundTintList = ColorStateList.valueOf(palette.line)
+            thumbTintList = ColorStateList.valueOf(palette.accent)
+        }
+        val previewRow = row().apply { tag = "compactSettingsOpacity" }
+        previewRow.addView(slider, LinearLayout.LayoutParams(0, dp(48), 1f))
+        opacityPreview = iconButton(R.drawable.ic_monitor, "Floating control preview").apply {
+            isClickable = false; isFocusable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        previewRow.addView(opacityPreview, LinearLayout.LayoutParams(dp(56), dp(56)))
+        opacityPreview.themed { paintPreview() }
+        add(previewRow, top = 4)
+        add(text("25–100% · Preview", 13f, secondary = true))
+    }
+
+    private fun DisplayUi.aboutSettings() = section("About").apply {
+        addView(row().apply {
+            addView(logo(), LinearLayout.LayoutParams(dp(64), dp(64)))
+            val identity = column()
+            identity.add(heading("addiDisplay", 20f))
+            val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
+            identity.add(text("Version $version", 13f, secondary = true), top = 4)
+            addView(identity, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        })
+        add(button(activity.getString(R.string.github_developer)).apply {
+            setOnClickListener { activity.openAboutLink("https://github.com/AndiArvy") }
+        }, top = 16)
+        add(button(activity.getString(R.string.github_support)).apply {
+            setOnClickListener { activity.openAboutLink("https://github.com/sponsors/AndiArvy") }
+        }, top = 8)
+        add(button("Open-source licenses").apply { setOnClickListener { showLicenses() } }, top = 8)
+    }
+
+    private fun DisplayUi.makeHelp(): ScrollView {
+        helpPanel = card()
+        helpPanel.add(toolbar("Connection help"))
+        helpSummary = text("", 14f)
+        helpPanel.add(helpSummary, top = 16)
+        helpPanel.addView(divider())
+        helpPanel.add(heading("Device diagnostics", 16f))
+        helpDecoder = text("", 14f, secondary = true)
+        helpPanel.add(helpDecoder, top = 8)
+        technical = text("", 13f, secondary = true).apply { visibility = View.GONE; setTextIsSelectable(true) }
+        helpPanel.add(button("Technical details", DisplayUi.Action.QUIET).apply {
+            setOnClickListener {
+                val show = technical.visibility != View.VISIBLE
+                technical.visibility = if (show) View.VISIBLE else View.GONE
+                text = if (show) "Hide technical details" else "Technical details"
+                if (show) refreshHelp()
+            }
+        }, top = 8)
+        helpPanel.add(technical)
+        return centeredScroll(helpPanel)
+    }
+
+    private fun DisplayUi.makeControls(): FrameLayout {
+        val layer = FrameLayout(activity).apply {
+            setBackgroundColor(0x50000000); setOnClickListener { show(Page.DISPLAY) }
+        }
+        val content = card(16, elevated = true).apply { isClickable = true }
+        val header = row()
+        header.addView(heading("Display controls", 18f), LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(iconButton(R.drawable.ic_close, "Close display controls").apply { setOnClickListener { show(Page.DISPLAY) } },
+            LinearLayout.LayoutParams(dp(48), dp(48)))
+        content.add(header)
+        quickSession = text("", 14f, secondary = true)
+        content.add(quickSession, top = 4)
+        content.add(button("Display settings").apply {
+            tag = "quickDisplaySettings"; setOnClickListener { openSettings(Category.DISPLAY) }
+        }, top = 12)
+        quickOverlay = button("").apply { setOnClickListener { setOverlay(if (overlayMode == Overlay.OFF) Overlay.FPS else Overlay.OFF) } }
+        content.add(quickOverlay, top = 8)
+        content.add(button("Settings", DisplayUi.Action.QUIET).apply { setOnClickListener { openSettings(Category.APPEARANCE) } }, top = 4)
+        content.add(button("Disconnect", DisplayUi.Action.DANGER).apply {
+            setOnClickListener {
+                confirm("Disconnect from your PC?", "Your current display session will end.", "Disconnect", activity::pauseConnection)
+            }
+        }, top = 8)
+        content.add(button("Exit addiDisplay", DisplayUi.Action.QUIET).apply {
+            setOnClickListener {
+                confirm("Exit addiDisplay?", "Your current display session will be disconnected.", "Exit", activity::finish)
+            }
+        }, top = 4)
+        quickPanel = ScrollView(activity).apply { tag = "displayQuickControls"; addView(content) }
+        layer.addView(quickPanel, FrameLayout.LayoutParams(dp(344), -2, Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(16); bottomMargin = dp(16); marginEnd = dp(16)
+        })
+        return layer
+    }
+
+    private fun DisplayUi.toolbar(title: String) = row().apply {
+        addView(iconButton(R.drawable.ic_back, "Back").apply { setOnClickListener { back() } },
+            LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(heading(title, 24f), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+    }
+
+    private fun DisplayUi.logo() = ImageView(activity).apply {
+        setImageResource(R.drawable.brand_logo)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        background = shape(Color.WHITE, 10)
+        clipToOutline = true
+    }
+
+    private fun DisplayUi.section(name: String) = card(16, elevated = true).apply { add(heading(name), bottom = 12) }
+
+    private fun DisplayUi.centeredScroll(content: View) = ScrollView(activity).apply {
+        isFillViewport = true
+        val frame = FrameLayout(activity).apply {
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        }
+        addView(frame, FrameLayout.LayoutParams(-1, -2))
+    }
+
+    private fun selectCategory(id: Int) {
+        val selected = Category.entries.getOrNull(id - 1) ?: return
+        if (selected == category) return
+        category = selected
+        updateCategory()
+    }
+
+    private fun updateCategory() {
+        categories.forEach { (value, panel) -> panel.visibility = if (value == category) View.VISIBLE else View.GONE }
+        val id = category.ordinal + 1
+        if (categoryTabs.checkedRadioButtonId != id) categoryTabs.check(id)
+        if (categoryRail.checkedRadioButtonId != id) categoryRail.check(id)
+        categoryContent.scrollTo(0, 0)
+        val selected = categoryTabs.findViewById<View>(id)
+        selected?.post { tabsScroll.scrollTo(selected.left, 0) }
+    }
+
+    private fun openSettings(initial: Category) {
+        settingsReturn = page
+        category = initial
+        updateCategory()
+        show(Page.SETTINGS)
+    }
+
+    private fun openHelp() {
+        helpReturn = page
+        refreshHelp()
+        helpPage.scrollTo(0, 0)
+        show(Page.HELP)
+    }
+
+    fun back() {
+        when (page) {
+            Page.SETTINGS -> show(settingsReturn)
+            Page.HELP -> show(helpReturn)
+            Page.CONTROLS -> show(Page.DISPLAY)
+            Page.DISPLAY -> show(Page.CONTROLS)
+            Page.HOME -> when {
+                phase == ConnectionPhase.DISCOVERING -> activity.cancelWifiSearch()
+                isBusy() || phase == ConnectionPhase.RECONNECTING -> activity.pauseConnection()
+                else -> activity.finish()
+            }
+        }
+    }
+
+    private fun show(next: Page) {
+        if (page == Page.DISPLAY && next != Page.DISPLAY) activity.cancelRemoteTouch()
+        val viewer = next == Page.DISPLAY || next == Page.CONTROLS
+        page = if (viewer && phase != ConnectionPhase.CONNECTED) Page.HOME
+            else if (next == Page.HOME && phase == ConnectionPhase.CONNECTED) Page.DISPLAY
+            else next
+        showOnly(homePage, Page.HOME)
+        showOnly(settingsPage, Page.SETTINGS)
+        showOnly(helpPage, Page.HELP)
+        showOnly(controlsLayer, Page.CONTROLS)
+        backdrop.visibility = if (immersive()) View.GONE else View.VISIBLE
+        floating.visibility = if (page == Page.DISPLAY) View.VISIBLE else View.GONE
+        updateOverlay()
+        updateBars()
+        layers.requestApplyInsets()
+    }
+
+    private fun showOnly(view: View, target: Page) {
+        val visibility = if (page == target) View.VISIBLE else View.GONE
+        if (view.visibility == visibility) return
+        view.animate().cancel()
+        view.visibility = visibility
+        if (visibility == View.VISIBLE && view.isLaidOut && ValueAnimator.areAnimatorsEnabled() && !immersive()) {
+            view.alpha = 0.88f
+            view.animate().alpha(1f).setDuration(160).start()
+        } else view.alpha = 1f
+    }
+
+    private fun immersive() = page == Page.DISPLAY || page == Page.CONTROLS
+
+    @Suppress("DEPRECATION")
+    fun updateBars() {
+        val bars = WindowInsets.Type.systemBars()
+        val controller = root.windowInsetsController ?: return
+        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        controller.setSystemBarsAppearance(if (!immersive() && ui.palette == AppPalette.LIGHT) light else 0, light)
+        if (android.os.Build.VERSION.SDK_INT < 35) {
+            activity.window.statusBarColor = ui.palette.canvas
+            activity.window.navigationBarColor = ui.palette.canvas
+        }
+        if (immersive()) {
+            controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(bars)
+        } else {
+            controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_DEFAULT
+            controller.show(bars)
+        }
+    }
+
+    fun configurationChanged() {
+        ui.applyPalette(paletteForTheme())
+        updateBars()
+        layout()
+        layers.requestApplyInsets()
+    }
+
+    private fun paletteForTheme() = when (theme) {
+        Theme.LIGHT -> AppPalette.LIGHT
+        Theme.DARK -> AppPalette.DARK
+        Theme.SYSTEM -> if (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_NO)
+            AppPalette.LIGHT else AppPalette.DARK
+    }
+
+    private fun layout() = with(ui) {
+        val width = layers.width - layers.paddingLeft - layers.paddingRight
+        if (width <= 0) return@with
+        val nextWide = width >= dp(840)
+        if (wide != nextWide) {
+            wide = nextWide
+            railScroll.visibility = if (wide) View.VISIBLE else View.GONE
+            tabsScroll.visibility = if (wide) View.GONE else View.VISIBLE
+        }
+        setWidth(homePanel, minOf(dp(500), (width - dp(32)).coerceAtLeast(1)))
+        setWidth(helpPanel, minOf(dp(640), (width - dp(32)).coerceAtLeast(1)))
+        setWidth(settingsPage, minOf(dp(if (wide) 944 else 672), (width - dp(32)).coerceAtLeast(1)))
+        val settingsHeight = (layers.height - layers.paddingTop - layers.paddingBottom - dp(32)).coerceAtLeast(1)
+        if (settingsPage.layoutParams.height != settingsHeight)
+            settingsPage.layoutParams = settingsPage.layoutParams.apply { height = settingsHeight }
+        setWidth(quickPanel, minOf(dp(344), (width - dp(32)).coerceAtLeast(1)))
+        if (root.width > 0 && root.height > 0) {
+            val (width, height) = fitVideo(root.width, root.height, profile.width, profile.height)
+            val params = surface.layoutParams
+            if (params.width != width || params.height != height) surface.layoutParams = params.apply {
+                this.width = width; this.height = height
+            }
+        }
+    }
+
+    private fun setWidth(view: View, width: Int) {
+        if (view.layoutParams.width != width) view.layoutParams = view.layoutParams.apply { this.width = width }
+    }
+
+    private fun paintLinkTitle() {
+        val palette = ui.palette
+        val color = when (phase) {
+            ConnectionPhase.CONNECTED -> palette.success
+            ConnectionPhase.RECONNECTING -> palette.warning
+            ConnectionPhase.FAILED -> palette.error
+            ConnectionPhase.PAUSED -> palette.muted
+            else -> palette.accent
+        }
+        val indicator = ui.shape(color, 4).apply { setBounds(0, 0, ui.dp(8), ui.dp(8)) }
+        linkTitle.setCompoundDrawablesRelative(indicator, null, null, null)
+        linkTitle.compoundDrawablePadding = ui.dp(8)
+    }
+
+    fun setTransport(transport: Transport) {
+        method = transport
+        if (methodChoices.checkedRadioButtonId != method.optionId) methodChoices.check(method.optionId)
+        wifiPanel.visibility = if (method == Transport.WIFI) View.VISIBLE else View.GONE
+        refreshHelp()
+    }
+
+    fun render(next: ConnectionPhase, detail: String, canRetry: Boolean, canPause: Boolean,
+               searching: Boolean, rawDetail: String?, connecting: Boolean) {
+        technicalDetail = rawDetail
+        reconnectingNow = connecting && next == ConnectionPhase.RECONNECTING
+        val wasActive = phase == ConnectionPhase.CONNECTED
+        if (phase != next) {
+            phase = next
+            linkTitle.text = phase.label
+            paintLinkTitle()
+            if (next == ConnectionPhase.CONNECTED && page == Page.HOME) show(Page.DISPLAY)
+            else if (wasActive && immersive()) show(Page.HOME)
+        }
+        if (lastStatus != detail) {
+            lastStatus = detail
+            status.text = detail
+        }
+        val busy = isBusy()
+        inProgress.visibility = if (busy || next == ConnectionPhase.DISCOVERING) View.VISIBLE else View.GONE
+        resumeButton.text = if (next == ConnectionPhase.PAUSED) "Resume connection" else "Retry connection"
+        resumeButton.visibility = if (canRetry) View.VISIBLE else View.GONE
+        pauseButton.visibility = if (searching || canPause) View.VISIBLE else View.GONE
+        pauseButton.text = when (next) {
+            ConnectionPhase.DISCOVERING -> "Cancel search"
+            ConnectionPhase.RECONNECTING, ConnectionPhase.FAILED -> "Pause reconnecting"
+            else -> "Cancel connection"
+        }
+        settingsStatus.text = "${phase.label} · ${method.label}"
+        findWifi.isEnabled = !searching && !busy
+        resolution.isEnabled = !busy
+        frameRate.isEnabled = !busy
+        quickSession.text = "Connected via ${method.label}\n${profile.width} × ${profile.height} · ${profile.fps} FPS target"
+        updateApply()
+        if (page == Page.HELP) refreshHelp()
+    }
+
+    private fun isBusy() = reconnectingNow || phase == ConnectionPhase.CONNECTING ||
+        phase == ConnectionPhase.INITIALIZING || phase == ConnectionPhase.APPLYING
+
+    private fun updateApply(clearFeedback: Boolean = false) {
+        val changed = !followsProfile()
+        applyButton.visibility = if (changed) View.VISIBLE else View.GONE
+        applyButton.isEnabled = !isBusy()
+        if (clearFeedback) displayFeedback.text = ""
+        if (changed && phase == ConnectionPhase.CONNECTED && displayFeedback.text.isEmpty())
+            displayFeedback.text = "Applying changes briefly restarts the display."
+        displayFeedback.visibility = if (displayFeedback.text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    fun updateProfile(updated: StreamProfile, follow: Boolean) {
+        profile = updated
+        if (follow) {
+            resolution.setSelection(StreamProfile.divisors.indexOf(updated.divisor))
+            frameRate.setSelection(StreamProfile.rates.indexOf(updated.fps))
+        }
+        updateApply()
+        layout()
+    }
+
+    fun followsProfile() = StreamProfile.divisors.getOrNull(resolution.selectedItemPosition) == profile.divisor &&
+        StreamProfile.rates.getOrNull(frameRate.selectedItemPosition) == profile.fps
+
+    fun displayFeedback(message: String) {
+        displayFeedback.text = message
+        updateApply()
+    }
+
+    fun showApplying() { show(Page.HOME) }
+
+    fun wifiState(address: String?, summary: String, paired: Boolean) {
+        if (address != null) wifiAddress.setText(address)
+        wifiSaved.text = summary
+        forgetWifi.visibility = if (paired) View.VISIBLE else View.GONE
+    }
+
+    fun decoderCheck(available: Boolean?) {
+        decoderChecked = true; decoderAvailability = available; refreshHelp()
+    }
+
+    private fun refreshHelp() {
+        helpSummary.text = when (method) {
+            Transport.USB -> "Select USB Accessory in addiDisplay on your PC. Use a USB data cable, unlock Android, and allow the accessory prompt."
+            Transport.WIFI -> "Put both devices on the same local network. Select Wi-Fi on the PC and scan its pairing QR. The QR works when discovery doesn’t find the PC."
+            Transport.ADB -> "Enable USB debugging on Android, approve the authorization prompt, and select ADB in addiDisplay on your PC."
+        }
+        helpDecoder.text = when (decoderAvailability) {
+            true -> "Hardware HEVC decoder available."
+            false -> "Android did not report a hardware HEVC decoder."
+            null -> if (decoderChecked) "Android could not check HEVC support." else "Checking HEVC support…"
+        }
+        technical.text = "Connection method · ${method.label}\n${phase.label}\n${technicalDetail ?: lastStatus}"
+    }
+
+    fun showPairEntry() = ui.dialog("Pair with your PC", "Paste the pairing code copied from addiDisplay on Windows.") { box, dialog ->
+        val entry = addressInput("Pairing code")
+        box.add(entry, top = 16)
+        dialogActions(box, dialog, "Pair", DisplayUi.Action.PRIMARY) { activity.acceptPairing(entry.text.toString()) }
+    }
+
+    fun showPairChoices(name: String) = ui.dialog("Pair with $name", "Scan this PC’s pairing QR or paste its pairing code.") { box, dialog ->
+        box.add(button("Scan pairing QR", DisplayUi.Action.PRIMARY).apply { setOnClickListener { dialog.dismiss(); activity.scanWifiPairing() } }, top = 16)
+        box.add(button("Paste pairing code").apply { setOnClickListener { dialog.dismiss(); showPairEntry() } }, top = 8)
+        box.add(button("Cancel", DisplayUi.Action.QUIET).apply { setOnClickListener { dialog.dismiss() } }, top = 4)
+    }
+
+    fun showPcs(pcs: List<WifiDiscovery.Pc>, pairedId: String?) = ui.dialog("Nearby PCs", null) { box, dialog ->
+        pcs.forEach { pc ->
+            val verb = if (pc.id == pairedId) "Connect to" else "Pair with"
+            box.add(button("$verb ${pc.name}\n${pc.host}:${pc.port}").apply {
+                setOnClickListener { dialog.dismiss(); activity.selectWifiPc(pc) }
+            }, top = 8)
+        }
+        box.add(button("Cancel", DisplayUi.Action.QUIET).apply { setOnClickListener { dialog.dismiss() } }, top = 4)
+    }
+
+    private fun showLicenses() = ui.dialog("Open-source licenses", null) { box, dialog ->
+        val files = listOf("LICENSE") + activity.assets.list("third-party").orEmpty()
+            .filter { it.endsWith("-LICENSE.txt") }.map { "third-party/$it" }
+        for (path in files) {
+            val name = if (path == "LICENSE") "addiDisplay" else path.substringAfterLast('/').removeSuffix("-LICENSE.txt")
+            box.add(button(name).apply {
+                setOnClickListener {
+                    dialog.dismiss()
+                    val content = runCatching { activity.assets.open(path).bufferedReader().use { it.readText() } }
+                        .getOrDefault("The bundled license could not be read.")
+                    ui.dialog(name, null) { license, viewer ->
+                        license.add(text(content, 13f).apply { setTextIsSelectable(true) }, top = 12)
+                        license.add(button("Close").apply { setOnClickListener { viewer.dismiss() } }, top = 16)
+                    }
+                }
+            }, top = 8)
+        }
+        box.add(button("Close", DisplayUi.Action.QUIET).apply { setOnClickListener { dialog.dismiss() } }, top = 4)
+    }
+
+    private fun confirm(title: String, message: String, confirm: String, action: () -> Unit) =
+        ui.dialog(title, message) { box, dialog -> dialogActions(box, dialog, confirm, DisplayUi.Action.DANGER, action) }
+
+    private fun DisplayUi.dialogActions(content: LinearLayout, dialog: android.app.Dialog, confirm: String,
+                                        style: DisplayUi.Action, action: () -> Unit) {
+        val row = row()
+        row.addView(button("Cancel", DisplayUi.Action.QUIET).apply { setOnClickListener { dialog.dismiss() } },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        row.addView(button(confirm, style).apply { setOnClickListener { dialog.dismiss(); action() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        content.add(row, top = 16)
+    }
+
+    private fun paintFloating() {
+        if (!::floating.isInitialized) return
+        ui.styleIcon(floating, compact, floating = true)
+        floating.alpha = if (floating.isFocused) 1f else opacity / 100f
+        val size = ui.dp(if (compact) 48 else 56)
+        val params = floating.layoutParams as FrameLayout.LayoutParams
+        if (params.width != size || params.topMargin != ui.dp(16)) floating.layoutParams = params.apply {
+            width = size; height = size; topMargin = ui.dp(16); marginEnd = ui.dp(16)
+        }
+    }
+
+    private fun paintPreview() {
+        ui.styleIcon(opacityPreview, compact, floating = true)
+        opacityPreview.alpha = opacity / 100f
+    }
+
+    private fun setOverlay(mode: Overlay) {
+        if (overlayMode == mode) return
+        overlayMode = mode
+        prefs.edit().putString("overlayMode", mode.value).putBoolean("fpsOverlay", mode != Overlay.OFF).apply()
+        if (overlayChoices.checkedRadioButtonId != mode.ordinal + 1) overlayChoices.check(mode.ordinal + 1)
+        updateOverlay()
+    }
+
+    fun sampleFps(sample: Double?) {
+        renderedFps = sample
+        if (fpsOverlay.visibility == View.VISIBLE) updateOverlayText()
+    }
+
+    private fun updateOverlay() {
+        val visible = overlayMode != Overlay.OFF && page == Page.DISPLAY && phase == ConnectionPhase.CONNECTED
+        fpsOverlay.visibility = if (visible) View.VISIBLE else View.GONE
+        quickOverlay.text = if (overlayMode == Overlay.OFF) "Show rendered FPS" else "Hide performance overlay"
+        if (visible) updateOverlayText()
+    }
+
+    private fun updateOverlayText() {
+        val value = renderedFps?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "—"
+        val text = "$value rendered FPS"
+        val label = if (overlayMode == Overlay.DETAILS)
+            "$text · ${profile.fps} FPS target\n${profile.width} × ${profile.height} · HEVC · ${method.label}" else text
+        if (fpsOverlay.text.toString() != label) fpsOverlay.text = label
+    }
+}
+
+internal fun fitVideo(width: Int, height: Int, videoWidth: Int, videoHeight: Int): Pair<Int, Int> =
+    if (width.toLong() * videoHeight <= height.toLong() * videoWidth)
+        width to (width.toLong() * videoHeight / videoWidth).toInt().coerceAtLeast(1)
+    else (height.toLong() * videoWidth / videoHeight).toInt().coerceAtLeast(1) to height

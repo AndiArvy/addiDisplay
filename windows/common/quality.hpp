@@ -5,18 +5,34 @@
 #include <string_view>
 
 namespace addi {
+struct StreamQuality {
+    static constexpr unsigned minBandwidth=3, maxBandwidth=120, wideFrameThreshold=2000;
+    unsigned percent=33, bandwidth=maxBandwidth;
+
+    static StreamQuality fromPreset(std::string_view quality){
+        if(quality=="balanced")return {};
+        if(quality=="high")return {66};
+        if(quality=="maximum")return {100};
+        if(quality=="wireless"||quality=="auto")return {10,12};
+        throw std::invalid_argument("Quality must be auto, wireless, balanced, high, or maximum");
+    }
+
+    unsigned targetMbps(unsigned width) const{
+        // Round up to preserve the former preset targets at their migrated percentages.
+        const unsigned fullQuality=width>wideFrameThreshold?maxBandwidth:72;
+        return std::clamp((fullQuality*percent+99)/100,minBandwidth,bandwidth);
+    }
+};
+
 inline std::uint32_t qualityBitrate(std::string_view quality,unsigned width){
-    if(quality=="wireless"||quality=="auto")return (width>2000?12u:8u)*1000000u;
-    const unsigned base=width>2000?40:24;
-    const unsigned multiplier=quality=="balanced"?1:quality=="high"?2:quality=="maximum"?3:0;
-    if(!multiplier)throw std::invalid_argument("Quality must be auto, wireless, balanced, high, or maximum");
-    return base*multiplier*1000000u;
+    return StreamQuality::fromPreset(quality).targetMbps(width)*1000000u;
 }
 
 class WifiQuality {
     unsigned floor_, ceiling_, poor_=0, stable_=0;
 public:
-    explicit WifiQuality(unsigned width):floor_(width>2000?4:3),ceiling_(qualityBitrate("auto",width)/1000000){}
+    WifiQuality(unsigned width,unsigned ceiling)
+        :floor_(std::min(width>StreamQuality::wideFrameThreshold?4u:3u,ceiling)),ceiling_(ceiling){}
 
     unsigned update(unsigned current,unsigned targetFps,unsigned renderedMilliFps,unsigned arrivalDelayMs,unsigned renderGapMs){
         // Require evidence of network delay before reducing bitrate. A slow
