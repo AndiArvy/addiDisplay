@@ -162,6 +162,9 @@ public partial class MainWindow
         UsbServiceStatus.Text = !usbStateKnown ? "Status unavailable" : usbEnabled ? "Enabled" : "Disabled";
         UsbServiceStatus.SetResourceReference(TextBlock.ForegroundProperty, usbStateKnown && usbEnabled ? "Success" : "Muted");
         UsbRepairButton.IsEnabled = !busy;
+        InstallAndroidButton.IsEnabled = !busy && !AndroidInstallRequiresDisconnect;
+        InstallAndroidButton.ToolTip = AndroidInstallRequiresDisconnect
+            ? AndroidInstallRequiresDisconnectMessage : null;
         WifiSetupButton.IsEnabled = !busy && (!streaming || IsWifi);
         WifiSetupButton.ToolTip = streaming && !IsWifi ? "Disconnect the current stream to switch to Wi-Fi." : null;
         WifiResetButton.IsEnabled = !busy && pairingCredentialsSaved;
@@ -199,7 +202,7 @@ public partial class MainWindow
         _ => $"Install or repair {name}"
     };
 
-    private bool ConfirmSetup(string title, string description, string action, bool danger = false)
+    private bool ConfirmSetup(string title, string description, string action, bool danger = false, ComboBox? devicePicker = null)
     {
         var dialog = new Window
         {
@@ -213,10 +216,24 @@ public partial class MainWindow
         dialog.SourceInitialized += (_, _) => ApplyCaption(dialog);
         var body = new StackPanel { Margin = new Thickness(24) };
         body.Children.Add(new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap });
+        if (devicePicker != null)
+        {
+            body.Children.Add(new Label
+            {
+                Content = "_Android device", Target = devicePicker, Margin = new Thickness(0, 12, 0, 0),
+                Style = (Style)FindResource("FieldLabel")
+            });
+            body.Children.Add(devicePicker);
+        }
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
         var cancel = new Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
         var accept = new Button { Content = action, IsDefault = true, Tag = danger ? "Disconnect" : null };
         accept.Style = (Style)FindResource(danger ? "ConnectionStopButton" : "PrimaryButton");
+        if (devicePicker != null)
+        {
+            accept.IsEnabled = devicePicker.SelectedItem != null;
+            devicePicker.SelectionChanged += (_, _) => accept.IsEnabled = devicePicker.SelectedItem != null;
+        }
         accept.Click += (_, _) => dialog.DialogResult = true;
         actions.Children.Add(cancel);
         actions.Children.Add(accept);
