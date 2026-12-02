@@ -133,7 +133,6 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         surfaceView = createDisplaySurface()
         screen = ReceiverScreen(this, surfaceView, profile, transport)
         setContentView(screen.create())
-        screen.updateBars()
         updateWifiSaved(wifiPairing?.host)
         present(ConnectionPhase.WAITING, waitingInstructions())
         if (Build.VERSION.SDK_INT >= 33) {

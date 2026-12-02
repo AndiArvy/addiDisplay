@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-12-02 - Android startup fix and release candidate refresh**
+
+- Reproduced the reported Android redesign crash in the device crash buffer. The first view update read the activity window’s inset controller before Android attached its decor view. Insets now use the attached root view and apply on attachment. The first fix attempt referenced an unavailable AndroidX Kotlin helper. A platform attach listener resolved the build failure.
+- Rebuilt the Android debug and instrumentation APKs. Installed the repaired Android 0.7.5 over the 0.7.4 redesign preview via `adb install -r` and verified the installed APK SHA-256 against the build. Repeated cold starts succeeded on the Android 16 tablet. UI automation opened Settings and used Back to return home. The corrected verification pass read the crash buffer from a valid device timestamp and found no new addiDisplay crash. The first timestamp command and a navigation script variable needed correction before this pass.
+- Held publication until the device startup checks passed. Refreshed the standalone redesign preview and rebuilt the release candidate against the fixed source. Live streaming and clean-system driver installation remain open.
+
 **2026-12-01 - 0.7.6 preview documentation and release candidate**
 
 - Updated the README, Windows fixture screenshots, release and setup guides, and Android license navigation. Verified 55 local links and anchors across seven documentation files. Historical release notes remain available.
