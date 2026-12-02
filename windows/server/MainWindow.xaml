@@ -399,6 +399,15 @@
         <HeaderedContentControl Style="{StaticResource SettingRow}">
          <HeaderedContentControl.Header>
           <StackPanel>
+           <TextBlock Text="Install or update Android app" FontWeight="SemiBold"/>
+           <TextBlock Text="Install the bundled APK using an Android device with authorized USB debugging." Style="{StaticResource Description}" Margin="0,4,0,0"/>
+          </StackPanel>
+         </HeaderedContentControl.Header>
+         <Button x:Name="InstallAndroidButton" Content="Install via ADB" Click="InstallAndroid_Click" ToolTipService.ShowOnDisabled="True"/>
+        </HeaderedContentControl>
+        <HeaderedContentControl Style="{StaticResource SettingRow}">
+         <HeaderedContentControl.Header>
+          <StackPanel>
            <TextBlock Text="Wi-Fi pairing" FontWeight="SemiBold"/>
            <TextBlock x:Name="WifiPairingStatus" Style="{StaticResource Description}" FontWeight="SemiBold" Margin="0,4,0,0"/>
            <TextBlock Text="Scan the Dashboard QR code with addiDisplay on Android." Style="{StaticResource Description}" Margin="0,4,0,0"/>
