@@ -1,17 +1,17 @@
 # Preparing a GitHub release
 
-The [0.7.5 development preview](releases/v0.7.5-preview.md) adds a connection guide, Wi-Fi Auto with Android rendered FPS, and Intel and AMD hardware encoder fallback. Its source tag is **v0.7.5-preview**. It pairs Windows 0.7.5 with Android 0.7.4.
+The [0.7.6 development preview](releases/v0.7.6-preview.md) pairs Windows 0.7.6 with Android 0.7.5. Its source tag is **v0.7.6-preview**.
 
 ## Publish the source prerelease
 
-Base releases on the `main` branch of [AndiArvy/addiDisplay](https://github.com/AndiArvy/addiDisplay). The GitHub repository starts from a reviewed source snapshot. When working in a separate development repository, export the reviewed files and commit them in a checkout of the GitHub repository before creating a release tag.
+Base releases on the `main` branch of [AndiArvy/addiDisplay](https://github.com/AndiArvy/addiDisplay). When releasing from a separate development history, commit the reviewed source snapshot as a descendant of the current GitHub `main` tip. Keep local briefs, unreviewed logs, caches, and signing key material outside that snapshot. Tag the same commit and push both refs without rewriting GitHub history.
 
-In GitHub, open **Releases > Draft a new release**, select the tag for the reviewed public commit, paste the release notes, and mark it as a prerelease. GitHub generates the source archives from the selected tag. An optional source ZIP and checksum should come from that same commit. [GitHub release documentation](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+Create a GitHub draft using the pushed tag and the matching notes in `docs/releases/`. Mark it as a prerelease. Attach the Windows ZIP, the standalone copy of its Android APK, and `SHA256SUMS.txt`. Check the uploaded asset digests before publishing. GitHub generates its source archives from the selected tag. [GitHub release documentation](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
-From a Git checkout, set `$sourceRef` to the release tag or the exact commit you plan to tag. This example archives the 0.7.5 preview.
+For an optional source ZIP, set `$sourceRef` to the release tag or the exact commit you plan to tag. Keep its checksum separate from the binary download checksums.
 
 ```powershell
-$sourceRef = 'v0.7.5-preview'
+$sourceRef = 'v0.7.6-preview'
 $sourceCommit = git rev-parse --verify "$sourceRef^{commit}"
 if ($LASTEXITCODE -ne 0) { throw 'Invalid source revision' }
 $shortCommit = $sourceCommit.Substring(0, 7)
@@ -29,7 +29,9 @@ $hash = (Get-FileHash -LiteralPath $sourceZip -Algorithm SHA256).Hash.ToLowerInv
 
 Follow the prerequisites in the [README](../README.md#build-from-source). `tools/build-apps.ps1` produces a Windows x64 ZIP containing the development drivers, the win-x64 controller and native host, and the debug-signed Android APK. The Windows controller uses the .NET 8 Desktop Runtime. `manifest.json` lists the versions and SHA-256 digest of each packaged file.
 
-The GitHub prerelease also offers a prepared bundle and standalone APK for test systems. The [README installation steps](../README.md#download-and-install) cover both downloads. Verify the ZIP manifest, APK signature, and Windows self-test before attaching preview binaries.
+For preview binaries, build from the same tree as the public tag. Pass the exact revision to `tools/build-apps.ps1 -SourceRevision <commit>` to record it in the Windows assembly and bundle manifest. Use `-DestinationDirectory` and `-ArchivePath` to build a separate candidate when a local controller is running.
+
+Before uploading, verify the Windows app with `addiDisplay.exe --self-test`, all ZIP payload hashes against `manifest.json`, all three driver catalogs, and the Android APK signature. The standalone APK must match the APK inside the ZIP. Generate `SHA256SUMS.txt` from those two final files. The [README installation steps](../README.md#download-and-install) cover both downloads.
 
 ## Public Windows and Android downloads
 

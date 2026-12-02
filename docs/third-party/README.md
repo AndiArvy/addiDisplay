@@ -1,5 +1,7 @@
 # Third-party notices
 
+The Windows bundle includes this document and the linked notices under `docs/third-party`. On Android, open **Settings > About > Open-source licenses** to read the bundled license texts.
+
 ## Windows
 
 - **QRCoder 1.8.1** generates pairing QR codes under the MIT License. [Upstream](https://github.com/Shane32/QRCoder) · [License](QRCoder-LICENSE.txt)
