@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-12-02 - GitHub 0.7.6 preview published**
+
+- Built Windows 0.7.6 and Android 0.7.5 against the reviewed release tree. Checked the Windows self-test, all 87 ZIP payload hashes, the three development driver catalogs, APK signature, and continuity with the previous Android debug signer. The standalone APK, ZIP APK, and installed tablet APK have identical SHA-256 hashes.
+- Fast-forwarded GitHub `main` and published tag `v0.7.6-preview` at `bc96f4d`. Matched the draft asset hashes and sizes before publishing. The first draft metadata query lost quotes in PowerShell. Parsing the GitHub JSON response directly corrected the query. The older release remains available.
+- Downloaded and matched all three published assets. Confirmed the README blob, tag, and main revision on GitHub and updated the repository’s About link. The local design brief and build output were excluded from the snapshot. [Published prerelease](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview)
+
 **2026-12-02 - Android startup fix and release candidate refresh**
 
 - Reproduced the reported Android redesign crash in the device crash buffer. The first view update read the activity window’s inset controller before Android attached its decor view. Insets now use the attached root view and apply on attachment. The first fix attempt referenced an unavailable AndroidX Kotlin helper. A platform attach listener resolved the build failure.
