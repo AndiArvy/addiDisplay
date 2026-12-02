@@ -1,5 +1,13 @@
 **addiDisplay progress log**
 
+**2026-12-02 - Android Settings crash and adjustable floating controls**
+
+- Reproduced the crash by opening **Settings** from a live USB Accessory stream. Android logged a `StackOverflowError` as the tablet rail and compact tabs repeatedly synchronized during selection. Segmented controls now process the checked option and ignore notifications for an option being unchecked. The FPS overlay shows a number followed by **FPS**, including on the first line of Details.
+- Added a 48–80 dp size slider beside the 25–100% opacity slider, with a live preview. Existing compact and opacity preferences keep their initial values. The streaming button can be dragged within the safe window area. Its relative position survives relaunch, and **Reset control position** returns it to the top-right corner.
+- Built and signed the debug and instrumentation APKs. Installed the repaired APK over ADB and verified the installed SHA-256. The temporary instrumentation package required a separate MIUI installation confirmation. Canceled that prompt and exercised the controls directly through ADB UI automation. A first UI pass reached the drag and restart persistence checks, then hit a stale accessibility dump after reconnect. Fresh dumps and a direct tap on the moved button verified the reopened controls.
+- Tested all five Settings categories, Light and Dark themes, Back, Off/FPS only/Details, sizes from 48 to 80 dp, opacity from 25% to 100%, dragging, restart persistence, and reset on the Android 16 tablet. The resumed native120 USB Accessory session was left with System theme, FPS only, 48 dp, 25% opacity, and the top-right position. During the final UI pass the same Android process advanced from 7,065 to 24,105 released decoder outputs with no new fatal crash. The Windows host stayed running throughout.
+- Refreshed the local Android preview and the local Windows ADB-install bundle with the tested APK. Verified the rebuilt ZIP payload manifest. The GitHub release artifacts were outside this update.
+
 **2026-12-02 - Manual Android APK install via ADB**
 
 - Added **Settings > Connection > Install or update Android app** on Windows. The confirmation shows the bundled APK version and the authorized ADB target. With multiple authorized devices, the user must select one before confirming. The action waits until any active or connecting display session has ended.

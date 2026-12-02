@@ -35,14 +35,13 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     private var theme = Theme.entries.firstOrNull { it.value == prefs.getString("theme", null) } ?: Theme.SYSTEM
     private var overlayMode = Overlay.entries.firstOrNull { it.value == prefs.getString("overlayMode", null) }
         ?: if (prefs.getBoolean("fpsOverlay", false)) Overlay.FPS else Overlay.OFF
-    private var compact = prefs.getBoolean("compactSettings", false)
-    private var opacity = prefs.getInt("settingsOpacity", if (compact) 85 else 65).coerceIn(25, 100)
     var keepScreenAwake = prefs.getBoolean("keepScreenAwake", true)
         private set
     private val ui = DisplayUi(activity, paletteForTheme())
     private val root = FrameLayout(activity).apply { setBackgroundColor(Color.BLACK) }
     private val backdrop = ui.run { View(activity).themed { setBackgroundColor(palette.canvas) } }
     private val layers = FrameLayout(activity)
+    private val floating = FloatingControl(activity, ui, prefs, layers)
     private var page = Page.HOME
     private var category = Category.DISPLAY
     private var settingsReturn = Page.HOME
@@ -94,8 +93,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     private lateinit var displayFeedback: TextView
     private lateinit var fpsOverlay: TextView
     private lateinit var overlayChoices: RadioGroup
-    private lateinit var floating: ImageButton
-    private lateinit var opacityPreview: ImageButton
+    private lateinit var controlPreview: ImageButton
     private var wide = false
 
     val showingVideoOnly get() = page == Page.DISPLAY
@@ -113,23 +111,15 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         controlsLayer = makeControls()
         layers.addView(controlsLayer, FrameLayout.LayoutParams(-1, -1))
         fpsOverlay = text("", 13f, bold = true).apply {
+            tag = "displayFpsOverlay"
             background = shape(0xe60b1220.toInt(), 10, AppPalette.DARK.line)
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }.themed { setTextColor(Color.WHITE) }
         layers.addView(fpsOverlay, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
             topMargin = dp(16); marginStart = dp(16)
         })
-        floating = iconButton(R.drawable.ic_monitor, "Open display controls").apply {
-            tag = "displaySettingsShortcut"
-            setOnClickListener { show(Page.CONTROLS) }
-            setOnFocusChangeListener { _, _ -> paintFloating() }
-            setOnHoverListener { view, event ->
-                if (!view.isFocused) view.alpha = if (event.actionMasked == android.view.MotionEvent.ACTION_HOVER_EXIT) opacity / 100f else 1f
-                false
-            }
-        }
-        layers.addView(floating, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.TOP or Gravity.END))
-        floating.themed { paintFloating() }
+        floating.button.setOnClickListener { show(Page.CONTROLS) }
+        layers.addView(floating.button)
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layout() }
         layers.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layout() }
         layers.setOnApplyWindowInsetsListener { _, insets ->
@@ -181,7 +171,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         methodChoices = segments("Connection method", Transport.entries.map { Triple(it.optionId, it.label, it.icon) }).apply {
             tag = "connectionMethods"
             check(method.optionId)
-            setOnCheckedChangeListener { _, id ->
+            onSegmentSelected { id ->
                 Transport.entries.firstOrNull { it.optionId == id && it != method }?.let(activity::selectTransport)
             }
         }
@@ -238,7 +228,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         val items = Category.entries.map { Triple(it.ordinal + 1, it.label, 0) }
         categoryTabs = segments("Settings categories", items, fullWidth = false).apply {
             tag = "settingsCategories"
-            setOnCheckedChangeListener { _, id -> selectCategory(id) }
+            onSegmentSelected(::selectCategory)
         }
         tabsScroll = HorizontalScrollView(activity).apply {
             isFillViewport = true; isHorizontalScrollBarEnabled = false; addView(categoryTabs)
@@ -247,7 +237,8 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         val body = row().apply { gravity = Gravity.TOP }
         layout.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         categoryRail = segments("Settings categories", items, vertical = true).apply {
-            setOnCheckedChangeListener { _, id -> selectCategory(id) }
+            tag = "settingsCategoryRail"
+            onSegmentSelected(::selectCategory)
         }
         railScroll = ScrollView(activity).apply { addView(categoryRail); visibility = View.GONE }
         body.addView(railScroll, LinearLayout.LayoutParams(dp(176), -1).apply { marginEnd = dp(16) })
@@ -307,8 +298,10 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         add(segments("Theme", Theme.entries.map { Triple(it.ordinal + 1, it.label, 0) }).apply {
             tag = "displayTheme"
             check(theme.ordinal + 1)
-            setOnCheckedChangeListener { _, id ->
-                theme = Theme.entries.getOrNull(id - 1) ?: return@setOnCheckedChangeListener
+            onSegmentSelected { id ->
+                val chosen = Theme.entries.getOrNull(id - 1) ?: return@onSegmentSelected
+                if (theme == chosen) return@onSegmentSelected
+                theme = chosen
                 prefs.edit().putString("theme", theme.value).apply()
                 applyPalette(paletteForTheme())
                 updateBars()
@@ -324,36 +317,58 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     private fun DisplayUi.overlaySettings() = section("Overlay").apply {
         add(heading("Performance overlay", 15f))
         overlayChoices = segments("Performance overlay", Overlay.entries.map { Triple(it.ordinal + 1, it.label, 0) }).apply {
+            tag = "performanceOverlayOptions"
             check(overlayMode.ordinal + 1)
-            setOnCheckedChangeListener { _, id -> Overlay.entries.getOrNull(id - 1)?.let(::setOverlay) }
+            onSegmentSelected { id -> Overlay.entries.getOrNull(id - 1)?.let(::setOverlay) }
         }
         add(overlayChoices, top = 8)
-        add(text("Rendered FPS counts Android renderer callbacks, including frames that may repeat content.", 13f, secondary = true), top = 8)
+        add(text("FPS counts Android renderer callbacks, including frames that may repeat content.", 13f, secondary = true), top = 8)
         addView(divider())
-        add(settingSwitch("Compact floating controls", compact) { checked ->
-            compact = checked
-            prefs.edit().putBoolean("compactSettings", checked).apply()
-            paintFloating()
-            paintPreview()
-        }.apply { tag = "minimizeSettingsShortcut" })
-        add(text("Use a smaller button while streaming. Its touch target stays at least 48 dp.", 13f, secondary = true))
-        addView(divider())
+        add(heading("Floating controls", 15f))
+        add(controlSlider("Control button size", "settingsSizeSlider", FloatingControl.sizes, floating.sizeDp, " dp") {
+            floating.resize(it)
+            updateControlPreview()
+        }, top = 8)
+        add(controlSlider("Control button opacity", "settingsOpacitySlider", FloatingControl.opacities, floating.opacity, "%") {
+            floating.setControlOpacity(it)
+            updateControlPreview()
+        }, top = 8)
+
+        controlPreview = iconButton(R.drawable.ic_monitor, "Floating control preview").apply {
+            tag = "floatingControlPreview"
+            isClickable = false; isFocusable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val preview = FrameLayout(activity).apply {
+            addView(controlPreview, FrameLayout.LayoutParams(dp(floating.sizeDp), dp(floating.sizeDp), Gravity.CENTER))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(FloatingControl.sizes.last + 12))
+        }.themed { background = shape(palette.control, 12, palette.line) }
+        controlPreview.themed { styleIcon(this, floating = true); updateControlPreview() }
+        add(heading("Preview", 15f), top = 8, bottom = 4)
+        addView(preview)
+
+        add(text("Drag the floating button to move it while streaming.", 13f, secondary = true), top = 12)
+        add(button("Reset control position", DisplayUi.Action.QUIET).apply {
+            tag = "resetFloatingControl"
+            setOnClickListener { floating.resetPosition() }
+        }, top = 4)
+    }
+
+    private fun DisplayUi.controlSlider(label: String, sliderTag: String, range: IntRange, initial: Int,
+                                        unit: String, onChanged: (Int) -> Unit) = column().apply {
         val labels = row()
-        labels.addView(heading("Control button opacity", 15f), LinearLayout.LayoutParams(0, -2, 1f))
-        val value = text("$opacity%", 14f, secondary = true)
+        labels.addView(heading(label, 15f), LinearLayout.LayoutParams(0, -2, 1f))
+        val value = text("$initial$unit", 14f, secondary = true)
         labels.addView(value)
         add(labels)
-        val slider = SeekBar(activity).apply {
-            tag = "settingsOpacitySlider"
-            min = 25; max = 100; progress = opacity; keyProgressIncrement = 5
-            contentDescription = "Control button opacity"
+        addView(SeekBar(activity).apply {
+            tag = sliderTag
+            min = range.first; max = range.last; progress = initial
+            keyProgressIncrement = if (unit == "%") 5 else 4
+            contentDescription = label
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                    opacity = progress
-                    value.text = "$opacity%"
-                    paintPreview()
-                    paintFloating()
-                    prefs.edit().putInt("settingsOpacity", progress).apply()
+                    value.text = "$progress$unit"
+                    onChanged(progress)
                 }
                 override fun onStartTrackingTouch(bar: SeekBar) {}
                 override fun onStopTrackingTouch(bar: SeekBar) {}
@@ -362,16 +377,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             progressTintList = ColorStateList.valueOf(palette.accent)
             progressBackgroundTintList = ColorStateList.valueOf(palette.line)
             thumbTintList = ColorStateList.valueOf(palette.accent)
-        }
-        val previewRow = row().apply { tag = "compactSettingsOpacity" }
-        previewRow.addView(slider, LinearLayout.LayoutParams(0, dp(48), 1f))
-        opacityPreview = iconButton(R.drawable.ic_monitor, "Floating control preview").apply {
-            isClickable = false; isFocusable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        previewRow.addView(opacityPreview, LinearLayout.LayoutParams(dp(56), dp(56)))
-        opacityPreview.themed { paintPreview() }
-        add(previewRow, top = 4)
-        add(text("25–100% · Preview", 13f, secondary = true))
+        }, LinearLayout.LayoutParams(-1, dp(48)))
     }
 
     private fun DisplayUi.aboutSettings() = section("About").apply {
@@ -429,9 +435,15 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         content.add(button("Display settings").apply {
             tag = "quickDisplaySettings"; setOnClickListener { openSettings(Category.DISPLAY) }
         }, top = 12)
-        quickOverlay = button("").apply { setOnClickListener { setOverlay(if (overlayMode == Overlay.OFF) Overlay.FPS else Overlay.OFF) } }
+        quickOverlay = button("").apply {
+            tag = "quickFpsOverlay"
+            setOnClickListener { setOverlay(if (overlayMode == Overlay.OFF) Overlay.FPS else Overlay.OFF) }
+        }
         content.add(quickOverlay, top = 8)
-        content.add(button("Settings", DisplayUi.Action.QUIET).apply { setOnClickListener { openSettings(Category.APPEARANCE) } }, top = 4)
+        content.add(button("Settings", DisplayUi.Action.QUIET).apply {
+            tag = "quickAppearanceSettings"
+            setOnClickListener { openSettings(Category.APPEARANCE) }
+        }, top = 4)
         content.add(button("Disconnect", DisplayUi.Action.DANGER).apply {
             setOnClickListener {
                 confirm("Disconnect from your PC?", "Your current display session will end.", "Disconnect", activity::pauseConnection)
@@ -530,7 +542,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         showOnly(helpPage, Page.HELP)
         showOnly(controlsLayer, Page.CONTROLS)
         backdrop.visibility = if (immersive()) View.GONE else View.VISIBLE
-        floating.visibility = if (page == Page.DISPLAY) View.VISIBLE else View.GONE
+        floating.button.visibility = if (page == Page.DISPLAY) View.VISIBLE else View.GONE
         updateOverlay()
         updateBars()
         layers.requestApplyInsets()
@@ -598,6 +610,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         if (settingsPage.layoutParams.height != settingsHeight)
             settingsPage.layoutParams = settingsPage.layoutParams.apply { height = settingsHeight }
         setWidth(quickPanel, minOf(dp(344), (width - dp(32)).coerceAtLeast(1)))
+        floating.layout()
         if (root.width > 0 && root.height > 0) {
             val (width, height) = fitVideo(root.width, root.height, profile.width, profile.height)
             val params = surface.layoutParams
@@ -778,20 +791,11 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         content.add(row, top = 16)
     }
 
-    private fun paintFloating() {
-        if (!::floating.isInitialized) return
-        ui.styleIcon(floating, compact, floating = true)
-        floating.alpha = if (floating.isFocused) 1f else opacity / 100f
-        val size = ui.dp(if (compact) 48 else 56)
-        val params = floating.layoutParams as FrameLayout.LayoutParams
-        if (params.width != size || params.topMargin != ui.dp(16)) floating.layoutParams = params.apply {
-            width = size; height = size; topMargin = ui.dp(16); marginEnd = ui.dp(16)
-        }
-    }
-
-    private fun paintPreview() {
-        ui.styleIcon(opacityPreview, compact, floating = true)
-        opacityPreview.alpha = opacity / 100f
+    private fun updateControlPreview() {
+        val size = ui.dp(floating.sizeDp)
+        val params = controlPreview.layoutParams
+        if (params.width != size) controlPreview.layoutParams = params.apply { width = size; height = size }
+        controlPreview.alpha = floating.opacity / 100f
     }
 
     private fun setOverlay(mode: Overlay) {
@@ -810,15 +814,15 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     private fun updateOverlay() {
         val visible = overlayMode != Overlay.OFF && page == Page.DISPLAY && phase == ConnectionPhase.CONNECTED
         fpsOverlay.visibility = if (visible) View.VISIBLE else View.GONE
-        quickOverlay.text = if (overlayMode == Overlay.OFF) "Show rendered FPS" else "Hide performance overlay"
+        quickOverlay.text = if (overlayMode == Overlay.OFF) "Show FPS" else "Hide performance overlay"
         if (visible) updateOverlayText()
     }
 
     private fun updateOverlayText() {
         val value = renderedFps?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "—"
-        val text = "$value rendered FPS"
+        val text = "$value FPS"
         val label = if (overlayMode == Overlay.DETAILS)
-            "$text · ${profile.fps} FPS target\n${profile.width} × ${profile.height} · HEVC · ${method.label}" else text
+            "$text\n${profile.fps} FPS target · ${profile.width} × ${profile.height} · HEVC · ${method.label}" else text
         if (fpsOverlay.text.toString() != label) fpsOverlay.text = label
     }
 }

@@ -101,7 +101,7 @@ Windows screenshots use synthetic device names, connection states, and performan
 
 - From Android Home, tap the gear for **Settings**. While streaming, tap the floating monitor icon or press Back to reveal **Display controls**. From there, open **Display settings**, turn the performance overlay on or off, or disconnect.
 - Under Android **Settings > Display**, choose the resolution and target frame rate, then select **Apply changes**. Android fits the streamed image to the window while preserving its aspect ratio.
-- Under **Settings > Overlay**, choose **Off**, **FPS only**, or **Details**. Rendered FPS comes from Android renderer callbacks and can include repeated images. Details also show the target FPS, resolution, codec, and connection method. **Compact floating controls** and **Control button opacity** adjust the on-screen button.
+- Under **Settings > Overlay**, choose **Off**, **FPS only**, or **Details**. The counter shows the FPS measured by Android renderer callbacks and can include repeated images. Details also show the target FPS, resolution, codec, and connection method. Adjust the floating button’s size and opacity in the same section. Drag the button during streaming to move it, or use **Reset control position** to return it to the top-right corner.
 - Choose **System**, **Light**, or **Dark** from **Settings > Appearance > Theme** on Android or the theme menu at the bottom of the Windows sidebar.
 - To use the Android touchscreen as Windows touch input, enable **Settings > Touch input** on Windows and select **Windows Touch (driver-free)**. This works on the interactive Windows desktop. The HID option has separate setup requirements. [Touch testing guide](docs/native-touch-testing.md)
 

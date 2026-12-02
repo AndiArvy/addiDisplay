@@ -6,7 +6,6 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
@@ -46,12 +45,10 @@ internal class DisplayUi(private val activity: Activity, initialPalette: AppPale
         if (border != Color.TRANSPARENT) setStroke(dp(1), border)
     }
 
-    fun ripple(surface: Int, content: Int, radius: Int = 12, inset: Int = 0,
+    fun ripple(surface: Int, content: Int, radius: Int = 12,
                border: Int = Color.TRANSPARENT, selected: Int? = null, disabled: Int? = null): RippleDrawable {
         val states = StateListDrawable().apply {
-            fun layer(color: Int, line: Int) = shape(color, radius, line).let {
-                if (inset == 0) it else InsetDrawable(it, dp(inset))
-            }
+            fun layer(color: Int, line: Int) = shape(color, radius, line)
             if (disabled != null) addState(intArrayOf(-android.R.attr.state_enabled), layer(disabled, palette.line))
             if (selected != null) {
                 addState(intArrayOf(android.R.attr.state_checked, android.R.attr.state_focused), layer(selected, palette.ink))
@@ -62,8 +59,7 @@ internal class DisplayUi(private val activity: Activity, initialPalette: AppPale
             addState(intArrayOf(android.R.attr.state_hovered), layer(if (surface == Color.TRANSPARENT) palette.control else surface, palette.line))
             addState(intArrayOf(), layer(surface, border))
         }
-        val mask = shape(Color.WHITE, radius).let { if (inset == 0) it else InsetDrawable(it, dp(inset)) }
-        return RippleDrawable(ColorStateList.valueOf((content and 0xffffff) or 0x26000000), states, mask)
+        return RippleDrawable(ColorStateList.valueOf((content and 0xffffff) or 0x26000000), states, shape(Color.WHITE, radius))
     }
 
     fun text(value: String, size: Float, secondary: Boolean = false, bold: Boolean = false) =
@@ -116,12 +112,12 @@ internal class DisplayUi(private val activity: Activity, initialPalette: AppPale
         isFocusable = true
     }.themed { styleIcon(this) }
 
-    fun styleIcon(button: ImageButton, compact: Boolean = false, floating: Boolean = false) {
+    fun styleIcon(button: ImageButton, floating: Boolean = false) {
         val surface = if (floating) AppPalette.DARK.elevated else palette.control
         val ink = if (floating) AppPalette.DARK.ink else palette.ink
         button.imageTintList = ColorStateList.valueOf(ink)
-        button.background = ripple(surface, ink, if (floating) 16 else 12, if (compact) 4 else 0,
-            if (floating) AppPalette.DARK.line else Color.TRANSPARENT)
+        button.background = ripple(surface, ink, if (floating) 16 else 12,
+            border = if (floating) AppPalette.DARK.line else Color.TRANSPARENT)
         val padding = dp(if (floating) 14 else 12)
         button.setPadding(padding, padding, padding, padding)
     }
@@ -159,6 +155,13 @@ internal class DisplayUi(private val activity: Activity, initialPalette: AppPale
         }
         setPadding(dp(4), dp(4), dp(4), dp(4))
     }.themed { background = shape(palette.control, 12) }
+
+    fun RadioGroup.onSegmentSelected(onSelected: (Int) -> Unit) {
+        setOnCheckedChangeListener { group, id ->
+            // RadioGroup.check also notifies listeners when it unchecks the previous option.
+            if (group.findViewById<RadioButton>(id)?.isChecked == true) onSelected(id)
+        }
+    }
 
     fun settingSwitch(label: String, checked: Boolean, onChanged: (Boolean) -> Unit) =
         Switch(activity).apply {
