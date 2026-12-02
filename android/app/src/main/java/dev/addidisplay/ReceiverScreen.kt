@@ -142,6 +142,13 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         }
         setTransport(method)
         show(Page.HOME)
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                updateBars()
+                layers.requestApplyInsets()
+            }
+            override fun onViewDetachedFromWindow(view: View) = Unit
+        })
         root
     }
 
@@ -545,7 +552,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     @Suppress("DEPRECATION")
     fun updateBars() {
         val bars = WindowInsets.Type.systemBars()
-        val controller = activity.window.insetsController ?: return
+        val controller = root.windowInsetsController ?: return
         val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         controller.setSystemBarsAppearance(if (!immersive() && ui.palette == AppPalette.LIGHT) light else 0, light)
         if (android.os.Build.VERSION.SDK_INT < 35) {
