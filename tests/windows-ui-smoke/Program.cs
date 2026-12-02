@@ -30,6 +30,8 @@ internal static class Program {
 
     [STAThread]
     private static int Main(string[] args){
+        if (Environment.GetEnvironmentVariable("ADDIDISPLAY_SMOKE_ANDROID_INSTALL") is string installFixture && args.Length != 0)
+            return RunAndroidInstallFixture(installFixture, args);
         if (args is ["version"] && Environment.GetEnvironmentVariable("ADDIDISPLAY_SMOKE_ADB") != null)
         {
             Console.WriteLine("Android Debug Bridge version 1.0.41");
@@ -71,6 +73,7 @@ internal static class Program {
         var themeChoices = theme.ContextMenu.Items.Cast<MenuItem>().ToDictionary(item=>(string)item.Tag);
         void ChooseTheme(string preference) => themeChoices[preference].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Invoke("SetTheme", "dark", false);
+        Invoke("UpdateButtons");
         var touchMethod=Named<ComboBox>("TouchMethod");
         Check(Named<StackPanel>("TouchOptions").Visibility == Visibility.Collapsed &&
             Named<ToggleButton>("NativeTouch").IsChecked == false, "Touch settings must be hidden when disabled.");
@@ -217,6 +220,7 @@ internal static class Program {
         Capture("dashboard-dark", 1060, 830);
         Check(!Named<ListBox>("Transport").IsEnabled && Named<TextBlock>("GlobalStatus").Text=="Streaming via ADB",
             "The Dashboard must lock its transport during an active stream and show the session in the global status.");
+        Check(!Named<Button>("InstallAndroidButton").IsEnabled, "The Android installer must be unavailable during a stream.");
         Check(apply.Visibility==Visibility.Collapsed,"Unchanged stream must hide Apply");
         Named<ComboBox>("FrameRate").SelectedIndex=2;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Visible && Named<Button>("ApplyButton").IsEnabled && Named<Button>("StartButton").Visibility==Visibility.Collapsed,
@@ -327,6 +331,7 @@ internal static class Program {
         Invoke("RestoreProfile","adb");
         Check(adaptive.Visibility==Visibility.Collapsed && adaptive.IsChecked==false,"Adaptive bitrate must be limited to Wi-Fi");
         VerifyIdleDiscovery(window, output);
+        VerifyAndroidInstaller(window, output);
         Capture("diagnostic-results-dark", 1060, 830);
         ChooseTheme("light");
         Capture("diagnostic-results-light-compact", 640, 780, 1.5);
@@ -349,6 +354,118 @@ internal static class Program {
         return 0;
     }
 
+    private static int RunAndroidInstallFixture(string directory, string[] args)
+    {
+        string installed = Path.Combine(directory, "installed-device");
+        switch (args)
+        {
+            case ["devices", "-l"]:
+                Console.WriteLine("List of devices attached\nblocked unauthorized model:Locked_Tablet");
+                if (File.Exists(Path.Combine(directory, "has-authorized-devices")))
+                    Console.WriteLine("first device model:First_Tablet\nsecond device model:Second_Tablet");
+                return 0;
+            case ["-s", var serial, "shell", "dumpsys", "package", "dev.addidisplay"]:
+                Console.WriteLine(File.Exists(installed) && File.ReadAllText(installed) == serial
+                    ? $"versionName={InstallerFixtureVersion()}" : "Unable to find package: dev.addidisplay");
+                return 0;
+            case ["-s", "second", "install", "-r", var apk] when apk == Path.Combine(directory, "addiDisplay.apk"):
+                File.WriteAllText(installed, "second");
+                Console.WriteLine("Performing Streamed Install\nSuccess");
+                return 0;
+            default:
+                Console.Error.WriteLine("Unexpected ADB fixture command.");
+                return 1;
+        }
+    }
+
+    private static string InstallerFixtureVersion() =>
+        typeof(MainWindow).GetField("BundledAndroidVersion", BindingFlags.Static | BindingFlags.NonPublic)!
+            .GetValue(null)!.ToString()!;
+
+    private static void VerifyAndroidInstaller(MainWindow window, string output)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        string directory = Path.Combine(output, $"android install-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "addiDisplay.apk"), "");
+        string installed = Path.Combine(directory, "installed-device");
+        typeof(MainWindow).GetField("root", flags)!.SetValue(window, directory);
+        Environment.SetEnvironmentVariable("ADDIDISPLAY_SMOKE_ANDROID_INSTALL", directory);
+        var install = typeof(MainWindow).GetMethod("InstallAndroidAppAsync", flags)!;
+        var transport = (ListBox)window.FindName("Transport");
+        transport.SelectedIndex = 2;
+        new WindowInteropHelper(window).EnsureHandle();
+
+        Task StartInstall() => (Task)install.Invoke(window, null)!;
+        async Task UseDialogAsync(bool accept)
+        {
+            Exception? dialogFailure = null;
+            bool inspected = false;
+            var probe = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+            probe.Tick += (_, _) =>
+            {
+                var dialog = window.OwnedWindows.Cast<Window>().FirstOrDefault(candidate => candidate.IsVisible &&
+                    candidate.Title == "Install or update Android app");
+                if (dialog == null) return;
+                probe.Stop();
+                try
+                {
+                    var body = (StackPanel)dialog.Content;
+                    var picker = body.Children.OfType<ComboBox>().Single();
+                    var confirm = body.Children.OfType<WrapPanel>().Single().Children.OfType<Button>()
+                        .Single(button => Equals(button.Content, "Install via ADB"));
+                    if (picker.Items.Count != 2 || picker.SelectedIndex >= 0 || confirm.IsEnabled ||
+                        !body.Children.OfType<TextBlock>().Single().Text.Contains(InstallerFixtureVersion()))
+                        throw new InvalidOperationException("The confirmation must show the bundled version and require a choice from authorized devices.");
+                    inspected = true;
+                    if (accept)
+                    {
+                        picker.SelectedIndex = 1;
+                        if (!confirm.IsEnabled) throw new InvalidOperationException("The selected device must enable confirmation.");
+                        confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    else dialog.DialogResult = false;
+                }
+                catch (Exception error)
+                {
+                    dialogFailure = error;
+                    dialog.DialogResult = false;
+                }
+            };
+            probe.Start();
+            try { await StartInstall(); }
+            finally { probe.Stop(); }
+            if (dialogFailure != null) throw dialogFailure;
+            if (!inspected) throw new InvalidOperationException("The Android installation confirmation did not open.");
+        }
+
+        var frame = new DispatcherFrame();
+        Exception? failure = null;
+        window.Dispatcher.InvokeAsync(async () =>
+        {
+            try
+            {
+                await StartInstall();
+                var feedback = (TextBlock)window.FindName("SettingsFeedback");
+                if (feedback.Visibility != Visibility.Visible || !feedback.Text.Contains("USB debugging prompt") || File.Exists(installed))
+                    throw new InvalidOperationException("Unauthorized devices must receive guidance without an install.");
+
+                File.WriteAllText(Path.Combine(directory, "has-authorized-devices"), "");
+                await UseDialogAsync(accept: false);
+                if (File.Exists(installed)) throw new InvalidOperationException("Cancel must leave Android untouched.");
+                await UseDialogAsync(accept: true);
+                var toast = (TextBlock)window.FindName("ToastMessage");
+                if (File.ReadAllText(installed) != "second" || !toast.Text.Contains("installed on Second Tablet") || transport.SelectedIndex != 2)
+                    throw new InvalidOperationException("The installer must use the selected serial, verify its version, and keep the selected transport.");
+            }
+            catch (Exception error) { failure = error; }
+            finally { frame.Continue = false; }
+        });
+        Dispatcher.PushFrame(frame);
+        Environment.SetEnvironmentVariable("ADDIDISPLAY_SMOKE_ANDROID_INSTALL", null);
+        if (failure != null) throw new InvalidOperationException("Android installer regression.", failure);
+        Console.WriteLine("PASS: Android app installer authorization, target confirmation, cancel, selected-device install and version verification.");
+    }
 
     private static void VerifyIdleDiscovery(MainWindow window, string output)
     {

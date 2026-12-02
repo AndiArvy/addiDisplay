@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-12-02 - Manual Android APK install via ADB**
+
+- Added **Settings > Connection > Install or update Android app** on Windows. The confirmation shows the bundled APK version and the authorized ADB target. With multiple authorized devices, the user must select one before confirming. The action waits until any active or connecting display session has ended.
+- Reused the bundled APK and version check from automatic ADB setup. The manual action preserves Android app data through an in-place install, verifies the installed version, and keeps the selected display transport. Missing ADB or APK, USB authorization, signing conflicts, and timeouts receive actionable status messages.
+- Windows Release build, publish, and the WPF smoke suite passed. The fake ADB fixture exercised authorization, multiple targets, confirmation, cancellation, exact argument handling, and verified success. The first smoke run inherited the machine’s enabled Touch Input state. Resyncing the fixture after loading its own preferences fixed the test setup. Reviewed the compact Settings render. A physical device reinstall was outside this verification run.
+- Assembled the local preview at `out/app/addiDisplay-adb-install-win-x64.zip` using the updated Windows controller and existing preview APK and driver payloads. The packaged self-test and ZIP payload manifest verification passed.
+
 **2026-12-02 - GitHub 0.7.6 preview published**
 
 - Built Windows 0.7.6 and Android 0.7.5 against the reviewed release tree. Checked the Windows self-test, all 87 ZIP payload hashes, the three development driver catalogs, APK signature, and continuity with the previous Android debug signer. The standalone APK, ZIP APK, and installed tablet APK have identical SHA-256 hashes.

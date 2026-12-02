@@ -482,7 +482,6 @@ public partial class MainWindow : Window
     private async Task StartHostAsync(AndroidDevice? device)
     {
         string hostPath = HostExecutable();
-        string apk = Path.Combine(root, "addiDisplay.apk");
         var mode = SelectedMode;
         int fps = SelectedFps;
         var quality = SelectedQuality;
@@ -492,15 +491,13 @@ public partial class MainWindow : Window
         Status.Text = IsWifi ? "Starting the encrypted Wi-Fi server…" : "Connecting to your Android device…";
         if (serial != null)
         {
-            var package = await Adb(serial, ["shell", "dumpsys", "package", "dev.addidisplay"]);
-            var version = Regex.Match(package, @"(?m)^\s*versionName=(\S+)");
-            bool bundled = File.Exists(apk);
-            if (!Version.TryParse(version.Groups[1].Value, out var installedVersion)
-                || installedVersion < (bundled ? BundledAndroidVersion : MinimumAndroidVersion))
+            var installedVersion = await ReadInstalledAndroidVersionAsync(serial);
+            bool bundled = File.Exists(BundledAndroidApk);
+            if (installedVersion == null || installedVersion < (bundled ? BundledAndroidVersion : MinimumAndroidVersion))
             {
                 if (!bundled) throw new FileNotFoundException("Extract the complete addiDisplay package to get its Android APK.");
                 Status.Text = "Installing addiDisplay on Android…";
-                try { await Adb(serial, ["install", "-r", apk], 30000); }
+                try { await InstallBundledAndroidAsync(serial, 30000); }
                 catch (Exception error) when (installedVersion != null && installedVersion >= MinimumAndroidVersion)
                 {
                     SessionLog.Write("ADB app update could not be installed; continuing with the compatible Android app. " + error.Message);
