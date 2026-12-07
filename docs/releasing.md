@@ -10,7 +10,7 @@ The [Linux 0.7.6 preview](releases/v0.7.6-linux-preview.md) has its own tag and 
 bash tools/package-linux.sh v0.7.6-linux-preview build/linux/linux/addiDisplay-linux
 ```
 
-Confirm that the README download links, the filename under `docs/releases/`, and the release tag agree. Tag the tested commit on `main` and push the tag. The [Linux release workflow](../.github/workflows/linux-preview-release.yml) builds from that commit, tests the extracted binary and checksum, and publishes a prerelease after checking the uploaded assets. The archive and checksum are the only uploaded assets. GitHub supplies the tagged source archives.
+Confirm that the README download links, the filename under `docs/releases/`, and the release tag agree. Tag the tested commit on `main` and push the tag. The [Linux release workflow](../.github/workflows/linux-preview-release.yml) builds from that commit in an Ubuntu 22.04 container, tests the extracted binary and checksum, and publishes a prerelease after checking the uploaded assets. The archive and checksum are the only uploaded assets. GitHub supplies the tagged source archives.
 
 ## Publish the Windows and Android prerelease
 

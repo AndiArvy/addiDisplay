@@ -20,23 +20,23 @@ concurrency:
 
 jobs:
   release:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
           ref: refs/tags/${{ env.RELEASE_TAG }}
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake pkg-config qtbase5-dev libx11-xcb-dev libxrandr-dev libxcb1-dev \
-            libswscale-dev libavutil-dev libavcodec-dev libx265-dev libglib2.0-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
-
       - name: Build and verify the release archive
         run: |
+          docker run --rm -i --volume "$PWD:/src" --workdir /src --env RELEASE_TAG ubuntu:22.04 bash -euo pipefail -s <<'BUILD'
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get -o Acquire::Retries=3 update
+          apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            git build-essential cmake pkg-config qtbase5-dev libx11-xcb-dev libxrandr-dev libxcb1-dev \
+            libswscale-dev libavutil-dev libavcodec-dev libx265-dev libglib2.0-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          git config --global --add safe.directory /src
           cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
           cmake --build build/linux-release --parallel 4
           ctest --test-dir build/linux-release --output-on-failure
@@ -47,6 +47,7 @@ jobs:
           extraction=$(mktemp -d)
           tar -xzf "$release_dir/$name.tar.gz" -C "$extraction"
           QT_QPA_PLATFORM=offscreen "$extraction/$name/addiDisplay-linux" --version
+          BUILD
 
       - name: Verify uploaded assets and publish the prerelease
         env:
