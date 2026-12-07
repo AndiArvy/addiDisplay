@@ -5,6 +5,7 @@
 - Updated the README and Linux guide with the Ubuntu 22.04 x86-64 package, Android receiver compatibility, encoder selection, and the touch method tested on the live desktop. Added release notes for the separate Linux tag and documented the archive and its source and license notices.
 - Performed a fresh Release build and CTest run. Verified local documentation links, workflow YAML and shell syntax, Linux archive SHA-256, extracted executable identity, and offscreen startup. Packaging and build output stay under ignored directories.
 - Added a tag-triggered GitHub release workflow that builds on Ubuntu 22.04 and verifies the uploaded archive against its checksum before publishing the Linux prerelease. Publication and the remote download check follow the tag push.
+- The first push registered the new workflow and tag together. GitHub listed the workflow but did not queue a run. Added a narrowly scoped trigger for changes to the release workflow on main to publish the existing first Linux tag. The job checks out that tag before building.
 
 **2026-12-07 - Linux USB touch input**
 
