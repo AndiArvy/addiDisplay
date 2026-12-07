@@ -1,5 +1,10 @@
 **addiDisplay progress log**
 
+**2026-12-07 - Xorg login diagnosis and fractional scaling recovery**
+
+- Confirmed that the desktop had returned to Xorg through logind and Mutter's XRandR renderer. GNOME listed only the built-in `DP-0`, while the POCO Pad X1 was already in AOA mode. The system GDM runtime configuration preferred Xorg. Clarified the Linux guide so users select the explicit **Ubuntu on Wayland** entry when both Ubuntu entries are offered.
+- At the user's request, turned off GNOME fractional scaling for the account. The initial write failed because the disk had no space available to the user. With approval, purged 3,789.7 MB of pip download cache and retried. Verified an empty Mutter experimental-features array through GSettings and dconf. The active display and all eight saved monitor arrangements used scale 1.0.
+
 **2026-12-07 - Linux hardware HEVC and encoder selection**
 
 - Added **HEVC encoder** under **Dashboard → Display settings → Advanced display settings**. The applied encoder and any initialization fallback appear in the Dashboard and Diagnostics. Selections persist across launches. Auto chooses NVIDIA NVENC P1 at 90/120 FPS or P3 at 60 FPS, then tries VA-API and x265 when initialization fails.
