@@ -6,6 +6,7 @@
 - Performed a fresh Release build and CTest run. Verified local documentation links, workflow YAML and shell syntax, Linux archive SHA-256, extracted executable identity, and offscreen startup. Packaging and build output stay under ignored directories.
 - Added a tag-triggered GitHub release workflow that builds on Ubuntu 22.04 and verifies the uploaded archive against its checksum before publishing the Linux prerelease. Publication and the remote download check follow the tag push.
 - The first push registered the new workflow and tag together. GitHub listed the workflow but did not queue a run. Added a narrowly scoped trigger for changes to the release workflow on main to publish the existing first Linux tag. The job checks out that tag before building.
+- GitHub Actions run 47774853763 checked out the tag, then APT exited with code 100 on the hosted Ubuntu 22.04 runner. Moved build and verification into a clean Ubuntu 22.04 container to keep the same runtime ABI.
 
 **2026-12-07 - Linux USB touch input**
 
