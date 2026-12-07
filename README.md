@@ -3,12 +3,13 @@
 </p>
 
 <p align="center">
-  <strong>Extend your Windows desktop to an Android phone or tablet.</strong><br>
-  Connect over USB accessory, ADB, or encrypted local Wi-Fi.
+  <strong>Extend your Windows or Linux desktop to an Android phone or tablet.</strong><br>
+  Connect over USB Accessory on both platforms. Windows also supports ADB and encrypted local Wi-Fi.
 </p>
 
 <p align="center">
-  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview"><img src="https://img.shields.io/badge/Release-Development%20Preview-1260BC?style=for-the-badge&amp;logo=github" alt="GitHub development preview release"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview"><img src="https://img.shields.io/badge/Release-Development%20Preview-1260BC?style=for-the-badge&amp;logo=github" alt="Windows and Android development preview release"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview"><img src="https://img.shields.io/badge/Linux-USB%20Preview-1768C2?style=for-the-badge&amp;logo=linux" alt="Linux USB Accessory preview release"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-11%20x64-1768C2?style=for-the-badge" alt="Windows 11 x64"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Android-12%2B-2A7CBB?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Android 12 or later"></a>
   <a href="LICENSE">License</a>
@@ -17,7 +18,8 @@
 
 <p align="center">
   <a href="#download-and-install">Download &amp; install</a> ·
-  <a href="#quick-start">Quick start</a> ·
+  <a href="#linux-preview">Linux preview</a> ·
+  <a href="#quick-start">Windows quick start</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
   <a href="#support-addidisplay">Support addiDisplay</a>
@@ -27,25 +29,34 @@
 
 ## Linux preview
 
-The Linux host supports direct USB Accessory with the existing Android app. GNOME Wayland provides a virtual display for desktop extension. Xorg can capture an active output. See the [Linux build and setup guide](docs/linux-usb.md).
+The Linux preview is built for Ubuntu 22.04 x86-64 and uses the existing Android app over USB Accessory. GNOME Wayland creates a virtual monitor for desktop extension. Xorg streams an active output.
+
+- Choose **Auto**, **NVIDIA NVENC P1/P3**, **VA-API**, or **x265** under **Dashboard → Display settings → Advanced display settings**.
+- Turn on touch under **Settings → Touch input**. **Pointer** supports one-finger tap and drag. **Native touchscreen** offers multitouch where the compositor delivers it.
+- Download the [Linux x64 archive](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-linux-preview/addiDisplay-v0.7.6-linux-preview-linux-x64.tar.gz) and [SHA-256 checksum](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-linux-preview/SHA256SUMS.txt), then follow the [Linux setup guide](docs/linux-usb.md).
 
 ## Requirements
 
 | | What you need |
 | --- | --- |
 | **Windows** | Windows 11 x64, hardware HEVC encoding (NVIDIA NVENC or Intel/AMD hardware through Media Foundation), [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0), and [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/). Display driver setup requires administrator approval. |
+| **Linux** | Ubuntu 22.04 x86-64, a USB data cable, and a compatible Android device. GNOME Wayland and PipeWire enable the virtual display. The [Linux guide](docs/linux-usb.md#install-the-linux-preview) lists the runtime packages. |
 | **Android** | Android 12 or later with hardware HEVC decoding. |
 | **Connection** | A USB data cable for wired use or a reachable local network for Wi-Fi. USB accessory needs a supported device binding. ADB needs Android Platform Tools and authorized USB debugging. |
 
 ## Download and install
 
-Open the [addiDisplay 0.7.6 Preview](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview) and use the files under **Assets**.
+For Windows and Android, open the [addiDisplay 0.7.6 Preview](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview) and use the files under **Assets**.
 
 | Download | Contents |
 | --- | --- |
 | [**Windows x64 bundle**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview/addiDisplay-v0.7.6-preview-win-x64.zip) | Windows controller, native host, development drivers, and the Android APK |
 | [**Android APK**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview/addiDisplay-v0.7.6-preview-android.apk) | The same Android app as a standalone download |
 | [**SHA-256 checksums**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview/SHA256SUMS.txt) | Hashes for both downloads |
+
+### Install on Linux
+
+Extract the [Linux preview archive](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview). Follow the [runtime and USB setup steps](docs/linux-usb.md#install-the-linux-preview), then open the Android receiver and connect a data cable.
 
 ### Install on Windows
 
@@ -62,6 +73,8 @@ Open the [addiDisplay 0.7.6 Preview](https://github.com/AndiArvy/addiDisplay/rel
 3. Open addiDisplay. For an authorized ADB installation, run `adb install -r .\addiDisplay.apk` from the extracted Windows folder. See [ADB setup](#adb).
 
 ## Quick start
+
+For Linux, follow [Extend on GNOME Wayland](docs/linux-usb.md#extend-on-gnome-wayland). The steps below describe the Windows host.
 
 ### 1. Connect Android
 
@@ -117,6 +130,7 @@ On Windows, open **Diagnostics**, select your connection method, and click **Run
 
 | Symptom | What to check |
 | --- | --- |
+| Linux shows only the built-in display | Choose **Ubuntu on Wayland** at login and wait for **Streaming**. Use **Arrange displays** to position the virtual monitor. [Linux display setup](docs/linux-usb.md#extend-on-gnome-wayland) |
 | Windows is waiting for a USB device | Confirm the cable supports data. Unlock Android, approve the accessory or debugging prompt, and check [USB compatibility](docs/usb-vivo-2026-11-19.md). |
 | Android cannot find the PC over Wi-Fi | Select Wi-Fi in both apps, check the local network, and scan the PC’s QR. Use the [network and firewall guide](docs/wifi-0.7.0.md#first-test) if pairing stalls. |
 | A display mode fails to start | Choose a lower resolution or frame rate. Run **Diagnostics > Run checks** on Windows or **Need help?** on Android to check HEVC support. |
@@ -143,7 +157,7 @@ Install ripgrep and run `tools/test-wireless.ps1` for the TLS, QR, Java, and Win
 
 ## Project documentation
 
-- [0.7.6 preview](docs/releases/v0.7.6-preview.md) · [0.7.5 preview](docs/releases/v0.7.5-preview.md) · [Earlier release notes](docs/releases/v0.7.3.md)
+- [0.7.6 Linux preview](docs/releases/v0.7.6-linux-preview.md) · [0.7.6 Windows and Android preview](docs/releases/v0.7.6-preview.md) · [0.7.5 preview](docs/releases/v0.7.5-preview.md) · [Earlier release notes](docs/releases/v0.7.3.md)
 - [Project plan](PLAN.md) · [Protocol](docs/protocol.md) · [Driver status](docs/driver-status.md)
 - [Testing summary](docs/testing-summary-2026-10-30.md) · [Wi-Fi performance](docs/wifi-performance-2026-11-19.md) · [Development history](PROGRESS.md)
 

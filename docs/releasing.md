@@ -2,7 +2,17 @@
 
 The [0.7.6 development preview](releases/v0.7.6-preview.md) pairs Windows 0.7.6 with Android 0.7.5. Its source tag is **v0.7.6-preview**.
 
-## Publish the source prerelease
+## Publish the Linux prerelease
+
+The [Linux 0.7.6 preview](releases/v0.7.6-linux-preview.md) has its own tag and archive. On Ubuntu 22.04 x86-64, run the [Linux build and tests](linux-usb.md#build-on-ubuntu-2204) and prepare the archive with:
+
+```sh
+bash tools/package-linux.sh v0.7.6-linux-preview build/linux/linux/addiDisplay-linux
+```
+
+Confirm that the README download links, the filename under `docs/releases/`, and the release tag agree. Tag the tested commit on `main` and push the tag. The [Linux release workflow](../.github/workflows/linux-preview-release.yml) builds from that commit, tests the extracted binary and checksum, and publishes a prerelease after checking the uploaded assets. The archive and checksum are the only uploaded assets. GitHub supplies the tagged source archives.
+
+## Publish the Windows and Android prerelease
 
 Base releases on the `main` branch of [AndiArvy/addiDisplay](https://github.com/AndiArvy/addiDisplay). When releasing from a separate development history, commit the reviewed source snapshot as a descendant of the current GitHub `main` tip. Keep local briefs, unreviewed logs, caches, and signing key material outside that snapshot. Tag the same commit and push both refs without rewriting GitHub history.
 

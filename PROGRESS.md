@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-12-07 - Linux preview release preparation**
+
+- Updated the README and Linux guide with the Ubuntu 22.04 x86-64 package, Android receiver compatibility, encoder selection, and the touch method tested on the live desktop. Added release notes for the separate Linux tag and documented the archive and its source and license notices.
+- Performed a fresh Release build and CTest run. Verified local documentation links, workflow YAML and shell syntax, Linux archive SHA-256, extracted executable identity, and offscreen startup. Packaging and build output stay under ignored directories.
+- Added a tag-triggered GitHub release workflow that builds on Ubuntu 22.04 and verifies the uploaded archive against its checksum before publishing the Linux prerelease. Publication and the remote download check follow the tag push.
+
 **2026-12-07 - Linux USB touch input**
 
 - Added opt-in touch controls in Settings and the Dashboard. The Linux host negotiates the existing Android touch feature bit, validates session, generation, sequence, and contact lifecycle, and maps input to the linked Mutter virtual display. Added pointer mode for one-finger tap and drag plus native touchscreen mode for up to ten contacts. Touch mode changes restart the USB stream. Xorg capture remains video-only.

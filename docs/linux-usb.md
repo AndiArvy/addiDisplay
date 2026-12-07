@@ -2,6 +2,22 @@
 
 The Linux host uses the existing addiDisplay Android app and sends HEVC over Android Open Accessory. The desktop app includes the Dashboard, Settings, Diagnostics, About, and Light, Dark, and System themes from the Windows design.
 
+## Install the Linux preview
+
+Download the Ubuntu 22.04 x86-64 archive and `SHA256SUMS.txt` from the [Linux preview release](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview). Verify the archive, install the runtime packages, and extract it.
+
+```sh
+sha256sum -c SHA256SUMS.txt
+sudo apt install libqt5widgets5 qtwayland5 libx11-xcb1 libxrandr2 libxcb1 \
+  libswscale5 libavutil56 libavcodec58 libx265-199 libglib2.0-0 \
+  libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-pipewire
+tar -xzf addiDisplay-v0.7.6-linux-preview-linux-x64.tar.gz
+cd addiDisplay-v0.7.6-linux-preview-linux-x64
+./addiDisplay-linux
+```
+
+If USB access is denied, install the [udev rule](#usb-access) from the extracted folder.
+
 ## Build on Ubuntu 22.04
 
 ```sh
@@ -13,10 +29,12 @@ cmake --build build/linux --parallel
 ctest --test-dir build/linux --output-on-failure
 ```
 
-If Linux denies USB access, install the udev rule for the active desktop user. Replug the data cable after reloading the rules.
+## USB access
+
+Install the udev rule for the active local desktop user if addiDisplay reports a permission error. Run this from the extracted release folder. From a source checkout, use `linux/70-addidisplay.rules` as the rule's source path. Replug the data cable after reloading the rules.
 
 ```sh
-sudo install -m 0644 linux/70-addidisplay.rules /etc/udev/rules.d/70-addidisplay.rules
+sudo install -m 0644 70-addidisplay.rules /etc/udev/rules.d/70-addidisplay.rules
 sudo udevadm control --reload-rules
 ```
 
@@ -25,7 +43,7 @@ The startup USB IDs cover the POCO/Xiaomi and Vivo models already recognized by 
 ## Extend on GNOME Wayland
 
 1. Sign in to a GNOME Wayland session. At the Ubuntu login screen, select your user and use the gear menu to choose the explicit **Ubuntu on Wayland** entry if it is offered. On systems that prefer Xorg, the plain **Ubuntu** entry can start Xorg. Verify that `echo "$XDG_SESSION_TYPE"` reports `wayland`.
-2. Run `./build/linux/linux/addiDisplay-linux` as your desktop user. In **Settings → Linux display**, select **Extend desktop (virtual display)**.
+2. Run `./addiDisplay-linux` from the extracted release or `./build/linux/linux/addiDisplay-linux` from the checkout as your desktop user. In **Settings → Linux display**, select **Extend desktop (virtual display)**.
 3. Open addiDisplay on Android, select **USB Accessory**, connect the data cable, and allow accessory access when prompted. Wait for the Linux Dashboard to show **Streaming**.
 4. Select **Arrange displays** on the Linux Dashboard to open the system display settings. Look for **Virtual remote monitor**, choose **Join Displays** if needed, then arrange the extra monitor and move a window onto it. Disconnecting or closing addiDisplay removes the virtual monitor.
 
