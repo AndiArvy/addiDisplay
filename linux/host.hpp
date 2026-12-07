@@ -2,6 +2,7 @@
 
 #include "quality.hpp"
 #include "encoder.hpp"
+#include "virtual-display.hpp"
 
 #include <mutex>
 #include <string>
@@ -14,6 +15,8 @@ struct Settings {
     unsigned divisor = 1, fps = 60;
     StreamQuality image;
     EncoderChoice encoder = EncoderChoice::automatic;
+    bool touch = false;
+    TouchMode touchMode = TouchMode::pointer;
 };
 
 enum class Phase { paused, waiting, pairing, streaming, error };
@@ -29,6 +32,7 @@ struct Status {
     EncoderChoice encoder = EncoderChoice::automatic;
     std::string encoderFallback{};
     double captureFps = 0;
+    std::string touchStatus{};
 };
 
 class Host {

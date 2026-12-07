@@ -7,6 +7,7 @@
 namespace addi::linux_host {
 
 inline constexpr std::string_view virtualOutput = "mutter:virtual";
+enum class TouchMode { off, native, pointer };
 
 struct DesktopFrame {
     const std::uint8_t* pixels;
@@ -16,9 +17,10 @@ struct DesktopFrame {
 
 class VirtualDisplay {
 public:
-    explicit VirtualDisplay(const RequestedMode& mode);
+    VirtualDisplay(const RequestedMode& mode, TouchMode touch);
     ~VirtualDisplay();
     DesktopFrame frame();
+    void touch(unsigned slot, unsigned phase, double x = 0, double y = 0);
 
 private:
     struct State;

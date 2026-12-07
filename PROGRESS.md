@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-12-07 - Linux USB touch input**
+
+- Added opt-in touch controls in Settings and the Dashboard. The Linux host negotiates the existing Android touch feature bit, validates session, generation, sequence, and contact lifecycle, and maps input to the linked Mutter virtual display. Added pointer mode for one-finger tap and drag plus native touchscreen mode for up to ten contacts. Touch mode changes restart the USB stream. Xorg capture remains video-only.
+- Existing Android 0.7.5 and POCO Pad X1 delivered native tap, drag, and simultaneous contacts to a Wayland application over USB in an isolated GNOME session. In the live Ubuntu 22.04 desktop, Mutter received the native D-Bus calls but the Wayland application did not receive native touch events. Added pointer mode as the default when touch is enabled. Verified press, motion, and release events at the Wayland client on the actual live session, targeting the virtual output to the right of the laptop display.
+- Verified that two native contacts survived regular heartbeats and were released roughly 520 ms after the final heartbeat. Verified that session teardown released both contacts. Early test-window attempts did not produce application events. The synchronized test used a mapped GTK window, a warm-up gesture, and Wayland protocol logging to distinguish host receipt from compositor delivery.
+- Linux Release build and CTest passed, including 3,781 protocol and touch checks. The touch feature remains off by default. No new Android APK or system driver was needed.
+
 **2026-12-07 - Xorg login diagnosis and fractional scaling recovery**
 
 - Confirmed that the desktop had returned to Xorg through logind and Mutter's XRandR renderer. GNOME listed only the built-in `DP-0`, while the POCO Pad X1 was already in AOA mode. The system GDM runtime configuration preferred Xorg. Clarified the Linux guide so users select the explicit **Ubuntu on Wayland** entry when both Ubuntu entries are offered.

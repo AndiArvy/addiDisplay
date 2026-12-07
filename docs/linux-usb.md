@@ -51,4 +51,10 @@ The active encoder appears below the selector. NVENC requires FFmpeg with HEVC N
 
 **Sent FPS** includes frames encoded from the last captured image when the desktop supplies no new image in time. **Captured FPS** in **Advanced statistics** measures new capture samples used by the host. Android's FPS overlay measures decoder render callbacks.
 
-This preview covers USB Accessory and HEVC encoding. Wi-Fi, ADB transport, touch input, and virtual display backends for other compositors are outside the current Linux preview.
+## Enable touch input
+
+With the GNOME Wayland virtual display selected, turn on **Settings → Touch input → Enable touch input**. The same control is available under **Dashboard → Display settings → Advanced display settings**. Changing the setting restarts the USB stream.
+
+Choose **Pointer (tap and drag)** for mouse-like control with one finger or **Native touchscreen (multitouch)** for up to ten contacts. Native touch delivery depends on the Mutter version and the application receiving the events. Both methods target the addiDisplay virtual monitor. Touch is off by default and requires an Android app that advertises native touch support. Xorg capture provides video.
+
+This preview covers USB Accessory, HEVC encoding, and GNOME Wayland touch input. Wi-Fi, ADB transport, and virtual display backends for other compositors are outside the current Linux preview.

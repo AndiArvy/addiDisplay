@@ -4,6 +4,7 @@
 #include <gio/gio.h>
 #include <gst/app/gstappsink.h>
 #include <gst/video/video.h>
+#include <linux/input-event-codes.h>
 #include <string>
 #include <thread>
 
@@ -14,6 +15,12 @@ constexpr auto service = "org.gnome.Mutter.ScreenCast";
 constexpr auto root = "/org/gnome/Mutter/ScreenCast";
 constexpr auto sessionInterface = "org.gnome.Mutter.ScreenCast.Session";
 constexpr auto streamInterface = "org.gnome.Mutter.ScreenCast.Stream";
+constexpr auto remoteService = "org.gnome.Mutter.RemoteDesktop";
+constexpr auto remoteRoot = "/org/gnome/Mutter/RemoteDesktop";
+constexpr auto remoteInterface = "org.gnome.Mutter.RemoteDesktop.Session";
+constexpr auto propertiesInterface = "org.freedesktop.DBus.Properties";
+constexpr guint touchscreenDevice = 4;
+constexpr guint pointerDevice = 2;
 
 void checkError(const char* operation, GError* error) {
     if (!error) return;
@@ -40,7 +47,8 @@ void checkDisplayBackend(GDBusConnection* bus) {
 struct VirtualDisplay::State {
     GMainContext* context = g_main_context_new();
     GDBusConnection* bus = nullptr;
-    std::string session;
+    std::string session, stream, remoteSession;
+    TouchMode touchMode = TouchMode::off;
     guint streamSignal = 0, closeSignal = 0;
     guint node = 0;
     bool closed = false;
@@ -58,8 +66,11 @@ struct VirtualDisplay::State {
         if (bus) {
             if (streamSignal) g_dbus_connection_signal_unsubscribe(bus, streamSignal);
             if (closeSignal) g_dbus_connection_signal_unsubscribe(bus, closeSignal);
-            if (!session.empty()) {
-                auto* reply = g_dbus_connection_call_sync(bus, service, session.c_str(), sessionInterface, "Stop",
+            if (!remoteSession.empty() || !session.empty()) {
+                const bool remote = !remoteSession.empty();
+                const auto& path = remote ? remoteSession : session;
+                auto* reply = g_dbus_connection_call_sync(bus, remote ? remoteService : service,
+                    path.c_str(), remote ? remoteInterface : sessionInterface, "Stop",
                     nullptr, nullptr, G_DBUS_CALL_FLAGS_NO_AUTO_START, 1000, nullptr, nullptr);
                 if (reply) g_variant_unref(reply);
             }
@@ -69,18 +80,32 @@ struct VirtualDisplay::State {
         g_main_context_unref(context);
     }
 
-    std::string call(const char* path, const char* interface, const char* method,
-                     GVariant* args = nullptr, bool pathReply = false) {
+    GVariant* call(const char* destination, const char* path, const char* interface, const char* method,
+                   GVariant* args, const GVariantType* resultType, int timeoutMs = 1800) {
         GError* error = nullptr;
-        auto* result = g_dbus_connection_call_sync(bus, service, path, interface, method, args,
-            pathReply ? G_VARIANT_TYPE("(o)") : G_VARIANT_TYPE_UNIT,
-            G_DBUS_CALL_FLAGS_NO_AUTO_START, 1800, nullptr, &error);
+        auto* result = g_dbus_connection_call_sync(bus, destination, path, interface, method, args,
+            resultType, G_DBUS_CALL_FLAGS_NO_AUTO_START, timeoutMs, nullptr, &error);
         checkError(method, error);
-        const char* value = "";
-        if (pathReply) g_variant_get(result, "(&o)", &value);
+        return result;
+    }
+
+    std::string createPath(const char* destination, const char* path, const char* interface, const char* method,
+                           GVariant* args = nullptr) {
+        auto* reply = call(destination, path, interface, method, args, G_VARIANT_TYPE("(o)"));
+        const char* value = nullptr;
+        g_variant_get(reply, "(&o)", &value);
         std::string response = value;
-        g_variant_unref(result);
+        g_variant_unref(reply);
         return response;
+    }
+
+    GVariant* property(const char* path, const char* interface, const char* name) {
+        auto* reply = call(remoteService, path, propertiesInterface, "Get",
+            g_variant_new("(ss)", interface, name), G_VARIANT_TYPE("(v)"));
+        GVariant* value = nullptr;
+        g_variant_get(reply, "(v)", &value);
+        g_variant_unref(reply);
+        return value;
     }
 
     void dispatch() {
@@ -116,8 +141,9 @@ struct VirtualDisplay::State {
     }
 };
 
-VirtualDisplay::VirtualDisplay(const RequestedMode& mode) : state_(std::make_unique<State>()) {
+VirtualDisplay::VirtualDisplay(const RequestedMode& mode, TouchMode touch) : state_(std::make_unique<State>()) {
     auto& s = *state_;
+    s.touchMode = touch;
     GError* error = nullptr;
     if (!gst_init_check(nullptr, nullptr, &error)) checkError("Initialize GStreamer", error);
     s.bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
@@ -126,12 +152,29 @@ VirtualDisplay::VirtualDisplay(const RequestedMode& mode) : state_(std::make_uni
 
     GVariantBuilder properties;
     g_variant_builder_init(&properties, G_VARIANT_TYPE_VARDICT);
-    s.session = s.call(root, service, "CreateSession", g_variant_new("(a{sv})", &properties), true);
+    if (touch != TouchMode::off) {
+        auto* devices = s.property(remoteRoot, remoteService, "SupportedDeviceTypes");
+        const auto device = touch == TouchMode::native ? touchscreenDevice : pointerDevice;
+        const bool supportsTouch = g_variant_is_of_type(devices, G_VARIANT_TYPE_UINT32) &&
+            (g_variant_get_uint32(devices) & device);
+        g_variant_unref(devices);
+        if (!supportsTouch) throw std::runtime_error("GNOME does not expose the selected virtual input device");
+
+        s.remoteSession = s.createPath(remoteService, remoteRoot, remoteService, "CreateSession");
+        auto* id = s.property(s.remoteSession.c_str(), remoteInterface, "SessionId");
+        if (!g_variant_is_of_type(id, G_VARIANT_TYPE_STRING)) {
+            g_variant_unref(id);
+            throw std::runtime_error("GNOME did not provide a remote desktop session ID");
+        }
+        g_variant_builder_add(&properties, "{sv}", "remote-desktop-session-id", id);
+        g_variant_unref(id);
+    }
+    s.session = s.createPath(service, root, service, "CreateSession", g_variant_new("(a{sv})", &properties));
     g_variant_builder_init(&properties, G_VARIANT_TYPE_VARDICT);
     g_variant_builder_add(&properties, "{sv}", "cursor-mode", g_variant_new_uint32(1));
-    auto stream = s.call(s.session.c_str(), sessionInterface, "RecordVirtual", g_variant_new("(a{sv})", &properties), true);
+    s.stream = s.createPath(service, s.session.c_str(), sessionInterface, "RecordVirtual", g_variant_new("(a{sv})", &properties));
     s.streamSignal = g_dbus_connection_signal_subscribe(s.bus, service, streamInterface,
-        "PipeWireStreamAdded", stream.c_str(), nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+        "PipeWireStreamAdded", s.stream.c_str(), nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
         [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*, GVariant* params, gpointer data) {
             g_variant_get(params, "(u)", &static_cast<State*>(data)->node);
         }, &s, nullptr);
@@ -140,7 +183,9 @@ VirtualDisplay::VirtualDisplay(const RequestedMode& mode) : state_(std::make_uni
         [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*, GVariant*, gpointer data) {
             static_cast<State*>(data)->closed = true;
         }, &s, nullptr);
-    s.call(s.session.c_str(), sessionInterface, "Start");
+    g_variant_unref(touch != TouchMode::off ?
+        s.call(remoteService, s.remoteSession.c_str(), remoteInterface, "Start", nullptr, G_VARIANT_TYPE_UNIT) :
+        s.call(service, s.session.c_str(), sessionInterface, "Start", nullptr, G_VARIANT_TYPE_UNIT));
     auto deadline = std::chrono::steady_clock::now() + 3s;
     while (!s.node && std::chrono::steady_clock::now() < deadline) {
         s.dispatch();
@@ -167,6 +212,25 @@ VirtualDisplay::VirtualDisplay(const RequestedMode& mode) : state_(std::make_uni
 }
 
 VirtualDisplay::~VirtualDisplay() = default;
+
+void VirtualDisplay::touch(unsigned slot, unsigned phase, double x, double y) {
+    auto& s = *state_;
+    auto notify = [&](const char* method, GVariant* args) {
+        g_variant_unref(s.call(remoteService, s.remoteSession.c_str(), remoteInterface, method, args,
+                               G_VARIANT_TYPE_UNIT, 200));
+    };
+    if (s.touchMode == TouchMode::pointer) {
+        if (phase != 3)
+            notify("NotifyPointerMotionAbsolute", g_variant_new("(sdd)", s.stream.c_str(), x, y));
+        if (phase != 2)
+            notify("NotifyPointerButton", g_variant_new("(ib)", BTN_LEFT, phase == 1));
+        return;
+    }
+    const char* method = phase == 1 ? "NotifyTouchDown" : phase == 2 ? "NotifyTouchMotion" : "NotifyTouchUp";
+    auto* args = phase == 3 ? g_variant_new("(u)", slot) :
+        g_variant_new("(sudd)", s.stream.c_str(), slot, x, y);
+    notify(method, args);
+}
 
 DesktopFrame VirtualDisplay::frame() {
     auto& s = *state_;
