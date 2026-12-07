@@ -4,19 +4,15 @@ on:
   push:
     tags:
       - 'v*-linux-preview*'
-    branches:
-      - main
-    paths:
-      - .github/workflows/linux-preview-release.yml
 
 permissions:
   contents: write
 
 env:
-  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.7.6-linux-preview' }}
+  RELEASE_TAG: ${{ github.ref_name }}
 
 concurrency:
-  group: linux-preview-${{ github.ref_type == 'tag' && github.ref_name || 'v0.7.6-linux-preview' }}
+  group: linux-preview-${{ github.ref_name }}
 
 jobs:
   release:
