@@ -276,7 +276,13 @@ void Host::run(std::stop_token stop) {
             if (!device->accessory() || name.empty()) name = device->name;
             state.device = name;
             state.phase = Phase::pairing;
-            state.detail = "Open addiDisplay on Android, select USB Accessory and allow USB access.";
+            if (!device->accessory()) {
+                state.detail = "Switching the Android device to USB Accessory mode.";
+            } else {
+                state.detail = "Open addiDisplay on Android, select USB Accessory and allow USB access.";
+                if (settings.output == virtualOutput)
+                    state.detail += " The monitor appears in Displays once streaming starts.";
+            }
             publish(state);
             if (!link || node != device->node || port != device->port) {
                 close();
@@ -316,9 +322,14 @@ void Host::run(std::stop_token stop) {
         } catch (const PairingTimeout&) {
             wait(700ms);
         } catch (const UsbError& error) {
+            const bool waitingForAndroid = wire && !paired && error.code == ETIMEDOUT;
             close();
-            publish({Phase::error, usbFailure(error), state.device});
-            wait(1200ms);
+            if (waitingForAndroid) {
+                wait(700ms);
+            } else {
+                publish({Phase::error, usbFailure(error), state.device});
+                wait(1200ms);
+            }
         } catch (const std::exception& error) {
             if (paired && !cancel()) {
                 std::string message(error.what());

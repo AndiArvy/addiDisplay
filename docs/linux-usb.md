@@ -26,10 +26,12 @@ The startup USB IDs cover the POCO/Xiaomi and Vivo models already recognized by 
 
 1. Sign in to a GNOME Wayland session. At the Ubuntu login screen, select your user and use the gear menu to choose **Ubuntu on Wayland** if the option is offered. Verify the desktop session with `echo "$XDG_SESSION_TYPE"`.
 2. Run `./build/linux/linux/addiDisplay-linux` as your desktop user. In **Settings → Linux display**, select **Extend desktop (virtual display)**.
-3. Open addiDisplay on Android, select **USB Accessory**, connect the data cable, and allow accessory access when prompted. The virtual display appears during streaming.
-4. Select **Arrange displays** on the Linux Dashboard to open the system display settings. Choose **Join Displays** if needed, then arrange the extra monitor and move a window onto it. Disconnecting or closing addiDisplay removes the virtual monitor.
+3. Open addiDisplay on Android, select **USB Accessory**, connect the data cable, and allow accessory access when prompted. Wait for the Linux Dashboard to show **Streaming**.
+4. Select **Arrange displays** on the Linux Dashboard to open the system display settings. Look for **Virtual remote monitor**, choose **Join Displays** if needed, then arrange the extra monitor and move a window onto it. Disconnecting or closing addiDisplay removes the virtual monitor.
 
 GNOME 42 exposes the display with a generic name such as **Virtual remote monitor**. The Android resolution profile controls the encoded dimensions. The FPS selector sets a transport target. The compositor refresh rate and the throughput of the software encoder can be lower.
+
+If the Dashboard still shows **Connecting** after the device enters accessory mode, keep the Android app open and check its USB permission prompt. The virtual monitor is created after the Android app replies with its display profile. Launching the host again after reboot starts a new connection.
 
 On Xorg, select an active output under **Settings → Linux display**. With one output the app mirrors that screen. For an extended desktop on Xorg, enable a second physical or dummy HDMI output in the system display settings, select **Join Displays**, then choose that output in addiDisplay. GNOME 42's Xorg backend cannot create the software virtual monitor.
 
