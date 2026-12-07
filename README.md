@@ -25,6 +25,10 @@
 
 > **Development preview.** The bundle pairs Windows 0.7.6 with Android 0.7.5. Use it on a Windows test PC that accepts the development-signed display driver. The Android APK is debug-signed.
 
+## Linux preview
+
+The Linux host supports direct USB Accessory with the existing Android app. GNOME Wayland provides a virtual display for desktop extension. Xorg can capture an active output. See the [Linux build and setup guide](docs/linux-usb.md).
+
 ## Requirements
 
 | | What you need |
@@ -121,6 +125,8 @@ On Windows, open **Diagnostics**, select your connection method, and click **Run
 When [reporting an issue](https://github.com/AndiArvy/addiDisplay/issues), include the app versions, Android model, connection method, and steps to reproduce. Review raw session logs for private data before sharing them.
 
 ## Build from source
+
+For Linux, follow the [USB Accessory build instructions](docs/linux-usb.md#build-on-ubuntu-2204).
 
 Install Visual Studio 2022 with Desktop development with C++, Windows SDK and WDK 10.0.26100.0, the .NET 8 SDK, JDK 17, Python 3.9 or later, and CMake 3.24 or later. Put `dotnet`, `python`, `cmake`, and `ctest` on `PATH` and set `JAVA_HOME` to JDK 17.
 
