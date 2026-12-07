@@ -11,6 +11,7 @@ inline constexpr std::string_view virtualOutput = "mutter:virtual";
 struct DesktopFrame {
     const std::uint8_t* pixels;
     int width, height, stride;
+    bool fresh;
 };
 
 class VirtualDisplay {

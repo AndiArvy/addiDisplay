@@ -279,7 +279,7 @@ struct Window::Ui {
     QLabel *performanceState = nullptr, *sent = nullptr, *target = nullptr, *latency = nullptr, *mbps = nullptr, *activeTarget = nullptr;
     QLabel *displaySetup = nullptr;
     QLabel *health = nullptr, *checks = nullptr, *usbSetupState = nullptr;
-    QComboBox *resolution = nullptr, *frameRate = nullptr, *devices = nullptr, *outputs = nullptr;
+    QComboBox *encoderSelect = nullptr, *resolution = nullptr, *frameRate = nullptr, *devices = nullptr, *outputs = nullptr;
     QSlider *quality = nullptr, *bandwidth = nullptr;
     QPushButton *start = nullptr, *pause = nullptr, *apply = nullptr, *theme = nullptr;
     std::array<QPushButton*, 4> nav{};
@@ -558,6 +558,15 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     display->addSpacing(10);
     line(display);
     auto* advanced = expand(display, "Advanced display settings");
+    advanced->addWidget(label("HEVC encoder", "description"));
+    encoderSelect = new ComboBox;
+    encoderSelect->setAccessibleName("HEVC encoder");
+    for (const auto choice : {EncoderChoice::automatic, EncoderChoice::nvencFast, EncoderChoice::nvencQuality,
+                              EncoderChoice::vaapi, EncoderChoice::x265})
+        encoderSelect->addItem(q(encoderLabel(choice)), q(encoderKey(choice)));
+    encoderSelect->setCurrentIndex(std::max(0, encoderSelect->findData(prefs.value("encoder", "auto"))));
+    advanced->addWidget(encoderSelect);
+    QObject::connect(encoderSelect, QOverload<int>::of(&QComboBox::activated), window, [this] { changed(); });
     encoder = label("No active encoder", "description", true);
     advanced->addWidget(encoder);
     advanced->addWidget(label("Touch input is unavailable in this preview.", "description", true));
@@ -879,6 +888,7 @@ void Window::Ui::connectUsb() {
     settings.divisor = resolution->currentData().toUInt();
     settings.fps = frameRate->currentData().toUInt();
     settings.image = {static_cast<unsigned>(quality->value()), static_cast<unsigned>(bandwidth->value())};
+    settings.encoder = encoderChoice(encoderSelect->currentData().toString().toStdString());
     pending = false;
     apply->hide();
     host.start(std::move(settings));
@@ -890,6 +900,7 @@ void Window::Ui::changed() {
     prefs.setValue("fps", frameRate->currentData());
     prefs.setValue("quality", quality->value());
     prefs.setValue("bandwidth", bandwidth->value());
+    prefs.setValue("encoder", encoderSelect->currentData());
     pending = current.phase != Phase::paused;
     apply->setVisible(pending);
     update();
@@ -932,11 +943,14 @@ void Window::Ui::update() {
     apply->setVisible(pending);
     if (next.targetMbps && !pending) qualityHint->setText(QString("Encoder target %1 Mbps.").arg(next.targetMbps));
     else qualityHint->setText("Bitrate depends on the negotiated resolution.");
-    encoder->setText(live ? "HEVC · x265 software encoder" : "No active encoder");
+    auto encoding = live ? QString("Active encoder · %1").arg(q(encoderLabel(next.encoder))) : QString("No active encoder");
+    if (live && !next.encoderFallback.empty()) encoding += "\n" + q(next.encoderFallback);
+    encoder->setText(encoding);
     performanceState->setText(live ? "● Live" : "No active stream");
     performanceState->setStyleSheet(QString("color: %1;").arg(colors[live ? "Success" : "Muted"]));
     target->setText(live ? QString("Target %1 FPS").arg(next.mode.fps) : "Target — FPS");
-    activeTarget->setText(live ? QString("%1 · %2 FPS · HEVC").arg(mode).arg(next.mode.fps) : "No active stream");
+    activeTarget->setText(live ? QString("%1 · %2 FPS · HEVC\nCaptured FPS · %3")
+        .arg(mode).arg(next.mode.fps).arg(next.captureFps, 0, 'f', 0) : "No active stream");
     sent->setText(next.sample ? QString::number(next.sentFps, 'f', 0) : "—");
     latency->setText(next.sample ? QString::number(next.encodeMs, 'f', 1) : "—");
     mbps->setText(next.sample ? QString::number(next.mbps, 'f', 1) : "—");
@@ -946,7 +960,8 @@ void Window::Ui::update() {
         graphs[0]->sample(next.sentFps, next.mode.fps);
         graphs[1]->sample(next.encodeMs);
         graphs[2]->sample(next.mbps);
-        qInfo().noquote() << mode << "target" << next.mode.fps << "FPS, sent" << sent->text()
+        qInfo().noquote() << q(encoderLabel(next.encoder)) << mode << "target" << next.mode.fps
+                          << "FPS, sent" << sent->text() << "FPS, captured" << QString::number(next.captureFps, 'f', 0)
                           << "FPS, encode" << latency->text() << "ms, video" << mbps->text() << "Mbps";
     }
     lastSample = next.sample;
@@ -977,6 +992,10 @@ void Window::Ui::runChecks() {
     }
     results << "Use a data cable and select USB Accessory in Android. If access is denied, install the udev rule described in docs/linux-usb.md.";
     results << phaseLabel(current.phase) + " — " + q(current.detail);
+    if (current.phase == Phase::streaming) {
+        results << "Active HEVC encoder · " + q(encoderLabel(current.encoder));
+        if (!current.encoderFallback.empty()) results << q(current.encoderFallback);
+    }
     lastReport = results.join('\n');
     checks->setText(lastReport);
 }

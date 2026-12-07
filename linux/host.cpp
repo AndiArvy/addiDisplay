@@ -106,9 +106,11 @@ std::string usbFailure(const UsbError& error) {
 template<class Cancel, class Publish>
 void stream(Wire& wire, Status& state, const Settings& settings, Cancel cancel, Publish publish) {
     const auto mode = state.mode;
-    DesktopVideo video(settings.output, mode, state.targetMbps);
+    DesktopVideo video(settings.output, mode, state.targetMbps, settings.encoder);
+    state.encoder = video.encoder().choice();
+    state.encoderFallback = video.encoder().fallback();
     if (cancel()) return;
-    auto csd = video.configuration();
+    const auto& csd = video.encoder().configuration();
     std::vector<std::uint8_t> config(20 + csd.size());
     put(config, 0, 1, 4);
     put(config, 4, mode.width, 4);
@@ -137,7 +139,7 @@ void stream(Wire& wire, Status& state, const Settings& settings, Cancel cancel, 
     FrameTimeline timeline(mode.fps);
     const auto start = Clock::now();
     auto sampleStart = start;
-    unsigned frames = 0;
+    unsigned frames = 0, captured = 0;
     std::uint64_t bytes = 0;
     double encodeMs = 0;
     while (!cancel() && !stopped && sequence != UINT32_MAX) {
@@ -148,10 +150,12 @@ void stream(Wire& wire, Status& state, const Settings& settings, Cancel cancel, 
         const auto slack = 1000000000 / static_cast<std::int64_t>(mode.fps) - 1;
         const auto pts = timeline.take(std::max<std::int64_t>(0, elapsed - slack));
         double frameMs = 0;
-        const auto data = video.frame(pts, frameMs);
+        bool fresh = false;
+        const auto data = video.frame(pts, frameMs, fresh);
         if (cancel() || stopped) break;
         wire.send(Type::video, data, session, sequence++, pts);
         ++frames;
+        if (fresh) ++captured;
         bytes += data.size();
         encodeMs += frameMs;
 
@@ -166,12 +170,14 @@ void stream(Wire& wire, Status& state, const Settings& settings, Cancel cancel, 
         const auto seconds = std::chrono::duration<double>(now - sampleStart).count();
         if (seconds >= 1.0) {
             state.sentFps = frames / seconds;
+            state.captureFps = captured / seconds;
             state.encodeMs = encodeMs / frames;
             state.mbps = bytes * 8 / seconds / 1e6;
             ++state.sample;
             publish(state);
             sampleStart = now;
             frames = 0;
+            captured = 0;
             bytes = 0;
             encodeMs = 0;
         }
