@@ -3,6 +3,7 @@
 #include "virtual-display.hpp"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDebug>
@@ -279,7 +280,10 @@ struct Window::Ui {
     QLabel *performanceState = nullptr, *sent = nullptr, *target = nullptr, *latency = nullptr, *mbps = nullptr, *activeTarget = nullptr;
     QLabel *displaySetup = nullptr;
     QLabel *health = nullptr, *checks = nullptr, *usbSetupState = nullptr;
+    QLabel *touchState = nullptr;
     QComboBox *encoderSelect = nullptr, *resolution = nullptr, *frameRate = nullptr, *devices = nullptr, *outputs = nullptr;
+    QComboBox *touchMethod = nullptr;
+    QCheckBox *touchQuick = nullptr, *touchSettings = nullptr;
     QSlider *quality = nullptr, *bandwidth = nullptr;
     QPushButton *start = nullptr, *pause = nullptr, *apply = nullptr, *theme = nullptr;
     std::array<QPushButton*, 4> nav{};
@@ -309,6 +313,7 @@ struct Window::Ui {
     void refreshOutputs();
     void arrangeDisplays();
     void changed();
+    void setTouch(bool enabled);
 };
 
 Window::Ui::Ui(Window* owner) : window(owner) {
@@ -569,7 +574,10 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     QObject::connect(encoderSelect, QOverload<int>::of(&QComboBox::activated), window, [this] { changed(); });
     encoder = label("No active encoder", "description", true);
     advanced->addWidget(encoder);
-    advanced->addWidget(label("Touch input is unavailable in this preview.", "description", true));
+    touchQuick = new QCheckBox("Enable touch input");
+    touchQuick->setChecked(prefs.value("touch", false).toBool());
+    advanced->addWidget(touchQuick);
+    QObject::connect(touchQuick, &QCheckBox::clicked, window, [this](bool enabled) { setTouch(enabled); });
 
     auto* performance = card(nullptr);
     performanceCard = performance->parentWidget();
@@ -637,9 +645,23 @@ void Window::Ui::settingsPage(QVBoxLayout* layout) {
 
     auto* input = card(layout);
     input->addWidget(label("Touch input", "sectionTitle"));
-    auto* touch = button("Unavailable");
-    touch->setEnabled(false);
-    row(input, "Enable touch input", "Touch input is unavailable in this preview.", touch);
+    touchSettings = new QCheckBox;
+    touchSettings->setAccessibleName("Enable touch input");
+    touchSettings->setChecked(touchQuick->isChecked());
+    row(input, "Enable touch input", "Control the virtual display from Android. Changing this restarts the stream.", touchSettings);
+    touchMethod = new ComboBox;
+    touchMethod->setAccessibleName("Touch method");
+    touchMethod->addItem("Pointer (tap and drag)", "pointer");
+    touchMethod->addItem("Native touchscreen (multitouch)", "native");
+    touchMethod->setCurrentIndex(std::max(0, touchMethod->findData(prefs.value("touchMethod", "pointer"))));
+    row(input, "Touch method", "Use Pointer for mouse-like controls, or Native touchscreen for multiple fingers.", touchMethod);
+    QObject::connect(touchMethod, QOverload<int>::of(&QComboBox::activated), window, [this] {
+        prefs.setValue("touchMethod", touchMethod->currentData());
+        if (touchSettings->isChecked() && current.phase != Phase::paused) connectUsb();
+    });
+    touchState = label({}, "description", true);
+    input->addWidget(touchState);
+    QObject::connect(touchSettings, &QCheckBox::clicked, window, [this](bool enabled) { setTouch(enabled); });
 }
 
 void Window::Ui::diagnosticsPage(QVBoxLayout* layout) {
@@ -889,6 +911,8 @@ void Window::Ui::connectUsb() {
     settings.fps = frameRate->currentData().toUInt();
     settings.image = {static_cast<unsigned>(quality->value()), static_cast<unsigned>(bandwidth->value())};
     settings.encoder = encoderChoice(encoderSelect->currentData().toString().toStdString());
+    settings.touch = touchQuick->isChecked();
+    settings.touchMode = touchMethod->currentData() == "native" ? TouchMode::native : TouchMode::pointer;
     pending = false;
     apply->hide();
     host.start(std::move(settings));
@@ -906,6 +930,14 @@ void Window::Ui::changed() {
     update();
 }
 
+void Window::Ui::setTouch(bool enabled) {
+    touchQuick->setChecked(enabled);
+    touchSettings->setChecked(enabled);
+    prefs.setValue("touch", enabled);
+    if (current.phase != Phase::paused) connectUsb();
+    else update();
+}
+
 void Window::Ui::update() {
     const auto next = host.status();
     const bool live = next.phase == Phase::streaming;
@@ -914,6 +946,8 @@ void Window::Ui::update() {
     const auto detail = q(next.detail);
     if (next.phase != current.phase || next.detail != current.detail)
         qInfo().noquote() << state + " — " + detail;
+    if (!next.touchStatus.empty() && next.touchStatus != current.touchStatus)
+        qInfo().noquote() << q(next.touchStatus);
     badge->setText("●  " + state);
     badge->setStyleSheet(QString("color: %1;").arg(colors[live ? "Success" : next.phase == Phase::error ? "Error" : "Muted"]));
     device->setText(next.device.empty() ? "Android device" : q(next.device));
@@ -946,6 +980,15 @@ void Window::Ui::update() {
     auto encoding = live ? QString("Active encoder · %1").arg(q(encoderLabel(next.encoder))) : QString("No active encoder");
     if (live && !next.encoderFallback.empty()) encoding += "\n" + q(next.encoderFallback);
     encoder->setText(encoding);
+    const bool supportsTouch = waylandSession();
+    touchQuick->setEnabled(supportsTouch);
+    touchSettings->setEnabled(supportsTouch);
+    touchMethod->setEnabled(supportsTouch);
+    const auto touchDescription = supportsTouch ? q(next.touchStatus) :
+        QString("Touch input requires the GNOME Wayland virtual display.");
+    touchState->setText(touchDescription);
+    touchState->setVisible(!touchDescription.isEmpty());
+    touchQuick->setToolTip(touchDescription);
     performanceState->setText(live ? "● Live" : "No active stream");
     performanceState->setStyleSheet(QString("color: %1;").arg(colors[live ? "Success" : "Muted"]));
     target->setText(live ? QString("Target %1 FPS").arg(next.mode.fps) : "Target — FPS");
@@ -995,6 +1038,7 @@ void Window::Ui::runChecks() {
     if (current.phase == Phase::streaming) {
         results << "Active HEVC encoder · " + q(encoderLabel(current.encoder));
         if (!current.encoderFallback.empty()) results << q(current.encoderFallback);
+        if (!current.touchStatus.empty()) results << q(current.touchStatus);
     }
     lastReport = results.join('\n');
     checks->setText(lastReport);

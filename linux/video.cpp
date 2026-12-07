@@ -50,9 +50,9 @@ struct DesktopVideo::State {
     std::unique_ptr<SwsContext, decltype(&sws_freeContext)> scale{nullptr, sws_freeContext};
     Region source{};
     Window root = 0;
-    std::string output;
+    std::string output, touchFailure;
     std::chrono::steady_clock::time_point nextLayoutCheck{};
-    bool first = true;
+    bool first = true, touch = false;
 
     State(const RequestedMode& mode, unsigned bitrate, EncoderChoice choice) : encoder(mode, bitrate, choice) {
         if (!frame) throw std::runtime_error("Allocate desktop video frame");
@@ -63,11 +63,20 @@ struct DesktopVideo::State {
     }
 };
 
-DesktopVideo::DesktopVideo(const std::string& output, const RequestedMode& mode, unsigned targetMbps, EncoderChoice choice)
+DesktopVideo::DesktopVideo(const std::string& output, const RequestedMode& mode, unsigned targetMbps, EncoderChoice choice,
+                           TouchMode touchMode)
     : state_(std::make_unique<State>(mode, targetMbps, choice)) {
     auto& s = *state_;
     if (output == virtualOutput) {
-        s.virtualDisplay = std::make_unique<VirtualDisplay>(mode);
+        if (touchMode != TouchMode::off) {
+            try {
+                s.virtualDisplay = std::make_unique<VirtualDisplay>(mode, touchMode);
+                s.touch = true;
+            } catch (const std::exception& error) {
+                s.touchFailure = std::string("GNOME touch unavailable. ") + error.what();
+            }
+        }
+        if (!s.virtualDisplay) s.virtualDisplay = std::make_unique<VirtualDisplay>(mode, TouchMode::off);
     } else {
         s.display.reset(XOpenDisplay(nullptr));
         if (!s.display || output.empty()) throw std::runtime_error("Screen capture requires an Xorg desktop session");
@@ -79,6 +88,8 @@ DesktopVideo::DesktopVideo(const std::string& output, const RequestedMode& mode,
 
 DesktopVideo::~DesktopVideo() = default;
 const HevcEncoder& DesktopVideo::encoder() const { return state_->encoder; }
+VirtualDisplay* DesktopVideo::touchscreen() const { return state_->touch ? state_->virtualDisplay.get() : nullptr; }
+const std::string& DesktopVideo::touchFailure() const { return state_->touchFailure; }
 
 std::vector<std::uint8_t> DesktopVideo::frame(std::uint64_t pts, double& encodeMs, bool& fresh) {
     auto& s = *state_;
