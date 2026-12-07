@@ -1,0 +1,162 @@
+#include "virtual-display.hpp"
+
+#include <chrono>
+#include <gio/gio.h>
+#include <gst/app/gstappsink.h>
+#include <gst/video/video.h>
+#include <string>
+#include <thread>
+
+namespace addi::linux_host {
+namespace {
+using namespace std::chrono_literals;
+constexpr auto service = "org.gnome.Mutter.ScreenCast";
+constexpr auto root = "/org/gnome/Mutter/ScreenCast";
+constexpr auto sessionInterface = "org.gnome.Mutter.ScreenCast.Session";
+constexpr auto streamInterface = "org.gnome.Mutter.ScreenCast.Stream";
+
+void checkError(const char* operation, GError* error) {
+    if (!error) return;
+    std::string message = std::string(operation) + ": " + error->message;
+    g_error_free(error);
+    throw std::runtime_error(message);
+}
+}
+
+struct VirtualDisplay::State {
+    GMainContext* context = g_main_context_new();
+    GDBusConnection* bus = nullptr;
+    std::string session;
+    guint streamSignal = 0, closeSignal = 0;
+    guint node = 0;
+    bool closed = false;
+    GstElement* pipeline = nullptr;
+    GstAppSink* sink = nullptr;
+    GstVideoFrame mapped{};
+    bool hasFrame = false;
+
+    State() { g_main_context_push_thread_default(context); }
+    ~State() {
+        if (hasFrame) gst_video_frame_unmap(&mapped);
+        if (pipeline) gst_element_set_state(pipeline, GST_STATE_NULL);
+        if (sink) gst_object_unref(sink);
+        if (pipeline) gst_object_unref(pipeline);
+        if (bus) {
+            if (streamSignal) g_dbus_connection_signal_unsubscribe(bus, streamSignal);
+            if (closeSignal) g_dbus_connection_signal_unsubscribe(bus, closeSignal);
+            if (!session.empty()) {
+                auto* reply = g_dbus_connection_call_sync(bus, service, session.c_str(), sessionInterface, "Stop",
+                    nullptr, nullptr, G_DBUS_CALL_FLAGS_NO_AUTO_START, 1000, nullptr, nullptr);
+                if (reply) g_variant_unref(reply);
+            }
+            g_object_unref(bus);
+        }
+        g_main_context_pop_thread_default(context);
+        g_main_context_unref(context);
+    }
+
+    std::string call(const char* path, const char* interface, const char* method,
+                     GVariant* args = nullptr, bool pathReply = false) {
+        GError* error = nullptr;
+        auto* result = g_dbus_connection_call_sync(bus, service, path, interface, method, args,
+            pathReply ? G_VARIANT_TYPE("(o)") : G_VARIANT_TYPE_UNIT,
+            G_DBUS_CALL_FLAGS_NO_AUTO_START, 1800, nullptr, &error);
+        checkError(method, error);
+        const char* value = "";
+        if (pathReply) g_variant_get(result, "(&o)", &value);
+        std::string response = value;
+        g_variant_unref(result);
+        return response;
+    }
+
+    void dispatch() {
+        while (g_main_context_iteration(context, false)) {}
+        if (closed) throw std::runtime_error("GNOME closed the virtual display session");
+    }
+
+    void checkPipeline() {
+        auto* messages = gst_element_get_bus(pipeline);
+        auto* message = gst_bus_pop_filtered(messages, GstMessageType(GST_MESSAGE_ERROR | GST_MESSAGE_EOS));
+        gst_object_unref(messages);
+        if (!message) return;
+        GError* error = nullptr;
+        if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR) gst_message_parse_error(message, &error, nullptr);
+        gst_message_unref(message);
+        checkError("Capture GNOME virtual display", error);
+        throw std::runtime_error("GNOME virtual display stream ended");
+    }
+
+    bool pull(GstClockTime wait) {
+        dispatch();
+        checkPipeline();
+        auto* sample = gst_app_sink_try_pull_sample(sink, wait);
+        if (!sample) return false;
+        if (hasFrame) gst_video_frame_unmap(&mapped);
+        GstVideoInfo info{};
+        hasFrame = gst_video_info_from_caps(&info, gst_sample_get_caps(sample)) &&
+                   GST_VIDEO_INFO_FORMAT(&info) == GST_VIDEO_FORMAT_BGRx &&
+                   gst_video_frame_map(&mapped, &info, gst_sample_get_buffer(sample), GST_MAP_READ);
+        gst_sample_unref(sample);
+        if (!hasFrame) throw std::runtime_error("Could not map the GNOME virtual display frame");
+        return true;
+    }
+};
+
+VirtualDisplay::VirtualDisplay(const RequestedMode& mode) : state_(std::make_unique<State>()) {
+    auto& s = *state_;
+    GError* error = nullptr;
+    if (!gst_init_check(nullptr, nullptr, &error)) checkError("Initialize GStreamer", error);
+    s.bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
+    checkError("Open desktop session bus", error);
+
+    GVariantBuilder properties;
+    g_variant_builder_init(&properties, G_VARIANT_TYPE_VARDICT);
+    s.session = s.call(root, service, "CreateSession", g_variant_new("(a{sv})", &properties), true);
+    g_variant_builder_init(&properties, G_VARIANT_TYPE_VARDICT);
+    g_variant_builder_add(&properties, "{sv}", "cursor-mode", g_variant_new_uint32(1));
+    auto stream = s.call(s.session.c_str(), sessionInterface, "RecordVirtual", g_variant_new("(a{sv})", &properties), true);
+    s.streamSignal = g_dbus_connection_signal_subscribe(s.bus, service, streamInterface,
+        "PipeWireStreamAdded", stream.c_str(), nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+        [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*, GVariant* params, gpointer data) {
+            g_variant_get(params, "(u)", &static_cast<State*>(data)->node);
+        }, &s, nullptr);
+    s.closeSignal = g_dbus_connection_signal_subscribe(s.bus, service, sessionInterface,
+        "Closed", s.session.c_str(), nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+        [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*, GVariant*, gpointer data) {
+            static_cast<State*>(data)->closed = true;
+        }, &s, nullptr);
+    s.call(s.session.c_str(), sessionInterface, "Start");
+    auto deadline = std::chrono::steady_clock::now() + 3s;
+    while (!s.node && std::chrono::steady_clock::now() < deadline) {
+        s.dispatch();
+        if (!s.node) std::this_thread::sleep_for(10ms);
+    }
+    if (!s.node) throw std::runtime_error("GNOME did not start a PipeWire stream");
+
+    // GNOME 42 advertises variable-rate video and sets the monitor refresh rate
+    // itself. The USB protocol still has its own negotiated presentation grid.
+    const auto pipeline = "pipewiresrc path=" + std::to_string(s.node) +
+        " ! video/x-raw,format=BGRx,width=" + std::to_string(mode.width) +
+        ",height=" + std::to_string(mode.height) +
+        ",framerate=0/1 ! appsink name=frames sync=false max-buffers=1 drop=true";
+    s.pipeline = gst_parse_launch(pipeline.c_str(), &error);
+    checkError("Create virtual monitor pipeline", error);
+    s.sink = GST_APP_SINK(gst_bin_get_by_name(GST_BIN(s.pipeline), "frames"));
+    if (gst_element_set_state(s.pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE)
+        throw std::runtime_error("Start PipeWire capture");
+    deadline = std::chrono::steady_clock::now() + 4s;
+    while (!s.hasFrame && std::chrono::steady_clock::now() < deadline) s.pull(100 * GST_MSECOND);
+    if (!s.hasFrame)
+        throw std::runtime_error("No virtual monitor frames. Use a GNOME Wayland session with PipeWire enabled.");
+}
+
+VirtualDisplay::~VirtualDisplay() = default;
+
+DesktopFrame VirtualDisplay::frame() {
+    auto& s = *state_;
+    s.pull(0);
+    return {static_cast<const std::uint8_t*>(GST_VIDEO_FRAME_PLANE_DATA(&s.mapped, 0)),
+            GST_VIDEO_FRAME_WIDTH(&s.mapped), GST_VIDEO_FRAME_HEIGHT(&s.mapped),
+            GST_VIDEO_FRAME_PLANE_STRIDE(&s.mapped, 0)};
+}
+}
