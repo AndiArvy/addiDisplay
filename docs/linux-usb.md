@@ -24,7 +24,7 @@ The startup USB IDs cover the POCO/Xiaomi and Vivo models already recognized by 
 
 ## Extend on GNOME Wayland
 
-1. Sign in to a GNOME Wayland session. At the Ubuntu login screen, select your user and use the gear menu to choose **Ubuntu on Wayland** if the option is offered. Verify the desktop session with `echo "$XDG_SESSION_TYPE"`.
+1. Sign in to a GNOME Wayland session. At the Ubuntu login screen, select your user and use the gear menu to choose the explicit **Ubuntu on Wayland** entry if it is offered. On systems that prefer Xorg, the plain **Ubuntu** entry can start Xorg. Verify that `echo "$XDG_SESSION_TYPE"` reports `wayland`.
 2. Run `./build/linux/linux/addiDisplay-linux` as your desktop user. In **Settings → Linux display**, select **Extend desktop (virtual display)**.
 3. Open addiDisplay on Android, select **USB Accessory**, connect the data cable, and allow accessory access when prompted. Wait for the Linux Dashboard to show **Streaming**.
 4. Select **Arrange displays** on the Linux Dashboard to open the system display settings. Look for **Virtual remote monitor**, choose **Join Displays** if needed, then arrange the extra monitor and move a window onto it. Disconnecting or closing addiDisplay removes the virtual monitor.
