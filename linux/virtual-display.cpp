@@ -21,6 +21,20 @@ void checkError(const char* operation, GError* error) {
     g_error_free(error);
     throw std::runtime_error(message);
 }
+
+void checkDisplayBackend(GDBusConnection* bus) {
+    constexpr auto displayService = "org.gnome.Mutter.DisplayConfig";
+    auto* reply = g_dbus_connection_call_sync(bus, displayService, "/org/gnome/Mutter/DisplayConfig",
+        displayService, "GetCurrentState", nullptr, nullptr, G_DBUS_CALL_FLAGS_NO_AUTO_START, 1500, nullptr, nullptr);
+    if (!reply) return;
+    auto* properties = g_variant_get_child_value(reply, g_variant_n_children(reply) - 1);
+    const gchar* renderer = nullptr;
+    const bool xorg = g_variant_lookup(properties, "renderer", "&s", &renderer) &&
+                      std::string_view(renderer) == "xrandr";
+    g_variant_unref(properties);
+    g_variant_unref(reply);
+    if (xorg) throw std::runtime_error("The active GNOME session is Xorg. Sign in to Ubuntu on Wayland for a virtual display.");
+}
 }
 
 struct VirtualDisplay::State {
@@ -108,6 +122,7 @@ VirtualDisplay::VirtualDisplay(const RequestedMode& mode) : state_(std::make_uni
     if (!gst_init_check(nullptr, nullptr, &error)) checkError("Initialize GStreamer", error);
     s.bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
     checkError("Open desktop session bus", error);
+    checkDisplayBackend(s.bus);
 
     GVariantBuilder properties;
     g_variant_builder_init(&properties, G_VARIANT_TYPE_VARDICT);
@@ -133,12 +148,13 @@ VirtualDisplay::VirtualDisplay(const RequestedMode& mode) : state_(std::make_uni
     }
     if (!s.node) throw std::runtime_error("GNOME did not start a PipeWire stream");
 
-    // GNOME 42 advertises variable-rate video and sets the monitor refresh rate
-    // itself. The USB protocol still has its own negotiated presentation grid.
+    // Mutter derives the virtual monitor refresh rate from max-framerate.
+    // Individual PipeWire samples still arrive on damage and cursor updates.
     const auto pipeline = "pipewiresrc path=" + std::to_string(s.node) +
         " ! video/x-raw,format=BGRx,width=" + std::to_string(mode.width) +
         ",height=" + std::to_string(mode.height) +
-        ",framerate=0/1 ! appsink name=frames sync=false max-buffers=1 drop=true";
+        ",framerate=0/1,max-framerate=" + std::to_string(mode.fps) +
+        "/1 ! appsink name=frames sync=false max-buffers=1 drop=true";
     s.pipeline = gst_parse_launch(pipeline.c_str(), &error);
     checkError("Create virtual monitor pipeline", error);
     s.sink = GST_APP_SINK(gst_bin_get_by_name(GST_BIN(s.pipeline), "frames"));
@@ -154,9 +170,9 @@ VirtualDisplay::~VirtualDisplay() = default;
 
 DesktopFrame VirtualDisplay::frame() {
     auto& s = *state_;
-    s.pull(0);
+    const bool fresh = s.pull(0);
     return {static_cast<const std::uint8_t*>(GST_VIDEO_FRAME_PLANE_DATA(&s.mapped, 0)),
             GST_VIDEO_FRAME_WIDTH(&s.mapped), GST_VIDEO_FRAME_HEIGHT(&s.mapped),
-            GST_VIDEO_FRAME_PLANE_STRIDE(&s.mapped, 0)};
+            GST_VIDEO_FRAME_PLANE_STRIDE(&s.mapped, 0), fresh};
 }
 }

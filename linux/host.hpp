@@ -1,7 +1,7 @@
 #pragma once
 
 #include "quality.hpp"
-#include "modes.hpp"
+#include "encoder.hpp"
 
 #include <mutex>
 #include <string>
@@ -13,6 +13,7 @@ struct Settings {
     std::string port, output;
     unsigned divisor = 1, fps = 60;
     StreamQuality image;
+    EncoderChoice encoder = EncoderChoice::automatic;
 };
 
 enum class Phase { paused, waiting, pairing, streaming, error };
@@ -25,6 +26,9 @@ struct Status {
     double sentFps = 0, encodeMs = 0, mbps = 0;
     unsigned targetMbps = 0;
     unsigned sample = 0;
+    EncoderChoice encoder = EncoderChoice::automatic;
+    std::string encoderFallback{};
+    double captureFps = 0;
 };
 
 class Host {
