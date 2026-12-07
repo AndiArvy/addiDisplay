@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-12-07 - GNOME Wayland login and live monitor recovery**
+
+- After the user's reboot, confirmed that the active desktop was GNOME Wayland with the native Mutter renderer. Started the existing Linux binary on that desktop with temporary Quarter/60 settings and reopened the Android receiver. The tablet switched from Xiaomi startup mode to AOA. The Linux USB node first reported a permission error during re-enumeration and subsequently had an active-user ACL. The host also briefly waited for Android to answer before streaming.
+- Queried Mutter on the live login and confirmed two separate logical monitors. The primary `eDP-1` was at (0, 0) and `Meta-0`, labeled **Virtual remote monitor**, was to the right at (1920, 0). The tablet ran at 60 sent FPS for Quarter/60. A subsequent Native/120 selection reconnected to 3200 × 2136 and the Android render callback averaged 26.5 FPS over 9,600 received frames.
+- Clarified USB startup and Android permission messages in the Linux Dashboard. Once the accessory interface is claimed, a timeout before the Android hello stays in Connecting during retry. The Dashboard and setup guide now say to look for the monitor once Streaming appears. Verified the rebuilt host with CTest and an offscreen launch. The hardware stream was left running on the previous build for the user to try.
+
 **2026-12-07 - Linux USB Accessory and GNOME Wayland extension**
 
 - Added a Linux Qt desktop host with the Windows Dashboard, Settings, Diagnostics, About, responsive card layout, and shared Light/Dark color resources. Compared the running Ubuntu Dashboard with the Windows light reference. The Linux interface identifies its supported capture modes and opens the desktop display settings from **Arrange displays**.
