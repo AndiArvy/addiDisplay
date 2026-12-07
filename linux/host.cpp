@@ -3,6 +3,7 @@
 #include "video.hpp"
 #include "virtual-display.hpp"
 #include "frame_timeline.hpp"
+#include "touch-input.hpp"
 
 #include <atomic>
 #include <cerrno>
@@ -40,8 +41,13 @@ public:
     template<class Cancel>
     void read(std::span<std::uint8_t> data, Cancel cancel, Clock::time_point deadline) {
         while (!data.empty()) {
-            if (cancel()) throw Interrupted{};
-            if (Clock::now() >= deadline) {
+            const auto now = Clock::now();
+            if (cancel()) {
+                if (!partial_) throw Interrupted{};
+                // Finish an in-flight packet before reusing the USB connection.
+                deadline = std::min(deadline, now + 250ms);
+            }
+            if (now >= deadline) {
                 if (partial_) throw std::runtime_error("Incomplete Android USB packet");
                 throw PairingTimeout{};
             }
@@ -55,7 +61,7 @@ public:
     }
 
     template<class Cancel>
-    RequestedMode hello(std::string_view token, const Settings& settings, Cancel cancel) {
+    RequestedMode hello(std::string_view token, const Settings& settings, Cancel cancel, bool& touch) {
         std::array<std::uint8_t, 40> prelude{};
         std::ranges::copy(token, prelude.begin());
         put(prelude, 32, settings.divisor, 4);
@@ -67,12 +73,21 @@ public:
             const auto header = receiveHeader(cancel, deadline);
             // Android acknowledges a previous stop using the same open descriptor.
             if (header.type == Type::stop && !header.payload_size) continue;
+            if (previousSession_ && header.session == previousSession_ &&
+                (header.type == Type::touch || header.type == Type::cancel || header.type == Type::heartbeat) &&
+                header.payload_size <= max_touch_payload) {
+                std::array<std::uint8_t, max_touch_payload> stale{};
+                read(std::span(stale).first(header.payload_size), cancel, deadline);
+                continue;
+            }
             if (header.type != Type::hello || header.session || header.payload_size != 48)
                 throw std::runtime_error("Invalid Android hello");
             std::array<std::uint8_t, 48> body{};
             read(body, cancel, deadline);
-            if (std::equal(token.begin(), token.end(), body.begin()))
+            if (std::equal(token.begin(), token.end(), body.begin())) {
+                touch = (header.timestamp_us & native_touch) != 0;
                 return requestedMode(std::span(body).subspan(32));
+            }
             // A reply to a superseded host hello can arrive during Apply.
         }
     }
@@ -85,10 +100,70 @@ public:
         return decode(bytes);
     }
 
+    void beginSession(std::uint64_t session) { previousSession_ = session; }
+
 private:
     Usb& usb_;
     std::span<const std::uint8_t> pending_;
     std::size_t partial_ = 0;
+    std::uint64_t previousSession_ = 0;
+};
+
+class TouchOutput {
+public:
+    TouchOutput(VirtualDisplay* display, const RequestedMode& mode, TouchMode touchMode)
+        : display_(display), width_(mode.width), height_(mode.height), touchMode_(touchMode) {}
+    ~TouchOutput() { release(); }
+
+    void submit(const AddiTouchFrame& frame) {
+        lastInput_ = Clock::now();
+        for (unsigned i = 0; i < frame.count; ++i) {
+            const auto& contact = frame.contacts[i];
+            auto& active = slots_[contact.id];
+            const double x = contact.x * (width_ - 1.0) / 65535.0;
+            const double y = contact.y * (height_ - 1.0) / 65535.0;
+            if (contact.phase == 1) {
+                if (touchMode_ == TouchMode::pointer && std::ranges::any_of(slots_, &Slot::down)) continue;
+                active = {true, contact.x, contact.y};
+                display_->touch(contact.id, 1, x, y);
+            } else if (active.down) {
+                if (contact.x != active.x || contact.y != active.y) {
+                    display_->touch(contact.id, 2, x, y);
+                    active.x = contact.x;
+                    active.y = contact.y;
+                }
+                if (contact.phase == 3) {
+                    display_->touch(contact.id, 3);
+                    active.down = false;
+                }
+            }
+        }
+    }
+
+    void heartbeat() { lastInput_ = Clock::now(); }
+    void expire() {
+        if (Clock::now() - lastInput_ >= 500ms) release();
+    }
+
+    void release() noexcept {
+        for (unsigned i = 0; i < slots_.size(); ++i) {
+            if (!slots_[i].down) continue;
+            try {
+                display_->touch(i, 3);
+                slots_[i].down = false;
+            } catch (const std::exception&) {
+                // Mutter also releases session-owned touches when the session stops.
+            }
+        }
+    }
+
+private:
+    struct Slot { bool down = false; unsigned short x = 0, y = 0; };
+    std::array<Slot, 10> slots_{};
+    VirtualDisplay* display_;
+    unsigned width_, height_;
+    TouchMode touchMode_;
+    Clock::time_point lastInput_ = Clock::now();
 };
 
 std::string usbFailure(const UsbError& error) {
@@ -104,35 +179,71 @@ std::string usbFailure(const UsbError& error) {
 }
 
 template<class Cancel, class Publish>
-void stream(Wire& wire, Status& state, const Settings& settings, Cancel cancel, Publish publish) {
+void stream(Wire& wire, Status& state, const Settings& settings, bool androidTouch, Cancel cancel, Publish publish) {
     const auto mode = state.mode;
-    DesktopVideo video(settings.output, mode, state.targetMbps, settings.encoder);
+    const bool virtualDisplay = settings.output == virtualOutput;
+    const auto touchMode = settings.touch && androidTouch && virtualDisplay ? settings.touchMode : TouchMode::off;
+    DesktopVideo video(settings.output, mode, state.targetMbps, settings.encoder, touchMode);
+    auto* touch = video.touchscreen();
+    if (touch) state.touchStatus = touchMode == TouchMode::native ?
+        "Touch input active on the Android display. Multitouch." : "Touch input active on the Android display. Pointer mode.";
+    else if (!settings.touch) state.touchStatus = "Touch input is off.";
+    else if (!virtualDisplay) state.touchStatus = "Touch input requires the GNOME Wayland virtual display.";
+    else if (!androidTouch) state.touchStatus = "Update addiDisplay on Android to enable touch input.";
+    else state.touchStatus = video.touchFailure();
     state.encoder = video.encoder().choice();
     state.encoderFallback = video.encoder().fallback();
     if (cancel()) return;
     const auto& csd = video.encoder().configuration();
-    std::vector<std::uint8_t> config(20 + csd.size());
+    std::vector<std::uint8_t> config(20 + csd.size() + (touch ? 4 : 0));
     put(config, 0, 1, 4);
     put(config, 4, mode.width, 4);
     put(config, 8, mode.height, 4);
     put(config, 12, mode.fps, 4);
     put(config, 16, csd.size(), 4);
     std::ranges::copy(csd, config.begin() + 20);
+    if (touch) put(config, 20 + csd.size(), native_touch, 4);
     auto session = static_cast<std::uint64_t>(Clock::now().time_since_epoch().count());
     unsigned sequence = 1;
+    wire.beginSession(session);
     wire.send(Type::config, config, session, sequence++);
 
     std::atomic<bool> stopped = false;
+    std::atomic<bool> touchFailed = false;
     std::exception_ptr controlFailure;
     std::jthread control([&](std::stop_token stop) {
+        TouchInput input(session, 1);
+        TouchOutput output(touch, mode, touchMode);
+        auto poll = [&] {
+            if (touch && !touchFailed) output.expire();
+            return stop.stop_requested();
+        };
         try {
-            const auto header = wire.receiveHeader([&] { return stop.stop_requested(); }, Clock::time_point::max());
-            if (header.type != Type::stop || header.payload_size)
-                throw std::runtime_error("Unexpected Android control packet");
+            while (true) {
+                const auto header = wire.receiveHeader(poll, Clock::time_point::max());
+                if (header.type == Type::stop && !header.payload_size) break;
+                if (!touch || header.payload_size > max_touch_payload)
+                    throw std::runtime_error("Unexpected Android control packet");
+                std::array<std::uint8_t, max_touch_payload> bytes{};
+                auto payload = std::span(bytes).first(header.payload_size);
+                wire.read(payload, poll, Clock::now() + 500ms);
+                if (stop.stop_requested()) break;
+                const auto frame = input.accept(header, payload);
+                if (touchFailed) continue;
+                try {
+                    if (header.type == Type::touch) output.submit(frame);
+                    if (header.type == Type::cancel) output.release();
+                    if (header.type == Type::heartbeat && input.any()) output.heartbeat();
+                } catch (const std::exception&) {
+                    output.release();
+                    touchFailed = true;
+                }
+            }
         } catch (const Interrupted&) {
         } catch (...) {
             controlFailure = std::current_exception();
         }
+        output.release();
         stopped = true;
     });
 
@@ -169,6 +280,7 @@ void stream(Wire& wire, Status& state, const Settings& settings, Cancel cancel, 
         const auto now = Clock::now();
         const auto seconds = std::chrono::duration<double>(now - sampleStart).count();
         if (seconds >= 1.0) {
+            if (touchFailed) state.touchStatus = "GNOME stopped accepting touch. Reconnect to retry.";
             state.sentFps = frames / seconds;
             state.captureFps = captured / seconds;
             state.encodeMs = encodeMs / frames;
@@ -316,12 +428,13 @@ void Host::run(std::stop_token stop) {
                 link->claimAccessory();
                 wire.emplace(*link);
             }
-            state.mode = wire->hello(sessionToken, settings, cancel);
+            bool androidTouch = false;
+            state.mode = wire->hello(sessionToken, settings, cancel, androidTouch);
             paired = true;
             state.detail = "Starting the HEVC encoder.";
             state.targetMbps = settings.image.targetMbps(state.mode.width);
             publish(state);
-            stream(*wire, state, settings, cancel, publish);
+            stream(*wire, state, settings, androidTouch, cancel, publish);
         } catch (const Interrupted&) {
             // A hello may be partially read. Reopen and negotiate a fresh session.
             close();
