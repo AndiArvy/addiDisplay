@@ -1,0 +1,77 @@
+name: Linux preview release
+
+on:
+  push:
+    tags:
+      - 'v*-linux-preview*'
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: ${{ github.ref_name }}
+
+concurrency:
+  group: linux-preview-${{ github.ref_name }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+
+      - name: Build and verify the release archive
+        run: |
+          docker run --rm -i --volume "$PWD:/src" --workdir /src --env RELEASE_TAG ubuntu:22.04 bash -euo pipefail -s <<'BUILD'
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get -o Acquire::Retries=3 update
+          apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            git build-essential cmake pkg-config qtbase5-dev libx11-xcb-dev libxrandr-dev libxcb1-dev \
+            libswscale-dev libavutil-dev libavcodec-dev libx265-dev libglib2.0-dev libudev-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          git config --global --add safe.directory /src
+          cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/linux-release --parallel 4
+          ctest --test-dir build/linux-release --output-on-failure
+          bash tools/package-linux.sh "$RELEASE_TAG" build/linux-release/linux/addiDisplay-linux
+          name="addiDisplay-$RELEASE_TAG-linux-x64"
+          release_dir="$PWD/out/release/$RELEASE_TAG"
+          (cd "$release_dir" && sha256sum -c SHA256SUMS.txt)
+          extraction=$(mktemp -d)
+          tar -xzf "$release_dir/$name.tar.gz" -C "$extraction"
+          QT_QPA_PLATFORM=offscreen "$extraction/$name/addiDisplay-linux" --version
+          BUILD
+
+      - name: Verify uploaded assets and publish the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          name="addiDisplay-$RELEASE_TAG-linux-x64.tar.gz"
+          release_dir="$PWD/out/release/$RELEASE_TAG"
+          notes_file="docs/releases/$RELEASE_TAG.md"
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft'); then
+            if [ "$draft" = false ]; then
+              echo "The release is already published."
+              exit 0
+            fi
+          else
+            title=$(sed -n '1s/^# //p' "$notes_file")
+            test -n "$title"
+            gh release create "$RELEASE_TAG" --verify-tag --draft --prerelease --latest=false \
+              --title "$title" --notes-file "$notes_file"
+          fi
+          existing=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
+          for asset in "$name" SHA256SUMS.txt; do
+            if ! grep -Fqx -- "$asset" <<< "$existing"; then
+              gh release upload "$RELEASE_TAG" "$release_dir/$asset"
+            fi
+          done
+          verification=$(mktemp -d)
+          gh release download "$RELEASE_TAG" --dir "$verification" --pattern "$name" --pattern SHA256SUMS.txt
+          cmp "$verification/SHA256SUMS.txt" "$release_dir/SHA256SUMS.txt"
+          (cd "$verification" && sha256sum -c SHA256SUMS.txt)
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false

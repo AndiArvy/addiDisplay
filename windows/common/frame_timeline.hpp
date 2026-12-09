@@ -16,7 +16,7 @@ public:
     std::uint64_t deadlineNs() const{return next_*1000000000ull/fps_;}
     std::uint64_t take(std::uint64_t elapsedNs){
         // Round deadline truncation up by less than one nanosecond.
-        auto slot=std::max(next_,(elapsedNs*fps_+fps_-1)/1000000000ull);
+        auto slot=std::max<std::uint64_t>(next_,(elapsedNs*fps_+fps_-1)/1000000000ull);
         next_=slot+1;
         return slot*1000000ull/fps_;
     }
