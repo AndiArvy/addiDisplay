@@ -121,7 +121,8 @@ Windows screenshots use synthetic device names, connection states, and performan
 - Under Android **Settings > Display**, choose the resolution and target frame rate, then select **Apply changes**. Android fits the streamed image to the window while preserving its aspect ratio.
 - Under **Settings > Overlay**, choose **Off**, **FPS only**, or **Details**. The counter shows the FPS measured by Android renderer callbacks and can include repeated images. Details also show the target FPS, resolution, codec, and connection method. Adjust the floating button’s size and opacity in the same section. Drag the button during streaming to move it, or use **Reset control position** to return it to the top-right corner.
 - Choose **System**, **Light**, or **Dark** from **Settings > Appearance > Theme** on Android or the theme menu at the bottom of the Windows sidebar.
-- Enable **Settings > Touch input** on Windows and choose **Windows Touch (driver-free)** for native touch on the interactive desktop. **HID Touchscreen** also delivers native touch and requires the touchscreen driver. [Touch testing guide](docs/native-touch-testing.md)
+- Enable **Settings > Touch input** on Windows. Choose **Windows Touch** for multitouch or **Pointer** to click and drag with one finger. [Touch testing guide](docs/native-touch-testing.md)
+- Minimize addiDisplay to the system tray to keep streaming. Use **Open addiDisplay** in the tray menu to restore the window. Closing the window while streaming offers **Close and stop streaming**, **Minimize to tray**, and **Cancel**.
 
 ## Troubleshooting
 
@@ -135,7 +136,7 @@ On Windows, open **Diagnostics**, select your connection method, and click **Run
 | Windows is waiting for a USB device | Confirm the cable supports data. Unlock Android, approve the accessory or debugging prompt, and check [USB compatibility](docs/usb-vivo-2026-11-19.md). |
 | Android cannot find the PC over Wi-Fi | Select Wi-Fi in both apps, check the local network, and scan the PC’s QR. Use the [network and firewall guide](docs/wifi-0.7.0.md#first-test) if pairing stalls. |
 | A display mode fails to start | Choose a lower resolution or frame rate. Run **Diagnostics > Run checks** on Windows or **Need help?** on Android to check HEVC support. |
-| The HID touchscreen reports Code 52 | Choose **Windows Touch (driver-free)** for interactive desktop input, or follow the [HID troubleshooting steps](docs/native-touch-testing.md). |
+| Windows touch or pointer input is interrupted | Return to the interactive Windows desktop and reconnect the stream. [Touch testing guide](docs/native-touch-testing.md) |
 
 When [reporting an issue](https://github.com/AndiArvy/addiDisplay/issues), include the app versions, Android model, connection method, and steps to reproduce. Review raw session logs for private data before sharing them.
 

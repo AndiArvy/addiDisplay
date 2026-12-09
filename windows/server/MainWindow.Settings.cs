@@ -32,8 +32,7 @@ public partial class MainWindow
     }
 
     private DriverStatus displayDriver = new(DriverState.Unchecked, "Creates the virtual display in Windows.");
-    private DriverStatus hidDriver = new(DriverState.Unchecked, "");
-    private bool refreshingSettings, refreshingHid, confirmingSetup;
+    private bool refreshingSettings, confirmingSetup;
     private string? setupOperation;
     private DispatcherTimer? toastTimer;
     private bool pairingCredentialsSaved;
@@ -46,10 +45,7 @@ public partial class MainWindow
         {
             displayDriver = displayDriver with { State = DriverState.Checking };
             UpdateButtons();
-            var display = CheckDriverAsync(touch: false);
-            var hid = RefreshHidAsync();
-            displayDriver = await display;
-            await hid;
+            displayDriver = await CheckDisplayDriverAsync();
         }
         finally
         {
@@ -63,45 +59,26 @@ public partial class MainWindow
         }
     }
 
-    private async Task RefreshHidAsync()
+    private async Task<DriverStatus> CheckDisplayDriverAsync()
     {
-        if (refreshingHid || !settings.NativeTouch || TouchMethod.SelectedIndex != 1) return;
-        refreshingHid = true;
-        hidDriver = hidDriver with { State = DriverState.Checking };
-        UpdateSettingsControls();
-        try { hidDriver = await CheckDriverAsync(touch: true); }
-        finally
-        {
-            refreshingHid = false;
-            if (!closing) UpdateSettingsControls();
-        }
-    }
-
-    private async Task<DriverStatus> CheckDriverAsync(bool touch)
-    {
-        string inf = touch ? "AddiTouch.inf" : "AddiDisplay.inf";
-        string driverClass = touch ? "HIDClass" : "Display";
-        var packageTask = ReadDriverPackageAsync(driverClass, inf);
+        const string inf = "AddiDisplay.inf";
+        var packageTask = ReadDriverPackageAsync("Display", inf);
         string? output = null;
         try
         {
-            var hostStatus = await RunAsync(HostExecutable(), [touch ? "--touch-status" : "--display-status"]);
+            var hostStatus = await RunAsync(HostExecutable(), ["--display-status"]);
             if (hostStatus.Code == 0) output = hostStatus.Output.Trim();
         }
         catch (Exception error) { SessionLog.Write("Driver interface check: " + error.Message); }
         var package = await packageTask;
-        if (output == (touch ? "Touch: Windows found the native touch driver interface." : "ready"))
+        if (output == "ready")
         {
-            Version? bundled = ReadBundledVersion(Path.Combine(root, touch ? "touch-driver" : "driver", inf));
+            Version? bundled = ReadBundledVersion(Path.Combine(root, "driver", inf));
             bool update = bundled != null && package.Version != null && bundled > package.Version;
             string detail = update ? $"The bundle contains driver {bundled}." : "Windows exposes the driver interface.";
             return new(update ? DriverState.UpdateAvailable : DriverState.Installed, detail, package.Version);
         }
-        if (touch && output?.StartsWith("Touch: ", StringComparison.Ordinal) == true &&
-            output != "Touch: Windows could not check the native touch driver." &&
-            output != "Touch: Install the native touch driver from Settings.")
-            return new(DriverState.Error, output[7..], package.Version);
-        if (output == (touch ? "Touch: Install the native touch driver from Settings." : "unavailable"))
+        if (output == "unavailable")
         {
             if (package.Found) return new(DriverState.Error, "The driver package is in Windows, but its interface is unavailable.", package.Version);
             if (package.Checked) return new(DriverState.NotInstalled, "Windows does not have the addiDisplay driver package.");
@@ -155,7 +132,6 @@ public partial class MainWindow
 
     private void UpdateSettingsControls()
     {
-        bool hid = settings.NativeTouch && TouchMethod.SelectedIndex == 1;
         bool streaming = connectionState == ConnectionState.Streaming;
         UsbServerToggle.IsEnabled = !busy && usbStateKnown;
         UsbServerToggle.IsChecked = usbStateKnown && usbEnabled;
@@ -180,15 +156,8 @@ public partial class MainWindow
         NativeTouch.IsChecked = TouchQuick.IsChecked = settings.NativeTouch;
         TouchMethod.IsEnabled = !busy && settings.NativeTouch;
         TouchOptions.Visibility = settings.NativeTouch ? Visibility.Visible : Visibility.Collapsed;
-        HidDriverRow.Visibility = hid ? Visibility.Visible : Visibility.Collapsed;
-        InstallTouchButton.IsEnabled = !busy && !refreshingHid;
-        InstallTouchLabel.Text = DriverAction(hidDriver, "touch driver");
-        AutomationProperties.SetName(InstallTouchButton, InstallTouchLabel.Text);
-        HidDriverStatus.Text = hidDriver.State is DriverState.Unchecked or DriverState.Checking or DriverState.NotInstalled
-            ? hidDriver.Label : $"{hidDriver.Label}. {DriverDetails(hidDriver)}";
-        HidDriverStatus.SetResourceReference(TextBlock.ForegroundProperty, hidDriver.Tone);
-        TouchMethodDetail.Text = hid ? "Requires the HID driver and running addiDisplay as administrator."
-            : "Sends touch to the interactive Windows desktop.";
+        TouchMethodDetail.Text = settings.UsesPointer ? "Use one finger to click and drag with the mouse pointer."
+            : "Send multitouch to the Windows desktop.";
     }
 
     private static string DriverDetails(DriverStatus status) =>
@@ -202,11 +171,11 @@ public partial class MainWindow
         _ => $"Install or repair {name}"
     };
 
-    private bool ConfirmSetup(string title, string description, string action, bool danger = false, ComboBox? devicePicker = null)
+    private Window CreateConfirmationWindow(string title, double width)
     {
         var dialog = new Window
         {
-            Owner = this, Title = title, Width = 440, SizeToContent = SizeToContent.Height,
+            Owner = this, Title = title, Width = width, SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
             ShowInTaskbar = false, Icon = Icon
         };
@@ -214,6 +183,12 @@ public partial class MainWindow
         dialog.Style = (Style)FindResource(typeof(Window));
         dialog.SetResourceReference(BackgroundProperty, "Card");
         dialog.SourceInitialized += (_, _) => ApplyCaption(dialog);
+        return dialog;
+    }
+
+    private bool ConfirmSetup(string title, string description, string action, bool danger = false, ComboBox? devicePicker = null)
+    {
+        var dialog = CreateConfirmationWindow(title, 440);
         var body = new StackPanel { Margin = new Thickness(24) };
         body.Children.Add(new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap });
         if (devicePicker != null)

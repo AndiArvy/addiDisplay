@@ -28,7 +28,10 @@ public record SavedSettings(string? Serial = null, string Resolution = "native",
     string Transport = "usb", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quality = null,
     bool AllowPublicWifi = false,
     Dictionary<string, DisplayPreferences>? Profiles = null, bool NativeTouch = false, string? TouchMethod = null,
-    string Theme = "dark");
+    string Theme = "dark")
+{
+    internal bool UsesPointer => TouchMethod is "pointer" or "hid" || (TouchMethod == null && NativeTouch);
+}
 
 public partial class MainWindow : Window
 {
@@ -69,6 +72,7 @@ public partial class MainWindow : Window
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         RestoreWindow();
         SourceInitialized += (_, _) => InitializeTitleBar();
+        InitializeTray();
 
         try { if (File.Exists(settingsPath)) settings = JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(settingsPath)) ?? new(); }
         catch (Exception error) { SessionLog.Write("Settings: " + error.Message); }
@@ -77,7 +81,7 @@ public partial class MainWindow : Window
         if (Methods.Contains(settings.Transport))
             profiles.TryAdd(settings.Transport, new(settings.Serial, settings.Resolution, settings.Fps, settings.Quality));
         WifiPublicAccess.IsChecked = settings.AllowPublicWifi;
-        TouchMethod.SelectedIndex = settings.TouchMethod switch { "hid" => 1, "windows" => 0, _ => settings.NativeTouch ? 1 : 0 };
+        TouchMethod.SelectedIndex = settings.UsesPointer ? 1 : 0;
         NativeTouch.IsChecked = settings.NativeTouch;
         TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "";
         pairingCredentialsSaved = File.Exists(WifiIdentity.StoragePath(SessionLog.DirectoryPath));
@@ -110,12 +114,14 @@ public partial class MainWindow : Window
         SyncDeviceCard();
         SetConnection(ConnectionState.Waiting);
 
-        Loaded += async (_, _) =>
+        Loaded += StartWindow;
+        async void StartWindow(object sender, RoutedEventArgs e)
         {
+            Loaded -= StartWindow;
             if (!File.Exists(settingsPath) && !args.Contains("--auto-start")) OpenConnectionGuide();
             watcher.Start();
             await RunConnectionAsync();
-        };
+        }
         watcher.Tick += async (_, _) => await WatchConnectionAsync();
         Closing += OnClosing;
     }
@@ -512,7 +518,7 @@ public partial class MainWindow : Window
         if (quality.Adaptive) args.AddRange(["--quality", "auto"]);
         if (IsUsb) args.AddRange(["--usb", "--usb-path", device!.Serial, "--resolution", mode.Key, "--fps", fps.ToString(), "--usb-auto"]);
         if (IsWifi) args.AddRange(["--port", "0", "--control"]);
-        if (settings.NativeTouch) args.Add(TouchMethod.SelectedIndex == 1 ? "--touch" : "--software-touch");
+        if (settings.NativeTouch) args.Add(settings.UsesPointer ? "--pointer-touch" : "--software-touch");
         foreach (var arg in args) info.ArgumentList.Add(arg);
 
         var ready = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -720,7 +726,7 @@ public partial class MainWindow : Window
         bool installed = await RunSetupAsync("Setting up the Windows display driver…", "install-display.ps1",
             $" -PackageDirectory \"{Path.Combine(root, "driver")}\"", async () =>
             {
-                displayDriver = await CheckDriverAsync(touch: false);
+                displayDriver = await CheckDisplayDriverAsync();
                 return ConfirmDriverReady(displayDriver, "Windows display driver is ready.");
             });
         if (installed) await RunConnectionAsync();
@@ -732,7 +738,7 @@ public partial class MainWindow : Window
         var next = settings with
         {
             NativeTouch = sender is ToggleButton toggle ? toggle.IsChecked == true : settings.NativeTouch,
-            TouchMethod = TouchMethod.SelectedIndex == 1 ? "hid" : "windows"
+            TouchMethod = TouchMethod.SelectedIndex == 1 ? "pointer" : "windows"
         };
         if (next == settings) return;
         bool wasEnabled = settings.NativeTouch;
@@ -741,21 +747,6 @@ public partial class MainWindow : Window
         TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "";
         UpdateButtons();
         if ((wasEnabled || settings.NativeTouch) && IsHostRunning && !paused) await RunConnectionAsync(replace: true);
-        if (SettingsPage.Visibility == Visibility.Visible) await RefreshHidAsync();
-    }
-
-    private async void InstallTouch_Click(object sender, RoutedEventArgs e)
-    {
-        if (busy || refreshingHid) return;
-        string title = InstallTouchLabel.Text;
-        if (!ConfirmSetup(title, "This stops the active stream and requires Windows administrator permission.", title)) return;
-        bool installed = await RunSetupAsync("Setting up the HID touchscreen driver…", "install-touch.ps1",
-            $" -PackageDirectory \"{Path.Combine(root, "touch-driver")}\"", async () =>
-            {
-                hidDriver = await CheckDriverAsync(touch: true);
-                return ConfirmDriverReady(hidDriver, "HID touchscreen driver is ready.");
-            });
-        if (installed) await RunConnectionAsync();
     }
 
     private static string ConfirmDriverReady(DriverStatus status, string success)
@@ -816,15 +807,9 @@ public partial class MainWindow : Window
             using var install = Process.Start(start) ?? throw new InvalidOperationException("The installer did not start.");
             await install.WaitForExitAsync();
             if (refreshUsb) await RefreshUsbStateAsync();
-            if (script == "install-touch.ps1" && install.ExitCode == 52)
-            {
-                hidDriver = await CheckDriverAsync(touch: true);
-                throw new InvalidOperationException("Windows blocked the HID touch driver signature (Code 52). See the touch test guide.");
-            }
             if (install.ExitCode != 0)
             {
-                if (script == "install-display.ps1") displayDriver = await CheckDriverAsync(touch: false);
-                if (script == "install-touch.ps1") hidDriver = await CheckDriverAsync(touch: true);
+                if (script == "install-display.ps1") displayDriver = await CheckDisplayDriverAsync();
                 throw new InvalidOperationException($"Windows setup exited with code {install.ExitCode}. Open session logs for the installer output.");
             }
             ShowToast(await verify());
@@ -867,6 +852,7 @@ public partial class MainWindow : Window
     {
         if (closing) return;
         e.Cancel = true;
+        if (!closeRequested && IsVisible && connectionState == ConnectionState.Streaming && !ConfirmStreamingClose()) return;
         closeRequested = true;
         if (busy) return;
         busy = true;
@@ -887,6 +873,7 @@ public partial class MainWindow : Window
             Status.Text = "Could not stop the connection. Open Diagnostics for details.";
             closeRequested = false;
             busy = false;
+            _ = Dispatcher.BeginInvoke(RestoreFromTray);
             UpdateButtons();
         }
     }

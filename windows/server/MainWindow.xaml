@@ -466,20 +466,9 @@
            </StackPanel>
           </HeaderedContentControl.Header>
           <ComboBox x:Name="TouchMethod" AutomationProperties.Name="Touch method" SelectionChanged="NativeTouchChanged" MinWidth="216">
-           <ComboBoxItem Content="Windows Touch (driver-free)"/>
-           <ComboBoxItem Content="HID Touchscreen"/>
+           <ComboBoxItem Content="Windows Touch"/>
+           <ComboBoxItem Content="Pointer"/>
           </ComboBox>
-         </HeaderedContentControl>
-         <HeaderedContentControl x:Name="HidDriverRow" Style="{StaticResource SettingRow}" Visibility="Collapsed">
-          <HeaderedContentControl.Header>
-           <StackPanel>
-            <TextBlock Text="HID touchscreen driver" FontWeight="SemiBold"/>
-            <TextBlock x:Name="HidDriverStatus" Text="Not checked" Style="{StaticResource Description}" Margin="0,4,0,0"/>
-           </StackPanel>
-          </HeaderedContentControl.Header>
-          <Button x:Name="InstallTouchButton" Click="InstallTouch_Click" AutomationProperties.Name="Install or repair touch driver" ToolTip="Requires administrator permission">
-           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource ShieldGlyph}"/><TextBlock x:Name="InstallTouchLabel" Text="Install touch driver"/></StackPanel>
-          </Button>
          </HeaderedContentControl>
         </StackPanel>
        </StackPanel>
@@ -573,7 +562,7 @@
        <TextBlock x:Name="AboutVersion" Style="{StaticResource Description}"/>
        <TextBlock Text="Extend your Windows desktop to Android over USB or encrypted local Wi-Fi." Margin="0,20,0,0"/>
        <TextBlock Text="Enable touch input in Windows Settings. The FPS overlay can be enabled in Android Settings." Style="{StaticResource Description}"/>
-       <TextBlock Text="Closing addiDisplay stops the active stream. Minimize the window to keep streaming." Style="{StaticResource Description}" Margin="0,16,0,0"/>
+       <TextBlock Text="Minimize to the system tray to keep streaming. Closing during a stream asks what to do." Style="{StaticResource Description}" Margin="0,16,0,0"/>
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>
        <TextBlock Text="Developer and support" Style="{StaticResource SectionTitle}"/>
