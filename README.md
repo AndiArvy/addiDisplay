@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview"><img src="https://img.shields.io/badge/Release-Development%20Preview-1260BC?style=for-the-badge&amp;logo=github" alt="Windows and Android development preview release"></a>
-  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview"><img src="https://img.shields.io/badge/Linux-USB%20Preview-1768C2?style=for-the-badge&amp;logo=linux" alt="Linux USB Accessory preview release"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview.2"><img src="https://img.shields.io/badge/Linux-USB%20Preview-1768C2?style=for-the-badge&amp;logo=linux" alt="Linux USB Accessory preview release"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-11%20x64-1768C2?style=for-the-badge" alt="Windows 11 x64"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Android-12%2B-2A7CBB?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Android 12 or later"></a>
   <a href="LICENSE">License</a>
@@ -32,8 +32,8 @@
 The Linux preview is built for Ubuntu 22.04 x86-64 and uses the existing Android app over USB Accessory. GNOME Wayland creates a virtual monitor for desktop extension. Xorg streams an active output.
 
 - Choose **Auto**, **NVIDIA NVENC P1/P3**, **VA-API**, or **x265** under **Dashboard → Display settings → Advanced display settings**.
-- Turn on touch under **Settings → Touch input**. **Pointer** supports one-finger tap and drag. Current source builds support up to ten simultaneous contacts with **Native touchscreen**. [Native touchscreen setup](docs/linux-usb.md#enable-touch-input)
-- Download the [Linux x64 archive](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-linux-preview/addiDisplay-v0.7.6-linux-preview-linux-x64.tar.gz) and [SHA-256 checksum](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-linux-preview/SHA256SUMS.txt), then follow the [Linux setup guide](docs/linux-usb.md).
+- Enable **Native touchscreen (multitouch)** under **Settings → Touch input** on GNOME Wayland. It uses `/dev/uinput` and supports up to ten simultaneous contacts. Two-finger input was verified over USB on Ubuntu 22.04 with the POCO Pad X1. **Pointer** is the Linux option for one-finger tap and drag. [Native touchscreen setup](docs/linux-usb.md#enable-touch-input)
+- Download the [Linux x64 archive](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-linux-preview.2/addiDisplay-v0.7.6-linux-preview.2-linux-x64.tar.gz) and [SHA-256 checksum](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-linux-preview.2/SHA256SUMS.txt), then follow the [Linux setup guide](docs/linux-usb.md).
 
 ## Requirements
 
@@ -56,7 +56,7 @@ For Windows and Android, open the [addiDisplay 0.7.6 Preview](https://github.com
 
 ### Install on Linux
 
-Extract the [Linux preview archive](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview). Follow the [runtime and USB setup steps](docs/linux-usb.md#install-the-linux-preview), then open the Android receiver and connect a data cable.
+Extract the archive from the Linux prerelease. Follow the runtime and USB setup steps, then open the Android receiver and connect a data cable. [Linux prerelease](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview.2) · [Linux setup guide](docs/linux-usb.md#install-the-linux-preview)
 
 ### Install on Windows
 
@@ -120,7 +120,7 @@ Windows screenshots use synthetic device names, connection states, and performan
 - Under Android **Settings > Display**, choose the resolution and target frame rate, then select **Apply changes**. Android fits the streamed image to the window while preserving its aspect ratio.
 - Under **Settings > Overlay**, choose **Off**, **FPS only**, or **Details**. Rendered FPS comes from Android renderer callbacks and can include repeated images. Details also show the target FPS, resolution, codec, and connection method. **Compact floating controls** and **Control button opacity** adjust the on-screen button.
 - Choose **System**, **Light**, or **Dark** from **Settings > Appearance > Theme** on Android or the theme menu at the bottom of the Windows sidebar.
-- To use the Android touchscreen as Windows touch input, enable **Settings > Touch input** on Windows and select **Windows Touch (driver-free)**. This works on the interactive Windows desktop. The HID option has separate setup requirements. [Touch testing guide](docs/native-touch-testing.md)
+- Enable **Settings > Touch input** on Windows and choose **Windows Touch (driver-free)** for native touch on the interactive desktop. **HID Touchscreen** also delivers native touch and requires the touchscreen driver. [Touch testing guide](docs/native-touch-testing.md)
 
 ## Troubleshooting
 
@@ -157,7 +157,7 @@ Install ripgrep and run `tools/test-wireless.ps1` for the TLS, QR, Java, and Win
 
 ## Project documentation
 
-- [0.7.6 Linux preview](docs/releases/v0.7.6-linux-preview.md) · [0.7.6 Windows and Android preview](docs/releases/v0.7.6-preview.md) · [0.7.5 preview](docs/releases/v0.7.5-preview.md) · [Earlier release notes](docs/releases/v0.7.3.md)
+- [0.7.6 Linux preview 2](docs/releases/v0.7.6-linux-preview.2.md) · [0.7.6 Linux preview](docs/releases/v0.7.6-linux-preview.md) · [0.7.6 Windows and Android preview](docs/releases/v0.7.6-preview.md) · [0.7.5 preview](docs/releases/v0.7.5-preview.md) · [Earlier release notes](docs/releases/v0.7.3.md)
 - [Project plan](PLAN.md) · [Protocol](docs/protocol.md) · [Driver status](docs/driver-status.md)
 - [Testing summary](docs/testing-summary-2026-10-30.md) · [Wi-Fi performance](docs/wifi-performance-2026-11-19.md) · [Development history](PROGRESS.md)
 

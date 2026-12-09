@@ -358,7 +358,8 @@ Window::Ui::Ui(Window* owner) : window(owner) {
     theme->setMenu(themeMenu);
     side->addWidget(theme);
     side->addSpacing(6);
-    version = label("v0.7.6", "metricLabel");
+    version = label("v" + QApplication::applicationVersion().section('-', 0, 0), "metricLabel");
+    version->setToolTip(QApplication::applicationVersion());
     version->setContentsMargins(12, 0, 0, 0);
     side->addWidget(version);
 
@@ -716,7 +717,7 @@ void Window::Ui::aboutPage(QVBoxLayout* layout) {
     image->setPixmap(QPixmap(":/logo.png").scaled(48, 48, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     about->addWidget(image);
     about->addWidget(label("addiDisplay", "deviceName"));
-    about->addWidget(label("v0.7.6 · Linux preview", "description"));
+    about->addWidget(label("v" + QApplication::applicationVersion(), "description"));
     about->addSpacing(12);
     about->addWidget(label("Send a Linux display to Android over a USB data cable.", nullptr, true));
     about->addWidget(label("Closing addiDisplay stops the stream. Minimize the window to keep streaming.", "description", true));

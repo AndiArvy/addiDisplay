@@ -1,5 +1,10 @@
 **addiDisplay progress log**
 
+**2026-12-09 - Linux Preview 2 release**
+
+- Updated the README, Linux setup guide, and release notes for `v0.7.6-linux-preview.2`. Documented native multitouch on GNOME Wayland, included the optional `uinput` access rule, and clarified the Windows native touch options. The Linux app reports the new preview version in About and on the command line.
+- Built a fresh Ubuntu 22.04 x86-64 Release configuration. CTest and all 3,781 protocol and touch checks passed. Verified 49 local documentation links, matching archive names, workflow YAML, packaging syntax, and the archive checksum. The extracted executable matched the build and reported the expected version. Hardware coverage is recorded in the native touch entry below.
+
 **2026-12-09 - Native Linux touchscreen on the live desktop**
 
 - Reproduced the previous Mutter D-Bus touch failure on Ubuntu 22.04 with GNOME Wayland. The compositor advertised touch after the first gesture, but a Wayland client on the virtual monitor received no contact events. Native touchscreen mode now registers a Linux `uinput` multitouch device, batches up to ten contact slots per event frame, and maps the device to the addiDisplay monitor by its Mutter monitor ID. Normal teardown removes the device and restores its GNOME output setting.

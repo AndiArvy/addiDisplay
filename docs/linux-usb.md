@@ -4,15 +4,15 @@ The Linux host uses the existing addiDisplay Android app and sends HEVC over And
 
 ## Install the Linux preview
 
-Download the Ubuntu 22.04 x86-64 archive and `SHA256SUMS.txt` from the [Linux preview release](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview). Verify the archive, install the runtime packages, and extract it.
+Download the Ubuntu 22.04 x86-64 archive and `SHA256SUMS.txt`. Verify the archive, install the runtime packages, and extract it. [Linux preview release](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview.2)
 
 ```sh
 sha256sum -c SHA256SUMS.txt
 sudo apt install libqt5widgets5 qtwayland5 libx11-xcb1 libxrandr2 libxcb1 \
   libswscale5 libavutil56 libavcodec58 libx265-199 libglib2.0-0 libudev1 \
   libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-pipewire
-tar -xzf addiDisplay-v0.7.6-linux-preview-linux-x64.tar.gz
-cd addiDisplay-v0.7.6-linux-preview-linux-x64
+tar -xzf addiDisplay-v0.7.6-linux-preview.2-linux-x64.tar.gz
+cd addiDisplay-v0.7.6-linux-preview.2-linux-x64
 ./addiDisplay-linux
 ```
 
@@ -75,7 +75,7 @@ With the GNOME Wayland virtual display selected, turn on **Settings → Touch in
 
 Choose **Pointer (tap and drag)** for mouse-like control with one finger or **Native touchscreen (multitouch)** for up to ten contacts. Both methods target the addiDisplay virtual monitor. Touch is off by default and requires an Android app that advertises native touch support. Xorg capture provides video.
 
-Current source builds use Linux's `uinput` device for native touch. If addiDisplay reports that it needs write access to `/dev/uinput`, install the optional rule from the source checkout, or use `70-addidisplay-touch.rules` from an archive that includes it.
+Native touch uses Linux's `uinput` device. If addiDisplay reports that it needs write access to `/dev/uinput`, install the optional rule. The commands below assume a source checkout. When installing from the extracted archive, use `70-addidisplay-touch.rules` in place of `linux/70-addidisplay-touch.rules`.
 
 ```sh
 sudo groupadd -f addidisplay-touch
