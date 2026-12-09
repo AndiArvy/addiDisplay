@@ -18,6 +18,14 @@ cd addiDisplay-v0.7.6-linux-preview.3-linux-x64
 
 If USB access is denied, install the [udev rule](#usb-access) from the extracted folder.
 
+## Theme and system tray
+
+In current source builds, choose **System** in the theme menu at the bottom of the sidebar to follow the desktop's light or dark preference. **Light** and **Dark** set the app's theme independently.
+
+When a stream is active, closing the window offers **Close and stop streaming**, **Minimize to tray**, and **Cancel**. The title bar's minimize button also sends addiDisplay to the tray. Use **Open addiDisplay** in the tray menu to restore the window. If the desktop has no tray, the dialog offers **Minimize** and the app stays in the usual window list.
+
+On GNOME, AppIndicator support supplies the system tray icon. [Ubuntu AppIndicator extension](https://github.com/ubuntu/gnome-shell-extension-appindicator)
+
 ## Build on Ubuntu 22.04
 
 ```sh

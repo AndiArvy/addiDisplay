@@ -10,6 +10,20 @@
 
 - Resolved 14 add/add conflicts from the interrupted pull. Used the published Windows and Android 0.7.6 snapshot to distinguish local Android controls and APK installation changes from the incoming Linux Preview 3 changes. Preserved both sets of changes and release records.
 - Windows CTest passed both the protocol and USB driver model suites. The Android debug app and instrumentation APK built successfully. Gradle reported that its optional analytics settings were inaccessible. The instrumentation suite was built without running it on a device.
+- Imported Linux commits `f628d9b` and `ae4331e` from the read-only checkout. Direct fetch failed the ownership check on the mounted Linux filesystem. A local Git bundle imported both original commits. Resolved the additional progress log conflict by retaining both histories.
+- Compared the merged Linux source and setup guide with the read-only checkout. Reviewed its CTest log, which recorded 3,781 passing protocol and touch checks. The Linux host was not rebuilt on Windows.
+
+**2026-12-09 - Linux streaming close dialog theme**
+
+- Reproduced light text on Qt's light background in the streaming close dialog. The dialog now uses the active addiDisplay card color for its background. Its text and buttons use the same theme as the main window.
+- Verified the painted background and text in Light and Dark, and verified System against the active GNOME dark preference through XWayland. The dialog tests used a simulated stream. Close, Cancel and minimize behavior, the Release build, CTest, and all 3,781 protocol and touch checks passed.
+
+**2026-12-09 - Linux system theme and background streaming**
+
+- Fixed **System** theme on Linux. GNOME reported `prefer-dark` while the Qt application palette stayed light. The app now follows GNOME's color preference and listens for changes. Other desktops use the XDG Settings portal with the Qt palette as a fallback. Explicit Light and Dark remain independent of the desktop.
+- Added a close confirmation during streaming with **Close and stop streaming**, **Minimize to tray**, and **Cancel**. The title bar's minimize button also hides the app in a supported system tray. **Open addiDisplay** restores the window and its previous maximized state. The app can still minimize normally on desktops without a tray.
+- Verified initial GNOME dark mode, live light and dark changes, explicit theme selection, the legacy GTK theme fallback, and XDG portal preference changes. Verified the close choices, idle close, minimized-window fallback without a tray, tray registration and restore on GNOME with both Qt XCB and Qt Wayland. Early XCB tests reopened the prior native window iconified. Recreating the minimized X11 surface at restore resolved that issue. Qt Wayland was tested using verified Ubuntu packages extracted into an ignored build folder after the configured APT mirror timed out.
+- With the POCO Pad X1 on USB Accessory, verified that the stream continued while hidden after both the close dialog and ordinary minimize. Restored the window twice from the real GNOME AppIndicator menu, observed 60 FPS while hidden, and confirmed explicit Close ended the session. This hardware run used XWayland. Ubuntu Release build, CTest, all 3,781 protocol and touch checks, and offscreen SIGTERM shutdown passed.
 
 **2026-12-09 - Linux Preview 3 layout and diagnostics**
 
