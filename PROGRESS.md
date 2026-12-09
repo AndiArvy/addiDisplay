@@ -6,6 +6,7 @@
 - Matched Dashboard, Settings, Diagnostics and About to the Windows cards, typography, transport controls, responsive breakpoints and support actions. Settings uses a touch switch and stacks controls at compact widths. Diagnostics has a shared transport selector, a live health card, timestamped expandable results for Linux connection checks, and separate copy and JSON export actions.
 - Verified all four Qt pages at 11 window widths from 640 to 1600 pixels in light and dark, at 100%, 150% and 200% scale, including DejaVu Sans fallback. Compared captures with the Windows references. Verified touch switch interaction and preference persistence, opening check results, rerunning checks, copying the summary and exporting matching JSON. The first export fixture accepted the default filename. Setting the dialog's filename field fixed the test. The UI fixture used an offscreen Qt session with no live stream.
 - Updated README, setup instructions and release notes for `v0.7.6-linux-preview.3`. A clean Ubuntu 22.04 Release build, CTest, 3,781 protocol and touch checks, 51 documentation links, archive checksum and extracted version passed.
+- Published the prerelease from tag commit `0c2da6e` with GitHub Actions run `48225971490`. Downloaded both public assets and verified their GitHub SHA-256 digests, the archive checksum, the embedded revision, the extracted app version and the public README. The offscreen X11 layout also passed the 11-width check with touch controls disabled.
 
 **2026-12-09 - Linux Preview 2 release**
 
