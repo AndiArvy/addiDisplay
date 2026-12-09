@@ -7,12 +7,13 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal class FloatingControl(activity: Activity, private val ui: DisplayUi,
                                private val prefs: SharedPreferences, private val container: FrameLayout) {
     companion object {
-        val sizes = 48..80
-        val opacities = 25..100
+        val sizes = 28..80
+        val opacities = 10..100
     }
 
     private val wasCompact = prefs.getBoolean("compactSettings", false)
@@ -70,24 +71,27 @@ internal class FloatingControl(activity: Activity, private val ui: DisplayUi,
             minOf(ui.dp(sizeDp), availableWidth, availableHeight) else ui.dp(sizeDp)
         val horizontalSpace = (availableWidth - size).coerceAtLeast(0)
         val verticalSpace = (availableHeight - size).coerceAtLeast(0)
-        val leftMargin = minOf(ui.dp(16), horizontalSpace / 2)
-        val topMargin = minOf(ui.dp(16), verticalSpace / 2)
-        travelX = horizontalSpace - 2 * leftMargin
-        travelY = verticalSpace - 2 * topMargin
+        val insetX = minOf(ui.dp(16), horizontalSpace / 2)
+        val insetY = minOf(ui.dp(16), verticalSpace / 2)
+        travelX = horizontalSpace - 2 * insetX
+        travelY = verticalSpace - 2 * insetY
+        val leftMargin = insetX + (horizontal * travelX).roundToInt()
+        val topMargin = insetY + (vertical * travelY).roundToInt()
         val params = button.layoutParams as FrameLayout.LayoutParams
+        // SurfaceView composes the overlay using its layout bounds.
         if (params.width != size || params.leftMargin != leftMargin || params.topMargin != topMargin)
             button.layoutParams = params.apply {
                 width = size; height = size
                 this.leftMargin = leftMargin; this.topMargin = topMargin
             }
-        positionButton()
+        ui.fitFloatingIcon(button, size)
     }
 
     fun resetPosition() {
         horizontal = 1f
         vertical = 0f
         savePosition()
-        positionButton()
+        layout()
     }
 
     private fun handleTouch(event: MotionEvent): Boolean {
@@ -111,7 +115,7 @@ internal class FloatingControl(activity: Activity, private val ui: DisplayUi,
                 if (touch.moving) {
                     if (travelX > 0) horizontal = (touch.horizontal + dx / travelX).coerceIn(0f, 1f)
                     if (travelY > 0) vertical = (touch.vertical + dy / travelY).coerceIn(0f, 1f)
-                    positionButton()
+                    layout()
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_UP -> {
@@ -123,7 +127,7 @@ internal class FloatingControl(activity: Activity, private val ui: DisplayUi,
                     if (cancelled) {
                         horizontal = touch.horizontal
                         vertical = touch.vertical
-                        positionButton()
+                        layout()
                     } else savePosition()
                     button.parent?.requestDisallowInterceptTouchEvent(false)
                     updateOpacity()
@@ -137,11 +141,6 @@ internal class FloatingControl(activity: Activity, private val ui: DisplayUi,
 
     private fun savePosition() {
         prefs.edit().putFloat("settingsControlX", horizontal).putFloat("settingsControlY", vertical).apply()
-    }
-
-    private fun positionButton() {
-        button.translationX = horizontal * travelX
-        button.translationY = vertical * travelY
     }
 
     private fun updateOpacity() {

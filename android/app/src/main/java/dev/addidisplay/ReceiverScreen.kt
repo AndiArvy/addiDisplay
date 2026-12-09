@@ -795,6 +795,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         val size = ui.dp(floating.sizeDp)
         val params = controlPreview.layoutParams
         if (params.width != size) controlPreview.layoutParams = params.apply { width = size; height = size }
+        ui.fitFloatingIcon(controlPreview, size)
         controlPreview.alpha = floating.opacity / 100f
     }
 
