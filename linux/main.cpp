@@ -31,8 +31,8 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, requestExit);
     std::signal(SIGTERM, requestExit);
     QTimer signalPoll;
-    QObject::connect(&signalPoll, &QTimer::timeout, &app, [&app] {
-        if (exitRequested) app.quit();
+    QObject::connect(&signalPoll, &QTimer::timeout, &app, [&window] {
+        if (exitRequested) window.shutdown();
     });
     signalPoll.start(100);
     return app.exec();
