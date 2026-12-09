@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-12-09 - Linux Preview 3 layout and diagnostics**
+
+- Fixed the clipped sidebar wordmark and USB accessory selector. The sidebar now reserves the styled text width, and the USB button measures its selected font before painting. Layout checks also found clipping in the capture-display and touch-method selectors. The Linux combo boxes now reserve space for their custom chevrons, and the dashboard display summary can wrap.
+- Matched Dashboard, Settings, Diagnostics and About to the Windows cards, typography, transport controls, responsive breakpoints and support actions. Settings uses a touch switch and stacks controls at compact widths. Diagnostics has a shared transport selector, a live health card, timestamped expandable results for Linux connection checks, and separate copy and JSON export actions.
+- Verified all four Qt pages at 11 window widths from 640 to 1600 pixels in light and dark, at 100%, 150% and 200% scale, including DejaVu Sans fallback. Compared captures with the Windows references. Verified touch switch interaction and preference persistence, opening check results, rerunning checks, copying the summary and exporting matching JSON. The first export fixture accepted the default filename. Setting the dialog's filename field fixed the test. The UI fixture used an offscreen Qt session with no live stream.
+- Updated README, setup instructions and release notes for `v0.7.6-linux-preview.3`. A clean Ubuntu 22.04 Release build, CTest, 3,781 protocol and touch checks, 51 documentation links, archive checksum and extracted version passed.
+
 **2026-12-09 - Linux Preview 2 release**
 
 - Updated the README, Linux setup guide, and release notes for `v0.7.6-linux-preview.2`. Documented native multitouch on GNOME Wayland, included the optional `uinput` access rule, and clarified the Windows native touch options. The Linux app reports the new preview version in About and on the command line.

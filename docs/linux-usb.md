@@ -4,15 +4,15 @@ The Linux host uses the existing addiDisplay Android app and sends HEVC over And
 
 ## Install the Linux preview
 
-Download the Ubuntu 22.04 x86-64 archive and `SHA256SUMS.txt`. Verify the archive, install the runtime packages, and extract it. [Linux preview release](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview.2)
+Download the Ubuntu 22.04 x86-64 archive and `SHA256SUMS.txt`. Verify the archive, install the runtime packages, and extract it. [Linux preview release](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview.3)
 
 ```sh
 sha256sum -c SHA256SUMS.txt
 sudo apt install libqt5widgets5 qtwayland5 libx11-xcb1 libxrandr2 libxcb1 \
   libswscale5 libavutil56 libavcodec58 libx265-199 libglib2.0-0 libudev1 \
   libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-pipewire
-tar -xzf addiDisplay-v0.7.6-linux-preview.2-linux-x64.tar.gz
-cd addiDisplay-v0.7.6-linux-preview.2-linux-x64
+tar -xzf addiDisplay-v0.7.6-linux-preview.3-linux-x64.tar.gz
+cd addiDisplay-v0.7.6-linux-preview.3-linux-x64
 ./addiDisplay-linux
 ```
 
@@ -39,6 +39,10 @@ sudo udevadm control --reload-rules
 ```
 
 The startup USB IDs cover the POCO/Xiaomi and Vivo models already recognized by the Windows package. Use **File transfer** on Android if the device does not appear. The direct USB connection itself uses the accessory bulk interface and works independently of USB debugging. To return to File transfer, pause auto-connect and reconnect the cable.
+
+## Check a connection
+
+Open **Diagnostics → Connection checks** and select **Run checks**. Each result expands to show the detected state or a setup step. The HEVC encoder and video checks show the active stream details once the Dashboard shows **Streaming**. Use **Copy diagnostic summary** or **Export diagnostic report** to save the last check results.
 
 ## Extend on GNOME Wayland
 

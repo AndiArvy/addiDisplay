@@ -6,13 +6,16 @@
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDebug>
 #include <QDesktopServices>
 #include <QFile>
+#include <QFontDatabase>
 #include <QGridLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QProcess>
 #include <QStandardPaths>
@@ -31,7 +34,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <array>
+#include <cerrno>
 #include <deque>
+#include <unistd.h>
 
 namespace addi::linux_host {
 namespace {
@@ -46,6 +51,10 @@ bool waylandSession() {
 }
 
 class ComboBox final : public QComboBox {
+public:
+    // The stylesheet's drop-down uses more space than Qt reserves in its size hints.
+    QSize sizeHint() const override { return QComboBox::sizeHint() + QSize(4, 0); }
+    QSize minimumSizeHint() const override { return QComboBox::minimumSizeHint() + QSize(4, 0); }
 protected:
     void paintEvent(QPaintEvent* event) override {
         QComboBox::paintEvent(event);
@@ -56,6 +65,33 @@ protected:
         const qreal y = height() / 2.0;
         painter.drawPolyline(QPolygonF{{QPointF(x - 3, y - 1), QPointF(x, y + 2), QPointF(x + 3, y - 1)}});
     }
+};
+
+class Switch final : public QCheckBox {
+public:
+    Switch() { setFixedSize(44, 24); }
+    void appearance(const QMap<QString, QString>& colors) {
+        accent_ = QColor(colors["Accent"]);
+        background_ = QColor(colors["ControlBg"]);
+        muted_ = QColor(colors["Muted"]);
+        on_ = QColor(colors["OnSwitch"]);
+        update();
+    }
+protected:
+    bool hitButton(const QPoint& point) const override { return rect().contains(point); }
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        if (!isEnabled()) p.setOpacity(0.55);
+        p.setPen(hasFocus() || isChecked() ? accent_ : muted_);
+        p.setBrush(isChecked() ? accent_ : background_);
+        p.drawRoundedRect(QRectF(1, 1, 42, 22), 11, 11);
+        p.setPen(Qt::NoPen);
+        p.setBrush(isChecked() ? on_ : muted_);
+        p.drawEllipse(QRectF(isChecked() ? 26 : 5, 5, 14, 14));
+    }
+private:
+    QColor accent_, background_, muted_, on_;
 };
 
 QLabel* label(const QString& value, const char* role = nullptr, bool wrap = false) {
@@ -89,17 +125,27 @@ void line(QVBoxLayout* layout) {
     layout->addWidget(rule);
 }
 
-QVBoxLayout* expand(QVBoxLayout* layout, const QString& title) {
+QVBoxLayout* expand(QVBoxLayout* layout, const QString& title, QLabel* status = nullptr) {
     auto* header = new QToolButton;
     header->setText(title);
     header->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     header->setCheckable(true);
     header->setArrowType(Qt::RightArrow);
     header->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
-    layout->addWidget(header);
+    if (status) {
+        header->setObjectName("checkTitle");
+        auto* row = new QHBoxLayout;
+        row->setSpacing(6);
+        row->addWidget(header);
+        row->addWidget(status);
+        row->addStretch();
+        layout->addLayout(row);
+    } else {
+        layout->addWidget(header);
+    }
     auto* body = new QWidget;
     auto* inner = new QVBoxLayout(body);
-    inner->setContentsMargins(0, 0, 0, 0);
+    inner->setContentsMargins(status ? 20 : 0, 0, 0, status ? 4 : 0);
     layout->addWidget(body);
     body->hide();
     QObject::connect(header, &QToolButton::toggled, body, [header, body](bool open) {
@@ -109,15 +155,43 @@ QVBoxLayout* expand(QVBoxLayout* layout, const QString& title) {
     return inner;
 }
 
-void row(QVBoxLayout* layout, const QString& title, const QString& description, QWidget* action) {
+QBoxLayout* row(QVBoxLayout* layout, const QString& title, const QString& description, QWidget* action,
+                QLabel* status = nullptr) {
     line(layout);
-    auto* columns = new QHBoxLayout;
+    auto* columns = new QBoxLayout(QBoxLayout::LeftToRight);
+    columns->setContentsMargins(0, 4, 0, 4);
+    columns->setSpacing(10);
     auto* text = new QVBoxLayout;
-    text->addWidget(label(title, "rowTitle"));
+    text->setSpacing(4);
+    text->addWidget(label(title, "rowTitle", true));
+    if (status) text->addWidget(status);
     text->addWidget(label(description, "description", true));
     columns->addLayout(text, 1);
-    columns->addWidget(action, 0, Qt::AlignVCenter);
+    columns->addWidget(action);
     layout->addLayout(columns);
+    return columns;
+}
+
+QWidget* transportSelector(const QString& name) {
+    auto* selector = new QWidget;
+    selector->setObjectName("selector");
+    selector->setAccessibleName(name);
+    selector->setMaximumWidth(384);
+    auto* options = new QHBoxLayout(selector);
+    options->setContentsMargins(4, 4, 4, 4);
+    options->setSpacing(2);
+    const std::array<QString, 3> methods{"USB accessory", "ADB", "Wi-Fi"};
+    for (const auto& method : methods) {
+        const bool supported = method == "USB accessory";
+        auto* item = button(method, "transport");
+        item->setCheckable(true);
+        item->setAutoExclusive(true);
+        item->setChecked(supported);
+        item->setEnabled(supported);
+        item->setToolTip(supported ? "Direct USB cable connection." : "Unavailable in the Linux USB Accessory preview");
+        options->addWidget(item, 1);
+    }
+    return selector;
 }
 
 QMap<QString, QString> readTheme(bool dark) {
@@ -187,6 +261,19 @@ QIcon icon(const QString& name, const QColor& color, const QColor& accent = {}, 
         p.drawArc(QRectF(4, 8, 12, 12), 49 * 16, 82 * 16);
         p.drawArc(QRectF(7, 11, 6, 6), 50 * 16, 80 * 16);
         p.drawPoint(10, 15);
+    } else if (name == "Dark") {
+        QPainterPath moon, inset;
+        moon.addEllipse(QRectF(3, 3, 14, 14));
+        inset.addEllipse(QRectF(8, 1, 13, 13));
+        p.drawPath(moon.subtracted(inset));
+    } else if (name == "Light") {
+        p.drawEllipse(QPointF(10, 10), 4, 4);
+        for (int i = 0; i < 8; ++i) {
+            p.drawLine(10, 2, 10, 4);
+            p.translate(10, 10);
+            p.rotate(45);
+            p.translate(-10, -10);
+        }
     }
     return QIcon(pixmap);
 }
@@ -264,6 +351,11 @@ QString phaseLabel(Phase phase) {
 }
 
 const std::array<QString, 4> pages{"Dashboard", "Settings", "Diagnostics", "About"};
+
+struct CheckResult {
+    QString title, status, detail;
+    const char* tone = "neutral";
+};
 }
 
 struct Window::Ui {
@@ -279,20 +371,23 @@ struct Window::Ui {
     QLabel *qualityValue = nullptr, *bandwidthValue = nullptr, *qualityHint = nullptr, *encoder = nullptr;
     QLabel *performanceState = nullptr, *sent = nullptr, *target = nullptr, *latency = nullptr, *mbps = nullptr, *activeTarget = nullptr;
     QLabel *displaySetup = nullptr;
-    QLabel *health = nullptr, *checks = nullptr, *usbSetupState = nullptr;
+    QLabel *healthIcon = nullptr, *health = nullptr, *healthDetail = nullptr, *healthComponents = nullptr, *healthError = nullptr;
+    QLabel *checks = nullptr, *checkTime = nullptr, *sessionState = nullptr, *reportFeedback = nullptr, *usbSetupState = nullptr;
     QLabel *touchState = nullptr;
     QComboBox *encoderSelect = nullptr, *resolution = nullptr, *frameRate = nullptr, *devices = nullptr, *outputs = nullptr;
     QComboBox *touchMethod = nullptr;
-    QCheckBox *touchQuick = nullptr, *touchSettings = nullptr;
+    Switch *touchQuick = nullptr, *touchSettings = nullptr;
     QSlider *quality = nullptr, *bandwidth = nullptr;
     QPushButton *start = nullptr, *pause = nullptr, *apply = nullptr, *theme = nullptr;
+    QPushButton *copyReport = nullptr, *exportReport = nullptr;
     std::array<QPushButton*, 4> nav{};
-    std::array<QPushButton*, 3> transports{};
+    std::array<QBoxLayout*, 5> settingRows{};
     std::array<Graph*, 3> graphs{};
     QStackedWidget* stack = nullptr;
     QGridLayout* dashboard = nullptr;
     QBoxLayout* actions = nullptr;
-    QWidget* connectionActions = nullptr;
+    QVBoxLayout *body = nullptr, *hero = nullptr, *checkResults = nullptr;
+    QWidget *errorDetails = nullptr, *touchOptions = nullptr;
     QString themeChoice;
     QString lastReport;
     Status current;
@@ -333,7 +428,19 @@ Window::Ui::Ui(Window* owner) : window(owner) {
     identity->setContentsMargins(6, 0, 0, 0);
     identity->setSpacing(9);
     auto* logo = new QLabel;
-    logo->setPixmap(QPixmap(":/logo.png").scaled(32, 32, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    QPixmap mark(32, 32);
+    mark.fill(Qt::transparent);
+    {
+        QPainter p(&mark);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        QPainterPath mask;
+        mask.addRoundedRect(QRectF(0, 0, 32, 32), 8, 8);
+        p.setClipPath(mask);
+        p.drawPixmap(mark.rect(), QPixmap(":/logo.png"));
+    }
+    logo->setPixmap(mark);
+    logo->setToolTip("addiDisplay");
     identity->addWidget(logo);
     brand = label("addiDisplay", "brand");
     identity->addWidget(brand, 1);
@@ -352,9 +459,14 @@ Window::Ui::Ui(Window* owner) : window(owner) {
     }
     theme = button("Theme", "nav");
     theme->setAccessibleName("Choose theme");
+    theme->setToolTip("Choose theme");
+    theme->setIconSize(QSize(20, 20));
     auto* themeMenu = new QMenu(theme);
-    for (const auto* choice : {"Light", "Dark", "System"})
-        QObject::connect(themeMenu->addAction(choice), &QAction::triggered, window, [this, choice] { setTheme(choice); });
+    for (const auto* choice : {"Light", "Dark", "System"}) {
+        auto* action = themeMenu->addAction(choice);
+        action->setCheckable(true);
+        QObject::connect(action, &QAction::triggered, window, [this, choice] { setTheme(choice); });
+    }
     theme->setMenu(themeMenu);
     side->addWidget(theme);
     side->addSpacing(6);
@@ -366,9 +478,8 @@ Window::Ui::Ui(Window* owner) : window(owner) {
     auto* area = new QWidget;
     area->setObjectName("main");
     shell->addWidget(area, 1);
-    auto* body = new QVBoxLayout(area);
-    body->setContentsMargins(24, 27, 24, 12);
-    body->setSpacing(16);
+    body = new QVBoxLayout(area);
+    body->setSpacing(18);
     pageTitle = label("Dashboard", "pageTitle");
     body->addWidget(pageTitle);
     stack = new QStackedWidget;
@@ -414,7 +525,7 @@ Window::Ui::Ui(Window* owner) : window(owner) {
 }
 
 void Window::Ui::dashboardPage(QVBoxLayout* layout) {
-    auto* hero = card(layout, 24);
+    hero = card(layout, 24);
     auto* top = new QHBoxLayout;
     top->setSpacing(16);
     deviceImage = new QWidget;
@@ -429,9 +540,9 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
 
     auto* heading = new QVBoxLayout;
     heading->setSpacing(3);
-    badge = label({}, "badge");
+    badge = label({}, "badge", true);
     device = label("Android device", "deviceName", true);
-    summary = label("USB accessory", "description");
+    summary = label("USB accessory", "description", true);
     heading->addWidget(badge);
     heading->addWidget(device);
     heading->addWidget(summary);
@@ -442,33 +553,20 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     hero->addLayout(top);
 
     statusText = label({}, "description", true);
+    hero->addSpacing(4);
     hero->addWidget(statusText);
-    hero->addSpacing(5);
+    hero->addSpacing(6);
     line(hero);
+    hero->addSpacing(4);
 
     actions = new QBoxLayout(QBoxLayout::LeftToRight);
     auto* connection = new QVBoxLayout;
     connection->setSpacing(5);
     connection->addWidget(label("Connection method", "description"));
-    auto* selector = new QWidget;
-    selector->setObjectName("selector");
-    selector->setMaximumWidth(384);
-    auto* options = new QHBoxLayout(selector);
-    options->setContentsMargins(4, 4, 4, 4);
-    const std::array<QString, 3> methods{"USB accessory", "ADB", "Wi-Fi"};
-    for (int i = 0; i < 3; ++i) {
-        transports[i] = button(methods[i], "transport");
-        transports[i]->setCheckable(true);
-        transports[i]->setChecked(i == 0);
-        transports[i]->setEnabled(i == 0);
-        if (i != 0) transports[i]->setToolTip("Unavailable in the Linux USB Accessory preview");
-        if (i == 0) QObject::connect(transports[i], &QPushButton::clicked, window, [this] { transports[0]->setChecked(true); });
-        options->addWidget(transports[i], 1);
-    }
-    connection->addWidget(selector);
+    connection->addWidget(transportSelector("Connection method"));
     actions->addLayout(connection, 1);
 
-    connectionActions = new QWidget;
+    auto* connectionActions = new QWidget;
     auto* buttons = new QHBoxLayout(connectionActions);
     buttons->setContentsMargins(0, 0, 0, 0);
     start = button("Connect", "primary");
@@ -575,9 +673,14 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     QObject::connect(encoderSelect, QOverload<int>::of(&QComboBox::activated), window, [this] { changed(); });
     encoder = label("No active encoder", "description", true);
     advanced->addWidget(encoder);
-    touchQuick = new QCheckBox("Enable touch input");
+    auto* touchRow = new QHBoxLayout;
+    touchRow->addWidget(label("Touch input", "description"), 1);
+    touchQuick = new Switch;
+    touchQuick->setAccessibleName("Enable touch input");
+    touchQuick->setToolTip("Changing touch input restarts an active stream.");
     touchQuick->setChecked(prefs.value("touch", false).toBool());
-    advanced->addWidget(touchQuick);
+    touchRow->addWidget(touchQuick);
+    advanced->addLayout(touchRow);
     QObject::connect(touchQuick, &QCheckBox::clicked, window, [this](bool enabled) { setTouch(enabled); });
 
     auto* performance = card(nullptr);
@@ -625,20 +728,24 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
 void Window::Ui::settingsPage(QVBoxLayout* layout) {
     auto* connection = card(layout);
     connection->addWidget(label("Connection", "sectionTitle"));
-    usbSetupState = label("USB Accessory", "description", true);
+    usbSetupState = label({}, "settingStatus", true);
     auto* setup = button("Connection guide");
-    row(connection, "USB accessory service", "Android Open Accessory over a direct USB data cable.", setup);
-    connection->addWidget(usbSetupState);
+    settingRows[0] = row(connection, "USB accessory", "Connect a supported Android device over a USB data cable.", setup, usbSetupState);
     QObject::connect(setup, &QPushButton::clicked, window, [this] { showPage(2); runChecks(); });
+    auto* compatibility = expand(connection, "USB compatibility and file transfer");
+    compatibility->addWidget(label("If the device is missing, select File transfer on Android and check USB access in Diagnostics. "
+                                   "Pause auto-connect and reconnect the cable to return to file transfer.", "description", true));
 
     auto* display = card(layout);
     display->addWidget(label("Linux display", "sectionTitle"));
     outputs = new ComboBox;
     outputs->setAccessibleName("Capture display");
     outputs->setMinimumWidth(140);
-    row(display, "Capture display", "Choose which display to send to Android.", outputs);
     displaySetup = label({}, "description", true);
-    display->addWidget(displaySetup);
+    settingRows[1] = row(display, "Capture display", "Choose which display to send to Android.", outputs);
+    auto* arrange = button("Arrange displays");
+    settingRows[2] = row(display, "Display arrangement", "Position your monitors in the desktop display settings.", arrange, displaySetup);
+    QObject::connect(arrange, &QPushButton::clicked, window, [this] { arrangeDisplays(); });
     QObject::connect(outputs, QOverload<int>::of(&QComboBox::activated), window, [this] {
         prefs.setValue(waylandSession() ? "waylandOutput" : "x11Output", outputs->currentData());
         if (current.phase != Phase::paused) connectUsb();
@@ -646,21 +753,25 @@ void Window::Ui::settingsPage(QVBoxLayout* layout) {
 
     auto* input = card(layout);
     input->addWidget(label("Touch input", "sectionTitle"));
-    touchSettings = new QCheckBox;
+    touchSettings = new Switch;
     touchSettings->setAccessibleName("Enable touch input");
     touchSettings->setChecked(touchQuick->isChecked());
-    row(input, "Enable touch input", "Control the virtual display from Android. Changing this restarts the stream.", touchSettings);
+    settingRows[3] = row(input, "Enable touch input", "Control the virtual display from Android. Changing this restarts the stream.", touchSettings);
+    touchOptions = new QWidget;
+    input->addWidget(touchOptions);
+    auto* options = new QVBoxLayout(touchOptions);
+    options->setContentsMargins(0, 0, 0, 0);
     touchMethod = new ComboBox;
     touchMethod->setAccessibleName("Touch method");
     touchMethod->addItem("Pointer (tap and drag)", "pointer");
     touchMethod->addItem("Native touchscreen (multitouch)", "native");
     touchMethod->setCurrentIndex(std::max(0, touchMethod->findData(prefs.value("touchMethod", "pointer"))));
-    row(input, "Touch method", "Use Pointer for mouse-like controls, or Native touchscreen for multiple fingers.", touchMethod);
+    settingRows[4] = row(options, "Touch method", "Use Pointer for tap and drag, or Native touchscreen for multitouch.", touchMethod);
     QObject::connect(touchMethod, QOverload<int>::of(&QComboBox::activated), window, [this] {
         prefs.setValue("touchMethod", touchMethod->currentData());
         if (touchSettings->isChecked() && current.phase != Phase::paused) connectUsb();
     });
-    touchState = label({}, "description", true);
+    touchState = label({}, "settingStatus", true);
     input->addWidget(touchState);
     QObject::connect(touchSettings, &QCheckBox::clicked, window, [this](bool enabled) { setTouch(enabled); });
 }
@@ -668,65 +779,106 @@ void Window::Ui::settingsPage(QVBoxLayout* layout) {
 void Window::Ui::diagnosticsPage(QVBoxLayout* layout) {
     auto* connection = card(layout);
     connection->addWidget(label("Connection health", "sectionTitle"));
-    health = label({}, "description", true);
-    connection->addWidget(health);
+    connection->addSpacing(6);
+    auto* state = new QHBoxLayout;
+    healthIcon = label("ⓘ", "healthIcon");
+    state->addWidget(healthIcon);
+    health = label({}, "healthState", true);
+    state->addWidget(health, 1);
+    connection->addLayout(state);
+    healthDetail = label({}, "description", true);
+    connection->addWidget(healthDetail);
+    healthComponents = label({}, "description", true);
+    healthComponents->hide();
+    connection->addWidget(healthComponents);
+    errorDetails = new QWidget;
+    auto* error = new QVBoxLayout(errorDetails);
+    error->setContentsMargins(0, 0, 0, 0);
+    healthError = label({}, "description", true);
+    expand(error, "Connection details")->addWidget(healthError);
+    errorDetails->hide();
+    connection->addWidget(errorDetails);
+
     auto* diagnostics = card(layout);
     diagnostics->addWidget(label("Connection checks", "sectionTitle"));
+    diagnostics->addSpacing(4);
     diagnostics->addWidget(label("Connection method", "description"));
-    auto* method = button("USB accessory", "selected");
-    method->setAccessibleName("USB accessory");
-    diagnostics->addWidget(method, 0, Qt::AlignLeft);
+    diagnostics->addWidget(transportSelector("Diagnostic connection method"));
     auto* buttons = new QHBoxLayout;
     auto* run = button("Run checks", "primary");
     auto* setup = button("Go to connection setup");
     buttons->addWidget(run);
     buttons->addWidget(setup);
     buttons->addStretch();
+    diagnostics->addSpacing(4);
     diagnostics->addLayout(buttons);
-    checks = label("Run checks for USB access and X11 capture.", "description", true);
+    diagnostics->addSpacing(4);
+    checks = label("Run checks for USB access, the display session and the video stream.", "description", true);
     diagnostics->addWidget(checks);
+    checkTime = label({}, "description", true);
+    checkTime->hide();
+    diagnostics->addWidget(checkTime);
+    checkResults = new QVBoxLayout;
+    checkResults->setSpacing(0);
+    diagnostics->addLayout(checkResults);
     QObject::connect(run, &QPushButton::clicked, window, [this] { runChecks(); });
     QObject::connect(setup, &QPushButton::clicked, window, [this] { showPage(0); });
 
     auto* data = card(layout);
     data->addWidget(label("Troubleshooting data", "sectionTitle"));
-    auto* copy = button("Copy diagnostic summary");
-    auto* save = button("Export diagnostic report");
-    data->addWidget(copy, 0, Qt::AlignLeft);
-    data->addWidget(save, 0, Qt::AlignLeft);
-    QObject::connect(copy, &QPushButton::clicked, window, [this] {
-        runChecks();
+    sessionState = label({}, "rowTitle", true);
+    data->addWidget(sessionState);
+    data->addWidget(label("The report contains the last connection check results.", "description", true));
+    auto* reportActions = new QHBoxLayout;
+    copyReport = button("Copy diagnostic summary");
+    exportReport = button("Export diagnostic report");
+    copyReport->setEnabled(false);
+    exportReport->setEnabled(false);
+    reportActions->addWidget(copyReport);
+    reportActions->addWidget(exportReport);
+    reportActions->addStretch();
+    data->addSpacing(4);
+    data->addLayout(reportActions);
+    reportFeedback = label({}, "description", true);
+    reportFeedback->hide();
+    data->addWidget(reportFeedback);
+    QObject::connect(copyReport, &QPushButton::clicked, window, [this] {
         QApplication::clipboard()->setText(lastReport);
+        reportFeedback->setText("Diagnostic summary copied.");
+        reportFeedback->show();
     });
-    QObject::connect(save, &QPushButton::clicked, window, [this] {
-        runChecks();
+    QObject::connect(exportReport, &QPushButton::clicked, window, [this] {
         const auto path = QFileDialog::getSaveFileName(window, "Export diagnostic report",
                                                       "addidisplay-linux.json", "JSON (*.json)");
         if (path.isEmpty()) return;
         QSaveFile file(path);
         const auto data = QJsonDocument(QJsonObject{{"connection", "USB accessory"},
                                                    {"host", "Linux"}, {"checks", lastReport}}).toJson();
-        if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
-            checks->setText(lastReport + "\nExport failed. Choose a writable location.");
+        const bool saved = file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
+        reportFeedback->setText(saved ? "Diagnostic report exported." : "Export failed. Choose a writable location.");
+        reportFeedback->show();
     });
 }
 
 void Window::Ui::aboutPage(QVBoxLayout* layout) {
-    auto* about = card(layout, 24);
-    auto* image = label({});
-    image->setPixmap(QPixmap(":/logo.png").scaled(48, 48, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-    about->addWidget(image);
+    auto* about = card(layout);
     about->addWidget(label("addiDisplay", "deviceName"));
     about->addWidget(label("v" + QApplication::applicationVersion(), "description"));
     about->addSpacing(12);
-    about->addWidget(label("Send a Linux display to Android over a USB data cable.", nullptr, true));
-    about->addWidget(label("Closing addiDisplay stops the stream. Minimize the window to keep streaming.", "description", true));
+    about->addWidget(label("Extend your Linux desktop to Android over a USB data cable.", nullptr, true));
+    about->addWidget(label("Enable touch under Settings → Touch input. Enable the FPS overlay in Android Settings.", "description", true));
+    about->addSpacing(8);
+    about->addWidget(label("Closing addiDisplay stops the active stream. Minimize the window to keep streaming.", "description", true));
     auto* support = card(layout);
     support->addWidget(label("Developer and support", "sectionTitle"));
     auto* github = button("AndiArvy on GitHub");
-    auto* sponsor = button("Support on GitHub");
-    support->addWidget(github, 0, Qt::AlignLeft);
-    support->addWidget(sponsor, 0, Qt::AlignLeft);
+    auto* sponsor = button("Support on GitHub", "primary");
+    auto* links = new QHBoxLayout;
+    links->addWidget(github);
+    links->addWidget(sponsor);
+    links->addStretch();
+    support->addSpacing(4);
+    support->addLayout(links);
     QObject::connect(github, &QPushButton::clicked, window, [] {
         QDesktopServices::openUrl(QUrl("https://github.com/AndiArvy"));
     });
@@ -737,7 +889,7 @@ void Window::Ui::aboutPage(QVBoxLayout* layout) {
 
 void Window::Ui::showPage(int index) {
     stack->setCurrentIndex(index);
-    pageTitle->setText(pages[index]);
+    pageTitle->setText(index == 3 ? "About addiDisplay" : pages[index]);
     for (int i = 0; i < 4; ++i) nav[i]->setChecked(i == index);
 }
 
@@ -748,7 +900,7 @@ void Window::Ui::setTheme(const QString& choice) {
         (choice == "System" && systemPalette.color(QPalette::Window).lightness() < 128);
     colors = readTheme(dark);
     QString sheet = R"(
-      QWidget { color: @Ink; font-family: "Noto Sans"; font-size: 13px; }
+      QWidget { color: @Ink; font-family: "@UiFont"; font-size: 13px; }
       QWidget#sidebar { background: @Sidebar; }
       QWidget#main, QScrollArea, QScrollArea > QWidget > QWidget { background: @Background; }
       QWidget#card { background: @Card; border: 1px solid @Line; border-radius: 12px; }
@@ -756,13 +908,22 @@ void Window::Ui::setTheme(const QString& choice) {
       QWidget#deviceImage { background: @ControlBg; border-radius: 12px; }
       QWidget#selector { background: @ControlBg; border-radius: 8px; }
       QFrame#line { background: @Line; border: 0; }
-      QLabel#pageTitle { font-size: 30px; font-weight: 600; }
-      QLabel#brand, QLabel#sectionTitle { font-size: 18px; font-weight: 600; }
-      QLabel#deviceName, QLabel#metric { font-size: 26px; font-weight: 600; }
-      QLabel#largeMetric { font-size: 36px; font-weight: 600; }
+      QLabel#pageTitle { font-size: 30px; font-weight: 500; }
+      QLabel#brand { font-size: 17px; font-weight: 500; }
+      QLabel#sectionTitle { font-size: 18px; font-weight: 500; }
+      QLabel#deviceName, QLabel#metric { font-size: 26px; font-weight: 500; }
+      QLabel#largeMetric { font-size: 36px; font-weight: 500; }
       QLabel#metricLabel, QLabel#badge { font-size: 12px; color: @Muted; }
+      QLabel#badge { font-weight: 500; }
       QLabel#description { color: @Muted; }
-      QLabel#rowTitle { font-weight: 600; }
+      QLabel#rowTitle { font-weight: 500; }
+      QLabel#settingStatus { color: @Muted; font-weight: 500; }
+      QLabel#healthState { font-size: 16px; font-weight: 500; }
+      QLabel#healthIcon { font-size: 16px; }
+      QLabel#checkStatus { color: @Muted; }
+      QLabel#checkStatus[tone="pass"] { color: @Success; }
+      QLabel#checkStatus[tone="warn"] { color: @Warning; }
+      QLabel#checkStatus[tone="error"] { color: @Error; }
       QPushButton, QComboBox { background: @ControlBg; border: 1px solid transparent; border-radius: 8px; padding: 8px 11px; }
       QPushButton:hover, QComboBox:hover { background: @ControlHover; }
       QPushButton:focus, QComboBox:focus { border-color: @Accent; }
@@ -773,16 +934,19 @@ void Window::Ui::setTheme(const QString& choice) {
       QPushButton#danger:hover { background: @DangerHover; }
       QPushButton#nav, QPushButton#quiet, QPushButton#transport { background: transparent; }
       QPushButton#nav { text-align: left; padding: 9px 10px; min-height: 20px; }
+      QPushButton#nav::menu-indicator { image: none; width: 0; }
       QPushButton#nav:checked { background: @SidebarSelected; border: 1px solid transparent; border-left: 2px solid @Accent; }
       QPushButton#nav:hover, QPushButton#quiet:hover, QPushButton#transport:hover { background: @HoverBg; }
-      QPushButton#selected, QPushButton#transport:checked { background: @SelectedBg; color: @Accent; font-weight: 600; }
-      QPushButton#transport { padding: 5px 4px; }
+      QPushButton#transport:checked { background: @SelectedBg; color: @Accent; }
+      QPushButton#transport[enabled="true"] { font-weight: 500; }
+      QPushButton#transport { padding: 6px 5px; }
       QComboBox::drop-down { border: 0; width: 26px; }
       QComboBox::down-arrow { width: 0; height: 0; }
       QComboBox QAbstractItemView, QMenu, QToolTip { background: @Card; color: @Ink; border: 1px solid @Line; selection-background-color: @SelectedBg; selection-color: @Ink; }
       QMenu::item { padding: 7px 18px; }
       QMenu::item:selected { background: @SelectedBg; }
       QToolButton { border: 1px solid transparent; border-radius: 5px; padding: 4px 6px 4px 0; }
+      QToolButton#checkTitle { font-weight: 500; }
       QToolButton:hover { background: @HoverBg; }
       QToolButton:focus { border-color: @Accent; }
       QSlider { min-height: 18px; }
@@ -797,26 +961,38 @@ void Window::Ui::setTheme(const QString& choice) {
     auto keys = colors.keys();
     std::sort(keys.begin(), keys.end(), [](const auto& a, const auto& b) { return a.size() > b.size(); });
     for (const auto& key : keys) sheet.replace("@" + key, colors[key]);
+    const auto families = QFontDatabase().families();
+    const auto uiFont = families.contains("Segoe UI") ? QString("Segoe UI") :
+        families.contains("Ubuntu") ? QString("Ubuntu") : QApplication::font().family();
+    sheet.replace("@UiFont", uiFont);
     window->setStyleSheet(sheet);
     for (int i = 0; i < 4; ++i) nav[i]->setIcon(icon(pages[i], QColor(colors["Muted"])));
-    for (int i = 0; i < 3; ++i) transports[i]->setIcon(icon(transports[i]->text(), QColor(colors[i == 0 ? "Accent" : "Muted"])));
+    for (auto* transport : window->findChildren<QPushButton*>("transport"))
+        transport->setIcon(icon(transport->text(), QColor(colors[transport->isChecked() ? "Accent" : "Muted"])));
+    theme->setIcon(icon(dark ? "Dark" : "Light", QColor(colors["Muted"])));
+    for (auto* action : theme->menu()->actions()) action->setChecked(action->text() == choice);
     deviceIcon->setPixmap(icon("device", QColor(colors["Muted"]), QColor(colors["Accent"]),
                                QColor(colors["ControlBg"])).pixmap(54, 46));
+    touchQuick->appearance(colors);
+    touchSettings->appearance(colors);
     for (auto* graph : graphs) graph->appearance(colors);
     reflow();
     update();
 }
 
 void Window::Ui::reflow() {
-    const bool wideNav = window->width() >= 805;
-    sidebar->setFixedWidth(wideNav ? 186 : 64);
+    const int width = window->width();
+    const bool wideNav = width >= 850;
     brand->setVisible(wideNav);
     version->setVisible(wideNav);
     for (int i = 0; i < 4; ++i) nav[i]->setText(wideNav ? pages[i] : QString{});
-    const bool dark = themeChoice == "Dark" ||
-        (themeChoice == "System" && systemPalette.color(QPalette::Window).lightness() < 128);
-    theme->setText(wideNav ? QString("%1 %2").arg(dark ? "☾" : "☼", themeChoice) : (dark ? "☾" : "☼"));
-    const bool wideCards = window->width() >= 840;
+    theme->setText(wideNav ? themeChoice + " ⌃" : QString{});
+    sidebar->setFixedWidth(wideNav ? std::max(186, sidebar->sizeHint().width()) : 64);
+    const int gutter = std::max(24, (width - sidebar->width() - 1240) / 2);
+    body->setContentsMargins(gutter, 28, gutter, 12);
+    const int heroPadding = wideNav ? 24 : 16;
+    hero->setContentsMargins(heroPadding, heroPadding, heroPadding, heroPadding);
+    const bool wideCards = width >= 960;
     if (!expanded || columns != wideCards) {
         dashboard->removeWidget(displayCard);
         dashboard->removeWidget(performanceCard);
@@ -827,7 +1003,12 @@ void Window::Ui::reflow() {
         columns = wideCards;
         expanded = true;
     }
-    actions->setDirection(window->width() >= 925 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    actions->setDirection(width >= 1040 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    const bool compactSettings = width < 760;
+    for (auto* setting : settingRows) {
+        setting->setDirection(compactSettings ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        setting->setAlignment(setting->itemAt(1)->widget(), compactSettings ? Qt::AlignLeft : Qt::AlignVCenter);
+    }
 }
 
 void Window::Ui::arrangeDisplays() {
@@ -969,7 +1150,14 @@ void Window::Ui::update() {
     else
         statusText->setText(detail);
     footer->setText(live ? "Streaming via USB accessory" : state);
-    health->setText(state + "\n" + detail);
+    const bool failed = next.phase == Phase::error;
+    healthIcon->setText(live ? "✓" : failed ? "⚠" : "ⓘ");
+    healthIcon->setStyleSheet(QString("color: %1;").arg(colors[live ? "Success" : failed ? "Error" : "Muted"]));
+    health->setText(next.phase == Phase::paused ? "Paused" : state);
+    healthDetail->setText(failed ? "USB accessory" : "USB accessory · " + detail);
+    healthError->setText(detail);
+    errorDetails->setVisible(failed);
+    sessionState->setText(live ? "Streaming via USB accessory" : "No active stream");
     start->setVisible(next.phase == Phase::paused || next.phase == Phase::error);
     pause->setVisible(next.phase != Phase::paused);
     pause->setText(live ? "Disconnect" : connecting ? "Cancel connection" : "Pause auto-connect");
@@ -985,11 +1173,12 @@ void Window::Ui::update() {
     touchQuick->setEnabled(supportsTouch);
     touchSettings->setEnabled(supportsTouch);
     touchMethod->setEnabled(supportsTouch);
+    touchOptions->setVisible(supportsTouch && touchSettings->isChecked());
     const auto touchDescription = supportsTouch ? q(next.touchStatus) :
         QString("Touch input requires the GNOME Wayland virtual display.");
     touchState->setText(touchDescription);
     touchState->setVisible(!touchDescription.isEmpty());
-    touchQuick->setToolTip(touchDescription);
+    touchQuick->setToolTip(touchDescription.isEmpty() ? "Changing touch input restarts an active stream." : touchDescription);
     performanceState->setText(live ? "● Live" : "No active stream");
     performanceState->setStyleSheet(QString("color: %1;").arg(colors[live ? "Success" : "Muted"]));
     target->setText(live ? QString("Target %1 FPS").arg(next.mode.fps) : "Target — FPS");
@@ -1015,34 +1204,95 @@ void Window::Ui::update() {
 void Window::Ui::runChecks() {
     refreshOutputs();
     scan();
-    QStringList results;
+    const auto state = host.status();
+    const bool live = state.phase == Phase::streaming;
+    std::vector<CheckResult> results;
+
     if (waylandSession()) {
-        results << "Virtual display requires the GNOME Wayland compositor and PipeWire.";
+        const bool gnome = qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains("GNOME", Qt::CaseInsensitive);
+        results.push_back({"Virtual display", live ? "Active" : gnome ? "GNOME detected" : "Wayland detected",
+                           live ? "The GNOME virtual monitor is present and sending frames." :
+                                  "Start a USB stream to check virtual monitor creation. The monitor requires GNOME Wayland and PipeWire.",
+                           live ? "pass" : "neutral"});
     } else if (outputs->count() > 1) {
-        results << "Multiple X11 outputs available. Select the extended output in Settings.";
+        results.push_back({"Virtual display", "Multiple X11 outputs", "Select an active output in Settings to stream it."});
     } else {
-        results << "A second X11 output is unavailable. Use GNOME Wayland for an automatic virtual display.";
+        results.push_back({"Virtual display", outputs->count() ? "Single X11 output" : "No active X11 output",
+                           "Use an active X11 output to mirror the desktop, "
+                           "or sign in to GNOME Wayland for an automatically created monitor."});
     }
+    results.push_back({"HEVC encoder", live ? "Active" : "Not tested",
+                       live ? q(encoderLabel(state.encoder)) +
+                                  (state.encoderFallback.empty() ? QString{} : "\n" + q(state.encoderFallback)) :
+                              QString("Start a stream to check the selected encoder. Choose an encoder in Advanced display settings."),
+                       live ? "pass" : "neutral"});
+
     const auto list = usbDevices();
-    if (list.empty()) results << "No supported Android USB device detected.";
+    QStringList usbDetails;
+    bool accessible = false, permissionNeeded = false;
     for (const auto& item : list) {
         const auto prefix = QString("USB %1:%2").arg(item.vendor, 4, 16, QChar('0')).arg(item.product, 4, 16, QChar('0'));
         try {
             Usb handle(item);
-            results << prefix + (item.accessory() ? " · Accessory device accessible." : " · Startup device accessible.");
-        } catch (const std::exception& error) {
-            results << prefix + " · " + QString::fromUtf8(error.what());
+            usbDetails << prefix + (item.accessory() ? " · Accessory mode" : " · Startup mode");
+            accessible = true;
+        } catch (const UsbError& error) {
+            usbDetails << prefix + " · " + q(error.what());
+            permissionNeeded |= error.code == EACCES || error.code == EPERM;
         }
     }
-    results << "Use a data cable and select USB Accessory in Android. If access is denied, install the udev rule described in docs/linux-usb.md.";
-    results << phaseLabel(current.phase) + " — " + q(current.detail);
-    if (current.phase == Phase::streaming) {
-        results << "Active HEVC encoder · " + q(encoderLabel(current.encoder));
-        if (!current.encoderFallback.empty()) results << q(current.encoderFallback);
-        if (!current.touchStatus.empty()) results << q(current.touchStatus);
+    const auto usbStatus = accessible ? "Ready" : list.empty() ? "Device missing" :
+        permissionNeeded ? "Permission needed" : "Unavailable";
+    if (list.empty()) usbDetails << "Connect a supported Android device using a USB data cable.";
+    if (permissionNeeded) usbDetails << "Install the USB access rule from the Linux setup guide and reconnect the cable.";
+    results.push_back({"USB accessory", usbStatus, usbDetails.join('\n'), accessible ? "pass" : "warn"});
+    results.push_back({"Android receiver", live ? "Connected" : state.phase == Phase::pairing ? "Connecting" : "Inactive",
+                       live ? "The Android receiver negotiated a USB streaming session." :
+                              "Open addiDisplay on Android, select USB Accessory and allow access when prompted.",
+                       live ? "pass" : "neutral"});
+    if (waylandSession()) {
+        const bool writable = access("/dev/uinput", W_OK) == 0;
+        const bool nativeSelected = touchSettings->isChecked() && touchMethod->currentData() == "native";
+        results.push_back({"Native touchscreen", writable ? "Device access ready" : nativeSelected ? "Permission needed" : "Optional setup",
+                           writable ? "This session can open /dev/uinput. Select Native touchscreen in Touch input to use it." :
+                                      "Set up /dev/uinput access using the optional rule in the Linux setup guide.",
+                           writable ? "pass" : nativeSelected ? "warn" : "neutral"});
     }
-    lastReport = results.join('\n');
-    checks->setText(lastReport);
+    results.push_back({"Video stream", live ? "Streaming" : state.phase == Phase::error || state.phase == Phase::pairing ?
+                           phaseLabel(state.phase) : QString("Inactive"),
+                       live ? QString("%1 × %2 · %3 FPS · HEVC").arg(state.mode.width).arg(state.mode.height).arg(state.mode.fps) :
+                              q(state.detail),
+                       live ? "pass" : state.phase == Phase::error ? "error" : "neutral"});
+
+    while (auto* item = checkResults->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    QStringList report;
+    for (const auto& result : results) {
+        auto* resultRow = new QWidget;
+        auto* resultLayout = new QVBoxLayout(resultRow);
+        resultLayout->setContentsMargins(0, 0, 0, 0);
+        resultLayout->setSpacing(2);
+        line(resultLayout);
+        const std::string_view tone(result.tone);
+        const QString symbol = tone == "pass" ? "✓" : (tone == "warn" || tone == "error") ? "⚠" : "ⓘ";
+        auto* status = label(symbol + "  " + result.status, "checkStatus", true);
+        status->setProperty("tone", result.tone);
+        status->setAccessibleName(result.status);
+        expand(resultLayout, result.title, status)->addWidget(label(result.detail, "description", true));
+        checkResults->addWidget(resultRow);
+        report << result.title + " — " + result.status + "\n" + result.detail;
+    }
+    lastReport = report.join("\n\n");
+    checks->setText("Checks complete. Expand a result for details and next steps.");
+    checkTime->setText("Last checked " + QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat));
+    checkTime->show();
+    healthComponents->setText(QString("USB accessory: %1 · Virtual display: %2").arg(usbStatus, results.front().status));
+    healthComponents->show();
+    copyReport->setEnabled(true);
+    exportReport->setEnabled(true);
+    reportFeedback->hide();
 }
 
 Window::Window() {

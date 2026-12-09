@@ -15,7 +15,7 @@ int main(int argc, char** argv) {
     QApplication app(argc, argv);
     app.setOrganizationName("addiDisplay");
     app.setApplicationName("addiDisplay");
-    app.setApplicationVersion("0.7.6-linux-preview.2");
+    app.setApplicationVersion("0.7.6-linux-preview.3");
     app.setWindowIcon(QIcon(":/logo.png"));
 
     QCommandLineParser parser;
