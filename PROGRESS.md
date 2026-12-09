@@ -4,6 +4,7 @@
 
 - Updated the README, Linux setup guide, and release notes for `v0.7.6-linux-preview.2`. Documented native multitouch on GNOME Wayland, included the optional `uinput` access rule, and clarified the Windows native touch options. The Linux app reports the new preview version in About and on the command line.
 - Built a fresh Ubuntu 22.04 x86-64 Release configuration. CTest and all 3,781 protocol and touch checks passed. Verified 49 local documentation links, matching archive names, workflow YAML, packaging syntax, and the archive checksum. The extracted executable matched the build and reported the expected version. Hardware coverage is recorded in the native touch entry below.
+- Pushed `main` and the annotated `v0.7.6-linux-preview.2` tag at `a581481`. GitHub Actions run `48214290765` built, checked, and published the Linux prerelease. Downloaded both public assets, matched their sizes and SHA-256 digests against GitHub metadata, and checked the archive against the downloaded checksum file. Verified the bundled access rules, embedded source revision, extracted executable version, and public README.
 
 **2026-12-09 - Native Linux touchscreen on the live desktop**
 
