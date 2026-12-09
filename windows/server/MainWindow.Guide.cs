@@ -199,7 +199,7 @@ public partial class MainWindow
 
     private async Task<GuideCheck> CheckDisplayAsync()
     {
-        var status = await CheckDriverAsync(touch: false);
+        var status = await CheckDisplayDriverAsync();
         string state = status.State switch
         {
             DriverState.Installed => "ready",

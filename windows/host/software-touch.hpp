@@ -4,6 +4,7 @@
 #include <condition_variable>
 #include <iostream>
 #include <mutex>
+#include <thread>
 
 namespace addi {
 class SoftwareTouch final : public TouchOutput {

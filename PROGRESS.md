@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-12-09 - Windows Pointer input and system tray**
+
+- Replaced the Windows HID selection with **Pointer** for one-finger mouse clicks and drags. **Windows Touch** sends native multitouch. Removed the HID installer row and migrated previous HID selections to Pointer. USB accessory, ADB, and Wi-Fi use the same touch negotiation and return path.
+- Matched the Linux close behavior on Windows. Closing during streaming offers **Close and stop streaming**, **Minimize to tray**, and **Cancel** in the active Windows theme. Title-bar minimize also hides the app in the tray. The tray menu restores the previous window state or quits the host.
+- The Windows native Release build, both CTest suites, and the WPF smoke suite passed. The WPF fixture verified the two labels, legacy settings, close choices, minimize, and restore with a simulated stream. A temporary native fixture initially referenced the wrong contact struct. After correction it verified negative-origin monitor mapping, one-finger press and drag, ignored secondary input, heartbeat, timeout and retry, cancel, and teardown with mocked Win32 input. Pointer and tray behavior during a live Windows stream from a physical Android device remains unverified.
+
 **2026-12-09 - Reconcile Windows and Linux source histories**
 
 - Resolved 14 add/add conflicts from the interrupted pull. Used the published Windows and Android 0.7.6 snapshot to distinguish local Android controls and APK installation changes from the incoming Linux Preview 3 changes. Preserved both sets of changes and release records.
