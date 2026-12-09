@@ -118,8 +118,13 @@ internal class DisplayUi(private val activity: Activity, initialPalette: AppPale
         button.imageTintList = ColorStateList.valueOf(ink)
         button.background = ripple(surface, ink, if (floating) 16 else 12,
             border = if (floating) AppPalette.DARK.line else Color.TRANSPARENT)
-        val padding = dp(if (floating) 14 else 12)
-        button.setPadding(padding, padding, padding, padding)
+        if (floating) fitFloatingIcon(button, button.layoutParams.width)
+        else dp(12).let { button.setPadding(it, it, it, it) }
+    }
+
+    fun fitFloatingIcon(button: ImageButton, size: Int) {
+        val padding = ((size - dp(18)) / 2).coerceIn(0, dp(14))
+        if (button.paddingLeft != padding) button.setPadding(padding, padding, padding, padding)
     }
 
     fun segments(label: String, choices: List<Triple<Int, String, Int>>, vertical: Boolean = false,
