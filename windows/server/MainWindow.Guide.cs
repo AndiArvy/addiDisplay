@@ -144,7 +144,7 @@ public partial class MainWindow
         var checks = new List<(string Key, string Title, Func<Task<GuideCheck>> Run)>
         {
             ("displayDriver", "Windows display driver", CheckDisplayAsync),
-            ("hardwareEncoder", "Hardware HEVC", CheckEncoderAsync)
+            ("hardwareEncoder", "Hardware HEVC", () => CheckEncoderAsync(method))
         };
         if (method == "usb") checks.Add(("usbDriver", "USB accessory service", CheckUsbAsync));
         if (method == "adb") checks.Add(("adbAvailability", "ADB availability", CheckAdbAsync));
@@ -212,24 +212,33 @@ public partial class MainWindow
             state == "ready" ? null : "Open driver settings");
     }
 
-    private async Task<GuideCheck> CheckEncoderAsync()
+    private async Task<GuideCheck> CheckEncoderAsync(string method)
     {
         const string key = "hardwareEncoder";
         const string title = "Hardware HEVC";
+        var preference = GetEncoderOption(method == SelectedMethod ? SelectedEncoder : profiles.GetValueOrDefault(method)?.Encoder);
         if (IsHostRunning || connectionState is ConnectionState.Connecting or ConnectionState.Streaming)
-            return encoderBackend is string active
-                ? new(key, title, "ready", $"The current session initialized {active} HEVC encoding.", Backend: active)
-                : new(key, title, "pending", "Run the encoder test after disconnecting. It would otherwise compete for GPU resources.");
+        {
+            if (method == SelectedMethod && encoderStatus is { } active && activeEncoder == preference.Key)
+                return new(key, title, "ready", $"The current session initialized {active.Label}.{EncoderNote(EncoderFallback.Text)}",
+                    Backend: active.Backend);
+            return new(key, title, "pending", $"Disconnect the current session to test {preference.Label}.");
+        }
         try
         {
-            var result = await RunAsync(HostExecutable(), ["--encoder-check"], 15000);
-            if (result.Code == 0 && result.Output.Trim() is "backend=NVENC" or "backend=Intel" or "backend=AMD")
+            var result = await RunAsync(HostExecutable(), ["--encoder-check", "--encoder", preference.Key], 15000);
+            if (result.Code == 0 && ReadEncoderStatus(result.Output) is { } encoder)
             {
-                string backend = result.Output.Trim()[8..];
-                return new(key, title, "ready", $"{backend} produced a 720p / 60 FPS test stream.", Backend: backend);
+                string fallback = result.Output.Split('\n').FirstOrDefault(line =>
+                    line.StartsWith(EncoderFallbackPrefix, StringComparison.Ordinal))?.TrimEnd() ?? "";
+                return new(key, title, "ready", $"{encoder.Label} produced a 720p / 60 FPS test stream.{EncoderNote(fallback)}",
+                    Backend: encoder.Backend);
             }
             if (result.Code != 0)
-                return new(key, title, "failed", "Check that your NVIDIA, Intel or AMD driver supports hardware HEVC encoding.");
+            {
+                string detail = result.Output.Trim();
+                return new(key, title, "failed", detail.Length > 0 ? detail : $"{preference.Label} could not start the HEVC test.");
+            }
         }
         catch (FileNotFoundException)
         {
@@ -237,6 +246,8 @@ public partial class MainWindow
         }
         return new(key, title, "unknown", "The encoder returned an unrecognized result. Check session logs.");
     }
+
+    private static string EncoderNote(string fallback) => fallback.Length == 0 ? "" : $"\n{fallback}";
 
     private async Task<GuideCheck> CheckUsbAsync() => await IsUsbDriverInstalledAsync()
         ? new("usbDriver", "USB accessory service", "ready", "Windows has the addiDisplay USB bindings.")
