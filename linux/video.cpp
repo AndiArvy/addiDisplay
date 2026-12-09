@@ -73,7 +73,7 @@ DesktopVideo::DesktopVideo(const std::string& output, const RequestedMode& mode,
                 s.virtualDisplay = std::make_unique<VirtualDisplay>(mode, touchMode);
                 s.touch = true;
             } catch (const std::exception& error) {
-                s.touchFailure = std::string("GNOME touch unavailable. ") + error.what();
+                s.touchFailure = std::string("Touch input unavailable. ") + error.what();
             }
         }
         if (!s.virtualDisplay) s.virtualDisplay = std::make_unique<VirtualDisplay>(mode, TouchMode::off);

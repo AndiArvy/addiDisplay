@@ -32,7 +32,7 @@
 The Linux preview is built for Ubuntu 22.04 x86-64 and uses the existing Android app over USB Accessory. GNOME Wayland creates a virtual monitor for desktop extension. Xorg streams an active output.
 
 - Choose **Auto**, **NVIDIA NVENC P1/P3**, **VA-API**, or **x265** under **Dashboard → Display settings → Advanced display settings**.
-- Turn on touch under **Settings → Touch input**. **Pointer** supports one-finger tap and drag. **Native touchscreen** offers multitouch where the compositor delivers it.
+- Turn on touch under **Settings → Touch input**. **Pointer** supports one-finger tap and drag. Current source builds support up to ten simultaneous contacts with **Native touchscreen**. [Native touchscreen setup](docs/linux-usb.md#enable-touch-input)
 - Download the [Linux x64 archive](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-linux-preview/addiDisplay-v0.7.6-linux-preview-linux-x64.tar.gz) and [SHA-256 checksum](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-linux-preview/SHA256SUMS.txt), then follow the [Linux setup guide](docs/linux-usb.md).
 
 ## Requirements
