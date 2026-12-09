@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-12-09 - Linux system theme and background streaming**
+
+- Fixed **System** theme on Linux. GNOME reported `prefer-dark` while the Qt application palette stayed light. The app now follows GNOME's color preference and listens for changes. Other desktops use the XDG Settings portal with the Qt palette as a fallback. Explicit Light and Dark remain independent of the desktop.
+- Added a close confirmation during streaming with **Close and stop streaming**, **Minimize to tray**, and **Cancel**. The title bar's minimize button also hides the app in a supported system tray. **Open addiDisplay** restores the window and its previous maximized state. The app can still minimize normally on desktops without a tray.
+- Verified initial GNOME dark mode, live light and dark changes, explicit theme selection, the legacy GTK theme fallback, and XDG portal preference changes. Verified the close choices, idle close, minimized-window fallback without a tray, tray registration and restore on GNOME with both Qt XCB and Qt Wayland. Early XCB tests reopened the prior native window iconified. Recreating the minimized X11 surface at restore resolved that issue. Qt Wayland was tested using verified Ubuntu packages extracted into an ignored build folder after the configured APT mirror timed out.
+- With the POCO Pad X1 on USB Accessory, verified that the stream continued while hidden after both the close dialog and ordinary minimize. Restored the window twice from the real GNOME AppIndicator menu, observed 60 FPS while hidden, and confirmed explicit Close ended the session. This hardware run used XWayland. Ubuntu Release build, CTest, all 3,781 protocol and touch checks, and offscreen SIGTERM shutdown passed.
+
 **2026-12-09 - Linux Preview 3 layout and diagnostics**
 
 - Fixed the clipped sidebar wordmark and USB accessory selector. The sidebar now reserves the styled text width, and the USB button measures its selected font before painting. Layout checks also found clipping in the capture-display and touch-method selectors. The Linux combo boxes now reserve space for their custom chevrons, and the dashboard display summary can wrap.
