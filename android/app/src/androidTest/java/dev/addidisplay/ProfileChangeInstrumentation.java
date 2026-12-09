@@ -2,9 +2,12 @@ package dev.addidisplay;
 
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.KeyEvent;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ImageButton;
@@ -38,6 +41,7 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
             activity = (MainActivity) startActivitySync(launch);
             waitConnected();
             verifyAppearanceAndBack();
+            verifyFloatingDrag();
             verifyPerformanceOverlay();
             if (uiOnly) {
                 result.putString("result", "settings and overlay passed");
@@ -115,8 +119,16 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
             int initialSize = size.getProgress();
             int initialOpacity = opacity.getProgress();
             try {
+                if (size.getMin() != 28 || opacity.getMin() != 10)
+                    throw new AssertionError("Floating controls must offer the extended size and opacity ranges");
                 size.setProgress(size.getMin());
                 int smallest = gear.getLayoutParams().width;
+                opacity.setProgress(opacity.getMin());
+                if (smallest != preview.getLayoutParams().width ||
+                    preview.getPaddingLeft() + preview.getPaddingRight() >= smallest ||
+                    gear.getPaddingLeft() + gear.getPaddingRight() >= smallest ||
+                    Math.abs(preview.getAlpha() - 0.10f) > 0.001f)
+                    throw new AssertionError("The monitor icon must fit in the smallest control and its preview");
                 size.setProgress(size.getMax());
                 opacity.setProgress(45);
                 if (gear.getLayoutParams().width <= smallest || gear.getLayoutParams().width != preview.getLayoutParams().width ||
@@ -153,6 +165,61 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
             if (activity.isFinishing() || control("displayQuickControls").isShown() || !control("displaySettingsShortcut").isShown())
                 throw new AssertionError("Back must return to the active stream");
         });
+    }
+
+    private void verifyFloatingDrag() {
+        Rect start = new Rect();
+        Rect safe = new Rect();
+        runOnMainSync(() -> {
+            View gear = control("displaySettingsShortcut");
+            View layer = (View) gear.getParent();
+            start.set(screenBounds(gear));
+            safe.set(screenBounds(layer));
+            safe.left += layer.getPaddingLeft();
+            safe.top += layer.getPaddingTop();
+            safe.right -= layer.getPaddingRight();
+            safe.bottom -= layer.getPaddingBottom();
+        });
+        int x = safe.left + safe.width() * (start.centerX() < safe.centerX() ? 3 : 1) / 4;
+        int y = safe.top + safe.height() * (start.centerY() < safe.centerY() ? 3 : 1) / 4;
+        long down = SystemClock.uptimeMillis();
+        sendTouch(down, MotionEvent.ACTION_DOWN, start.centerX(), start.centerY());
+        sendTouch(down, MotionEvent.ACTION_MOVE, x, y);
+        sendTouch(down, MotionEvent.ACTION_UP, x, y);
+        waitForIdleSync();
+
+        Rect moved = new Rect();
+        runOnMainSync(() -> {
+            View gear = control("displaySettingsShortcut");
+            moved.set(screenBounds(gear));
+            if (!gear.isShown() || moved.equals(start) || !safe.contains(moved) ||
+                gear.getTranslationX() != 0 || gear.getTranslationY() != 0 ||
+                control("displayQuickControls").isShown())
+                throw new AssertionError("Dragging must move the laid-out button within the safe area without opening the controls");
+        });
+        down = SystemClock.uptimeMillis();
+        sendTouch(down, MotionEvent.ACTION_DOWN, moved.centerX(), moved.centerY());
+        sendTouch(down, MotionEvent.ACTION_UP, moved.centerX(), moved.centerY());
+        waitForIdleSync();
+        runOnMainSync(() -> {
+            if (!control("displayQuickControls").isShown())
+                throw new AssertionError("The moved floating control must respond to a tap at its new position");
+        });
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        waitForIdleSync();
+    }
+
+    private static Rect screenBounds(View view) {
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        return new Rect(location[0], location[1], location[0] + view.getWidth(), location[1] + view.getHeight());
+    }
+
+    private void sendTouch(long down, int action, int x, int y) {
+        MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try { sendPointerSync(event); }
+        finally { event.recycle(); }
     }
 
     private void selectOverlayMode(int mode) {
