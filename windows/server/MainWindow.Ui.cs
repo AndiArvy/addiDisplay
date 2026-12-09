@@ -290,7 +290,7 @@ public partial class MainWindow {
         }catch(Exception error){SessionLog.Write("Window preferences: "+error.Message);}
     }
     private void SaveWindow(){
-        try{var bounds=RestoreBounds;Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(WindowPreferencesPath,JsonSerializer.Serialize(new WindowPreferences(bounds.Left,bounds.Top,bounds.Width,bounds.Height,WindowState==WindowState.Maximized)));}
+        try{var bounds=RestoreBounds;Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(WindowPreferencesPath,JsonSerializer.Serialize(new WindowPreferences(bounds.Left,bounds.Top,bounds.Width,bounds.Height,trayWindowState==WindowState.Maximized)));}
         catch(Exception error){SessionLog.Write("Window preferences: "+error.Message);}
     }
 }

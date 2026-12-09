@@ -75,16 +75,24 @@ internal static class Program {
         Invoke("SetTheme", "dark", false);
         Invoke("UpdateButtons");
         var touchMethod=Named<ComboBox>("TouchMethod");
+        Check(touchMethod.Items.Cast<ComboBoxItem>().Select(item => item.Content).SequenceEqual(new[] { "Windows Touch", "Pointer" }),
+            "Windows must offer exactly Windows Touch and Pointer.");
+        var usesPointer = typeof(SavedSettings).GetProperty("UsesPointer", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        bool PointerSetting(SavedSettings value) => (bool)usesPointer.GetValue(value)!;
+        Check(PointerSetting(new(NativeTouch: true, TouchMethod: "hid")) &&
+            PointerSetting(new(NativeTouch: true)) && PointerSetting(new(NativeTouch: true, TouchMethod: "pointer")) &&
+            !PointerSetting(new(NativeTouch: true, TouchMethod: "windows")) && !PointerSetting(new()),
+            "Existing HID selections must migrate to Pointer and Windows Touch must keep its selection.");
         Check(Named<StackPanel>("TouchOptions").Visibility == Visibility.Collapsed &&
             Named<ToggleButton>("NativeTouch").IsChecked == false, "Touch settings must be hidden when disabled.");
-        Field("settings", new SavedSettings(NativeTouch: true));
+        Field("settings", new SavedSettings(NativeTouch: true, TouchMethod: "windows"));
         touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
-        Check(Named<HeaderedContentControl>("HidDriverRow").Visibility==Visibility.Collapsed &&
-            Named<ToggleButton>("TouchQuick").IsChecked == true,
-            "Windows touch must not request HID driver installation");
+        Check(Named<TextBlock>("TouchMethodDetail").Text.Contains("multitouch") &&
+            Named<ToggleButton>("TouchQuick").IsChecked == true, "Windows Touch must describe multitouch.");
+        Field("settings", new SavedSettings(NativeTouch: true, TouchMethod: "pointer"));
         touchMethod.SelectedIndex=1;Invoke("UpdateButtons");
-        Check(Named<HeaderedContentControl>("HidDriverRow").Visibility==Visibility.Visible,
-            "HID touch must expose its driver installer");
+        Check(Named<TextBlock>("TouchMethodDetail").Text.Contains("mouse pointer") &&
+            window.FindName("HidDriverRow") == null, "Pointer must describe mouse behavior.");
         Field("settings", new SavedSettings());
         touchMethod.SelectedIndex=0;Invoke("UpdateButtons");
         var parsePackages = typeof(MainWindow).GetMethod("ParseDriverPackages", BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -186,9 +194,9 @@ internal static class Program {
         Invoke("ProcessLine","frames=33 recent_fps=Infinity encode_ms=-1 Mbps=broken",false,owner);
         Check(Named<TextBlock>("ActualFps").Text==58.8.ToString("F0") && Named<TextBlock>("EncodeLatency").Text==5.3.ToString("F1"),
             "Malformed or non-finite metric fields must be ignored");
-        Invoke("ProcessLine","Touch: Windows blocked the native touch driver signature (Code 52). See the touch test guide.",false,owner);
-        Check(Named<TextBlock>("TouchState").Text.Contains("Code 52")&&Named<TextBlock>("Badge").Text=="Streaming",
-            "A touch signature failure must appear in Settings while video remains streaming");
+        Invoke("ProcessLine","Touch: Windows could not send pointer input (error 5).",false,owner);
+        Check(Named<TextBlock>("TouchState").Text.Contains("pointer input")&&Named<TextBlock>("Badge").Text=="Streaming",
+            "A pointer injection failure must appear in Settings while video remains streaming");
         ChooseTheme("light");
         Check(badge.Text == "Streaming" && ColorOf(badge.Foreground) == Palette("Success") &&
             ColorOf(Named<Sparkline>("FpsGraph").Stroke) == Palette("Accent"),
@@ -332,6 +340,7 @@ internal static class Program {
         Check(adaptive.Visibility==Visibility.Collapsed && adaptive.IsChecked==false,"Adaptive bitrate must be limited to Wi-Fi");
         VerifyIdleDiscovery(window, output);
         VerifyAndroidInstaller(window, output);
+        VerifyStreamingClose(output);
         Capture("diagnostic-results-dark", 1060, 830);
         ChooseTheme("light");
         Capture("diagnostic-results-light-compact", 640, 780, 1.5);
@@ -352,6 +361,69 @@ internal static class Program {
         }
         Console.WriteLine("PASS: semantic connection states, device details and actions, stable discovery, profile and slider behavior, fixed-window telemetry, three theme choices, recovery, navigation, compact/wide layouts and DPI fixtures.");
         return 0;
+    }
+
+    private static void VerifyStreamingClose(string output)
+    {
+        var window = new MainWindow(["--auto-start"])
+        {
+            ShowInTaskbar = false, ShowActivated = false, WindowState = WindowState.Normal,
+            WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000
+        };
+        const BindingFlags members = BindingFlags.NonPublic | BindingFlags.Instance;
+        FieldInfo Field(string name) => typeof(MainWindow).GetField(name, members)!;
+        void Pump() => window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        void ChooseClose(string label)
+        {
+            _ = window.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                var dialog = window.OwnedWindows.Cast<Window>().Single();
+                var body = (StackPanel)dialog.Content;
+                var actions = (WrapPanel)body.Children[^1];
+                var button = actions.Children.OfType<Button>().Single(button => Equals(button.Content, label));
+                var peer = new System.Windows.Automation.Peers.ButtonAutomationPeer(button);
+                ((System.Windows.Automation.Provider.IInvokeProvider)peer).Invoke();
+            });
+            window.Close();
+            Pump();
+        }
+
+        Field("settingsPath").SetValue(window, Path.Combine(output, "fixture-settings.json"));
+        Field("paused").SetValue(window, true);
+        try
+        {
+            window.Show();
+            Pump();
+            var state = Field("connectionState");
+            var streaming = Enum.Parse(state.FieldType, "Streaming");
+            state.SetValue(window, streaming);
+            ChooseClose("Cancel");
+            if (!window.IsVisible || (bool)Field("closeRequested").GetValue(window)!)
+                throw new Exception("Cancel must leave the streaming window open.");
+            ChooseClose("Minimize to tray");
+            if (window.IsVisible || !Equals(state.GetValue(window), streaming))
+                throw new Exception("Minimize to tray must hide the window and preserve the streaming state.");
+            var restore = typeof(MainWindow).GetMethod("RestoreFromTray", members)!;
+            restore.Invoke(window, null);
+            window.WindowState = WindowState.Minimized;
+            Pump();
+            if (window.IsVisible) throw new Exception("The title bar minimize action must hide the window.");
+            restore.Invoke(window, null);
+            if (!window.IsVisible || window.WindowState != WindowState.Normal)
+                throw new Exception("Opening from the tray must restore the window state.");
+            // Simulate a pending setup so the test can inspect the quit request without touching real settings.
+            Field("busy").SetValue(window, true);
+            ChooseClose("Close and stop streaming");
+            if (!(bool)Field("closeRequested").GetValue(window)!)
+                throw new Exception("Explicit close must request connection shutdown.");
+        }
+        finally
+        {
+            ((DispatcherTimer)Field("watcher").GetValue(window)!).Stop();
+            Field("closing").SetValue(window, true);
+            window.Close();
+        }
+        Console.WriteLine("PASS: streaming close choices, tray minimize, and restore.");
     }
 
     private static int RunAndroidInstallFixture(string directory, string[] args)
