@@ -6,6 +6,7 @@
 - Extended **Settings > Overlay** to 28–80 dp and 10–100% opacity. The button and preview reduce their internal padding at small sizes so the monitor icon fits.
 - Built the debug and instrumentation APKs. Android lint passed with zero errors and 17 warnings. The regression fixture checks the new slider minimums, icon padding, layout bounds after dragging, and tapping the moved button. The tablet was streaming over USB during verification, so the instrumentation was built without running it on the tablet.
 - Prepared `out/app/addiDisplay-android-floating-controls.apk`. Its SHA-256 matches the debug build, APK Signature Scheme v2 verification passed, and the signer matches the previous preview. Both APKs stay ignored by Git.
+- Updated `out/app/addiDisplay-encoder-fixed/addiDisplay.apk` for the Windows **Install via ADB** action and verified its hash against the signed preview. The first replacement method was denied access. Renaming the staged file over the bundled APK succeeded. ADB reported the connected tablet as authorized. The running stream and installed tablet app were left in place.
 
 **2026-12-09 - Correct Windows encoder selector labels**
 
