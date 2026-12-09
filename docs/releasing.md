@@ -4,10 +4,10 @@ The [0.7.6 development preview](releases/v0.7.6-preview.md) pairs Windows 0.7.6 
 
 ## Publish the Linux prerelease
 
-The [Linux 0.7.6 preview](releases/v0.7.6-linux-preview.md) has its own tag and archive. On Ubuntu 22.04 x86-64, run the [Linux build and tests](linux-usb.md#build-on-ubuntu-2204) and prepare the archive with:
+The Linux host has its own tag and archive. Run the Linux build and tests on Ubuntu 22.04 x86-64 and prepare the archive with the matching tag. [Linux 0.7.6 preview 2](releases/v0.7.6-linux-preview.2.md) · [Linux build and tests](linux-usb.md#build-on-ubuntu-2204)
 
 ```sh
-bash tools/package-linux.sh v0.7.6-linux-preview build/linux/linux/addiDisplay-linux
+bash tools/package-linux.sh v0.7.6-linux-preview.2 build/linux/linux/addiDisplay-linux
 ```
 
 Confirm that the README download links, the filename under `docs/releases/`, and the release tag agree. Tag the tested commit on `main` and push the tag. The [Linux release workflow](../.github/workflows/linux-preview-release.yml) builds from that commit in an Ubuntu 22.04 container, tests the extracted binary and checksum, and publishes a prerelease after checking the uploaded assets. The archive and checksum are the only uploaded assets. GitHub supplies the tagged source archives.
