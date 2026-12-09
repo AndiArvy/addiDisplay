@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-12-09 - Native Linux touchscreen on the live desktop**
+
+- Reproduced the previous Mutter D-Bus touch failure on Ubuntu 22.04 with GNOME Wayland. The compositor advertised touch after the first gesture, but a Wayland client on the virtual monitor received no contact events. Native touchscreen mode now registers a Linux `uinput` multitouch device, batches up to ten contact slots per event frame, and maps the device to the addiDisplay monitor by its Mutter monitor ID. Normal teardown removes the device and restores its GNOME output setting.
+- Verified synthetic two-contact down, drag and release events at the expected positions on a fullscreen Wayland client. With Android 0.7.5 on the POCO Pad X1 and USB Accessory, the same client received native events for two simultaneous contacts, a hold over 750 ms, motion, release and cancellation. Also verified Pointer press, drag and release via USB. Pointer reconnected after an initial stale Android hello. Additional tablet touches overlapped an early automated run. The corrected check identified the test gestures by their positions and contact IDs.
+- Added optional `uinput` access setup to the Linux guide and archive, and included libudev in the release build dependencies. The test machine already granted `uinput` access via its desktop ACL. An isolated Qt test config initially hid the dconf state from the host. Reusing the desktop's dconf directory in the test verified mapping restoration after disconnect. Fresh permission setup, all ten fingers on hardware, and other compositors remain unverified.
+- Ubuntu 22.04 Release build, CTest with 3,781 checks, offscreen version check, workflow YAML, packaging and archive checksum validation passed. Generated builds, temporary fixtures and archives stay ignored.
+
 **2026-12-07 - Linux preview publication**
 
 - Updated the README and Linux guide with the Ubuntu 22.04 x86-64 package, Android receiver compatibility, encoder selection, and the touch method tested on the live desktop. Added release notes for the separate Linux tag and documented the archive and its source and license notices.

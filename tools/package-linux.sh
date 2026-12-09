@@ -18,6 +18,7 @@ trap 'rm -rf -- "$stage"' EXIT
 mkdir -p -- "$release_dir" "$stage/$name"
 install -m 0755 -- "$binary" "$stage/$name/addiDisplay-linux"
 install -m 0644 -- "$root/linux/70-addidisplay.rules" "$root/LICENSE" "$stage/$name/"
+install -m 0644 -- "$root/linux/70-addidisplay-touch.rules" "$stage/$name/"
 install -m 0644 -- "$root/docs/linux-usb.md" "$stage/$name/README.md"
 install -m 0644 -- "$root/docs/third-party/linux.md" "$stage/$name/THIRD-PARTY.md"
 install -m 0644 -- /usr/share/common-licenses/GPL-2 "$stage/$name/COPYING"

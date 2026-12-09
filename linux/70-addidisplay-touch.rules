@@ -1,0 +1,2 @@
+# Optional native touchscreen access for users in the addidisplay-touch group.
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="addidisplay-touch", MODE="0660"

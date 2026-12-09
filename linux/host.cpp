@@ -111,8 +111,7 @@ private:
 
 class TouchOutput {
 public:
-    TouchOutput(VirtualDisplay* display, const RequestedMode& mode, TouchMode touchMode)
-        : display_(display), width_(mode.width), height_(mode.height), touchMode_(touchMode) {}
+    TouchOutput(VirtualDisplay* display, TouchMode touchMode) : display_(display), touchMode_(touchMode) {}
     ~TouchOutput() { release(); }
 
     void submit(const AddiTouchFrame& frame) {
@@ -120,15 +119,13 @@ public:
         for (unsigned i = 0; i < frame.count; ++i) {
             const auto& contact = frame.contacts[i];
             auto& active = slots_[contact.id];
-            const double x = contact.x * (width_ - 1.0) / 65535.0;
-            const double y = contact.y * (height_ - 1.0) / 65535.0;
             if (contact.phase == 1) {
                 if (touchMode_ == TouchMode::pointer && std::ranges::any_of(slots_, &Slot::down)) continue;
                 active = {true, contact.x, contact.y};
-                display_->touch(contact.id, 1, x, y);
+                display_->touch(contact.id, 1, contact.x, contact.y);
             } else if (active.down) {
                 if (contact.x != active.x || contact.y != active.y) {
-                    display_->touch(contact.id, 2, x, y);
+                    display_->touch(contact.id, 2, contact.x, contact.y);
                     active.x = contact.x;
                     active.y = contact.y;
                 }
@@ -138,6 +135,7 @@ public:
                 }
             }
         }
+        display_->finishTouchFrame();
     }
 
     void heartbeat() { lastInput_ = Clock::now(); }
@@ -146,6 +144,7 @@ public:
     }
 
     void release() noexcept {
+        if (!display_) return;
         for (unsigned i = 0; i < slots_.size(); ++i) {
             if (!slots_[i].down) continue;
             try {
@@ -155,13 +154,17 @@ public:
                 // Mutter also releases session-owned touches when the session stops.
             }
         }
+        try {
+            display_->finishTouchFrame();
+        } catch (const std::exception&) {
+            // Destroying the uinput device clears its active contacts.
+        }
     }
 
 private:
     struct Slot { bool down = false; unsigned short x = 0, y = 0; };
     std::array<Slot, 10> slots_{};
     VirtualDisplay* display_;
-    unsigned width_, height_;
     TouchMode touchMode_;
     Clock::time_point lastInput_ = Clock::now();
 };
@@ -186,7 +189,7 @@ void stream(Wire& wire, Status& state, const Settings& settings, bool androidTou
     DesktopVideo video(settings.output, mode, state.targetMbps, settings.encoder, touchMode);
     auto* touch = video.touchscreen();
     if (touch) state.touchStatus = touchMode == TouchMode::native ?
-        "Touch input active on the Android display. Multitouch." : "Touch input active on the Android display. Pointer mode.";
+        "Native touchscreen active on the addiDisplay monitor." : "Touch input active on the Android display. Pointer mode.";
     else if (!settings.touch) state.touchStatus = "Touch input is off.";
     else if (!virtualDisplay) state.touchStatus = "Touch input requires the GNOME Wayland virtual display.";
     else if (!androidTouch) state.touchStatus = "Update addiDisplay on Android to enable touch input.";
@@ -210,10 +213,11 @@ void stream(Wire& wire, Status& state, const Settings& settings, bool androidTou
 
     std::atomic<bool> stopped = false;
     std::atomic<bool> touchFailed = false;
+    std::string touchFailure;
     std::exception_ptr controlFailure;
     std::jthread control([&](std::stop_token stop) {
         TouchInput input(session, 1);
-        TouchOutput output(touch, mode, touchMode);
+        TouchOutput output(touch, touchMode);
         auto poll = [&] {
             if (touch && !touchFailed) output.expire();
             return stop.stop_requested();
@@ -234,8 +238,9 @@ void stream(Wire& wire, Status& state, const Settings& settings, bool androidTou
                     if (header.type == Type::touch) output.submit(frame);
                     if (header.type == Type::cancel) output.release();
                     if (header.type == Type::heartbeat && input.any()) output.heartbeat();
-                } catch (const std::exception&) {
+                } catch (const std::exception& error) {
                     output.release();
+                    touchFailure = error.what();
                     touchFailed = true;
                 }
             }
@@ -280,7 +285,7 @@ void stream(Wire& wire, Status& state, const Settings& settings, bool androidTou
         const auto now = Clock::now();
         const auto seconds = std::chrono::duration<double>(now - sampleStart).count();
         if (seconds >= 1.0) {
-            if (touchFailed) state.touchStatus = "GNOME stopped accepting touch. Reconnect to retry.";
+            if (touchFailed) state.touchStatus = touchFailure + ". Reconnect to retry touch.";
             state.sentFps = frames / seconds;
             state.captureFps = captured / seconds;
             state.encodeMs = encodeMs / frames;

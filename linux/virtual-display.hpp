@@ -20,7 +20,8 @@ public:
     VirtualDisplay(const RequestedMode& mode, TouchMode touch);
     ~VirtualDisplay();
     DesktopFrame frame();
-    void touch(unsigned slot, unsigned phase, double x = 0, double y = 0);
+    void touch(unsigned slot, unsigned phase, unsigned short x = 0, unsigned short y = 0);
+    void finishTouchFrame();
 
 private:
     struct State;
