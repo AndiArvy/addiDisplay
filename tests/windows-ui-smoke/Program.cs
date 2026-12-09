@@ -412,6 +412,7 @@ internal static class Program {
         {
             window.Show();
             Pump();
+            VerifyEncoderLabels(window);
             var state = Field("connectionState");
             var streaming = Enum.Parse(state.FieldType, "Streaming");
             state.SetValue(window, streaming);
@@ -442,6 +443,41 @@ internal static class Program {
             window.Close();
         }
         Console.WriteLine("PASS: streaming close choices, tray minimize, and restore.");
+    }
+
+    private static void VerifyEncoderLabels(MainWindow window)
+    {
+        static IEnumerable<string> VisibleText(DependencyObject element)
+        {
+            if (element is TextBlock { IsVisible: true } text) yield return text.Text;
+            for (int index = 0; index < VisualTreeHelper.GetChildrenCount(element); ++index)
+                foreach (var childText in VisibleText(VisualTreeHelper.GetChild(element, index)))
+                    yield return childText;
+        }
+
+        var encoder = (ComboBox)window.FindName("EncoderMethod");
+        ((Expander)window.FindName("AdvancedDisplay")).IsExpanded = true;
+        encoder.SelectedValue = "nvenc-p1";
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        string[] expected = ["Auto", "NVIDIA NVENC P1", "NVIDIA NVENC P3", "Intel Media Foundation", "AMD Media Foundation"];
+        var selection = VisibleText(encoder).ToArray();
+        if (!selection.SequenceEqual(new[] { expected[1] }))
+            throw new Exception($"The encoder field rendered [{string.Join(", ", selection)}]. Expected {expected[1]}.");
+
+        encoder.IsDropDownOpen = true;
+        try
+        {
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            for (int index = 0; index < expected.Length; ++index)
+            {
+                var item = (ComboBoxItem)encoder.ItemContainerGenerator.ContainerFromIndex(index);
+                var label = VisibleText(item).ToArray();
+                if (!label.SequenceEqual(new[] { expected[index] }))
+                    throw new Exception($"The encoder menu rendered [{string.Join(", ", label)}]. Expected {expected[index]}.");
+            }
+        }
+        finally { encoder.IsDropDownOpen = false; }
+        Console.WriteLine("PASS: selected encoder and all five dropdown items render their labels.");
     }
 
     private static int RunAndroidInstallFixture(string directory, string[] args)

@@ -1,5 +1,10 @@
 **addiDisplay progress log**
 
+**2026-12-09 - Correct Windows encoder selector labels**
+
+- Reproduced the selected field displaying `EncoderOption { Key = nvenc-p1, Label = NVIDIA NVENC P1 }`. The shared Windows ComboBox template now applies the item template selector to the displayed selection.
+- The WPF smoke test failed on the old template and passed after the fix. It checks the rendered selected label and all five labels in the open menu. Published the tested assembly to `out/app/addiDisplay-encoder-fixed/addiDisplay.exe`, matched its hash to the smoke test assembly, and ran the packaged self-test successfully.
+
 **2026-12-09 - Selectable Windows HEVC encoders**
 
 - Added **HEVC encoder** under **Dashboard > Display settings > Advanced display settings**. Windows offers Auto, NVIDIA NVENC P1/P3, Intel Media Foundation, and AMD Media Foundation. The setting persists per USB accessory, ADB, and Wi-Fi connection profile. Apply restarts the host with the selected encoder.
