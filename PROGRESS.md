@@ -1,5 +1,10 @@
 **addiDisplay progress log**
 
+**2026-12-09 - Linux streaming close dialog theme**
+
+- Reproduced light text on Qt's light background in the streaming close dialog. The dialog now uses the active addiDisplay card color for its background. Its text and buttons use the same theme as the main window.
+- Verified the painted background and text in Light and Dark, and verified System against the active GNOME dark preference through XWayland. The dialog tests used a simulated stream. Close, Cancel and minimize behavior, the Release build, CTest, and all 3,781 protocol and touch checks passed.
+
 **2026-12-09 - Linux system theme and background streaming**
 
 - Fixed **System** theme on Linux. GNOME reported `prefer-dark` while the Qt application palette stayed light. The app now follows GNOME's color preference and listens for changes. Other desktops use the XDG Settings portal with the Qt palette as a fallback. Explicit Light and Dark remain independent of the desktop.

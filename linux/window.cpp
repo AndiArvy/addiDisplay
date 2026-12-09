@@ -938,6 +938,7 @@ void Window::Ui::setTheme(const QString& choice) {
       QWidget#sidebar { background: @Sidebar; }
       QWidget#main, QScrollArea, QScrollArea > QWidget > QWidget { background: @Background; }
       QWidget#card { background: @Card; border: 1px solid @Line; border-radius: 12px; }
+      QMessageBox#streamClose { background: @Card; }
       QLabel { background: transparent; }
       QWidget#deviceImage { background: @ControlBg; border-radius: 12px; }
       QWidget#selector { background: @ControlBg; border-radius: 8px; }
@@ -1392,6 +1393,7 @@ void Window::closeEvent(QCloseEvent* event) {
     const bool hasTray = QSystemTrayIcon::isSystemTrayAvailable();
     QMessageBox confirm(QMessageBox::Question, "Close addiDisplay?", "Streaming is active.",
                         QMessageBox::NoButton, this);
+    confirm.setObjectName("streamClose");
     confirm.setInformativeText(hasTray ? "Minimize to the system tray to keep streaming." :
                                         "Minimize the window to keep streaming.");
     auto* minimize = confirm.addButton(hasTray ? "Minimize to tray" : "Minimize", QMessageBox::ActionRole);
