@@ -7,6 +7,10 @@ The Windows bundle includes this document and the linked notices under `docs/thi
 - **QRCoder 1.8.1** generates pairing QR codes under the MIT License. [Upstream](https://github.com/Shane32/QRCoder) · [License](QRCoder-LICENSE.txt)
 - **NVIDIA NVENC API header** from `nv-codec-headers` n13.0.19.0 is downloaded by the build and supplies the native encoder's API declarations. [Pinned header](https://github.com/FFmpeg/nv-codec-headers/blob/n13.0.19.0/include/ffnvcodec/nvEncodeAPI.h) · [License](NVIDIA-NVENC-LICENSE.txt)
 
+## Linux
+
+The [Linux preview notice](linux.md) covers the Ubuntu executable and its dynamically linked dependencies.
+
 ## Android
 
 - **ZXing Android Embedded 4.3.0** supplies the camera scanner under Apache 2.0. [Upstream](https://github.com/journeyapps/zxing-android-embedded) · [License](ZXing-Embedded-LICENSE.txt)
