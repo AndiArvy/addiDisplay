@@ -1,10 +1,12 @@
 #include "window.hpp"
+#include "desktop-theme.hpp"
 #include "usb.hpp"
 #include "virtual-display.hpp"
 
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QCloseEvent>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDebug>
@@ -14,18 +16,21 @@
 #include <QGridLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QSaveFile>
+#include <QScopedValueRollback>
 #include <QScreen>
 #include <QScrollArea>
 #include <QSettings>
 #include <QSlider>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QSystemTrayIcon>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
@@ -48,6 +53,10 @@ QString q(std::string_view value) {
 bool waylandSession() {
     return qEnvironmentVariable("XDG_SESSION_TYPE") == "wayland" ||
            QGuiApplication::platformName().startsWith("wayland");
+}
+
+bool gnomeSession() {
+    return qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains("GNOME", Qt::CaseInsensitive);
 }
 
 class ComboBox final : public QComboBox {
@@ -363,7 +372,7 @@ struct Window::Ui {
     Window* window;
     Host host;
     QSettings prefs;
-    QPalette systemPalette = QApplication::palette();
+    DesktopTheme desktopTheme;
     QMap<QString, QString> colors;
     QWidget *sidebar = nullptr, *deviceImage = nullptr, *displayCard = nullptr, *performanceCard = nullptr;
     QLabel *brand = nullptr, *version = nullptr, *deviceIcon = nullptr, *pageTitle = nullptr, *footer = nullptr;
@@ -380,6 +389,8 @@ struct Window::Ui {
     QSlider *quality = nullptr, *bandwidth = nullptr;
     QPushButton *start = nullptr, *pause = nullptr, *apply = nullptr, *theme = nullptr;
     QPushButton *copyReport = nullptr, *exportReport = nullptr;
+    QSystemTrayIcon* tray = nullptr;
+    Qt::WindowStates trayWindowState = Qt::WindowNoState;
     std::array<QPushButton*, 4> nav{};
     std::array<QBoxLayout*, 5> settingRows{};
     std::array<Graph*, 3> graphs{};
@@ -392,7 +403,8 @@ struct Window::Ui {
     QString lastReport;
     Status current;
     unsigned lastSample = 0;
-    bool pending = false, expanded = false, columns = false;
+    bool pending = false, expanded = false, columns = false, darkTheme = false;
+    bool inTray = false, closePromptOpen = false, shuttingDown = false;
 
     void showPage(int index);
     void dashboardPage(QVBoxLayout* layout);
@@ -400,6 +412,10 @@ struct Window::Ui {
     void diagnosticsPage(QVBoxLayout* layout);
     void aboutPage(QVBoxLayout* layout);
     void setTheme(const QString& choice);
+    bool systemPrefersDark() const;
+    void systemThemeChanged();
+    bool moveToTray(Qt::WindowStates previousState);
+    void restoreWindow();
     void reflow();
     void scan();
     void connectUsb();
@@ -411,10 +427,25 @@ struct Window::Ui {
     void setTouch(bool enabled);
 };
 
-Window::Ui::Ui(Window* owner) : window(owner) {
+Window::Ui::Ui(Window* owner) : window(owner), desktopTheme(gnomeSession(), [this] { systemThemeChanged(); }) {
     window->setWindowTitle("addiDisplay");
     window->resize(1100, 800);
     window->setMinimumSize(640, 520);
+    tray = new QSystemTrayIcon(QIcon(":/logo.png"), window);
+    tray->setToolTip("addiDisplay");
+    auto* trayMenu = new QMenu(window);
+    auto* openWindow = trayMenu->addAction("Open addiDisplay");
+    trayMenu->addSeparator();
+    auto* quit = trayMenu->addAction("Quit addiDisplay");
+    tray->setContextMenu(trayMenu);
+    QObject::connect(openWindow, &QAction::triggered, window, [this] { restoreWindow(); });
+    QObject::connect(tray, &QSystemTrayIcon::activated, window, [this](QSystemTrayIcon::ActivationReason reason) {
+        if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) restoreWindow();
+    });
+    QObject::connect(quit, &QAction::triggered, window, [this] {
+        if (host.status().phase == Phase::streaming) restoreWindow();
+        if (window->close()) window->shutdown();
+    });
     auto* shell = new QHBoxLayout(window);
     shell->setContentsMargins(0, 0, 0, 0);
     shell->setSpacing(0);
@@ -465,7 +496,10 @@ Window::Ui::Ui(Window* owner) : window(owner) {
     for (const auto* choice : {"Light", "Dark", "System"}) {
         auto* action = themeMenu->addAction(choice);
         action->setCheckable(true);
-        QObject::connect(action, &QAction::triggered, window, [this, choice] { setTheme(choice); });
+        QObject::connect(action, &QAction::triggered, window, [this, choice] {
+            prefs.setValue("theme", choice);
+            setTheme(choice);
+        });
     }
     theme->setMenu(themeMenu);
     side->addWidget(theme);
@@ -513,6 +547,7 @@ Window::Ui::Ui(Window* owner) : window(owner) {
 
     QObject::connect(qApp, &QGuiApplication::screenAdded, window, [this] { refreshOutputs(); });
     QObject::connect(qApp, &QGuiApplication::screenRemoved, window, [this] { refreshOutputs(); });
+    QObject::connect(qApp, &QGuiApplication::paletteChanged, window, [this] { systemThemeChanged(); });
     auto* timer = new QTimer(window);
     QObject::connect(timer, &QTimer::timeout, window, [this] { update(); });
     timer->start(250);
@@ -868,7 +903,7 @@ void Window::Ui::aboutPage(QVBoxLayout* layout) {
     about->addWidget(label("Extend your Linux desktop to Android over a USB data cable.", nullptr, true));
     about->addWidget(label("Enable touch under Settings → Touch input. Enable the FPS overlay in Android Settings.", "description", true));
     about->addSpacing(8);
-    about->addWidget(label("Closing addiDisplay stops the active stream. Minimize the window to keep streaming.", "description", true));
+    about->addWidget(label("Minimize to the system tray to keep streaming. Closing during a stream asks what to do.", "description", true));
     auto* support = card(layout);
     support->addWidget(label("Developer and support", "sectionTitle"));
     auto* github = button("AndiArvy on GitHub");
@@ -895,15 +930,15 @@ void Window::Ui::showPage(int index) {
 
 void Window::Ui::setTheme(const QString& choice) {
     themeChoice = choice;
-    prefs.setValue("theme", choice);
-    const bool dark = choice == "Dark" ||
-        (choice == "System" && systemPalette.color(QPalette::Window).lightness() < 128);
+    const bool dark = choice == "Dark" || (choice == "System" && systemPrefersDark());
+    darkTheme = dark;
     colors = readTheme(dark);
     QString sheet = R"(
       QWidget { color: @Ink; font-family: "@UiFont"; font-size: 13px; }
       QWidget#sidebar { background: @Sidebar; }
       QWidget#main, QScrollArea, QScrollArea > QWidget > QWidget { background: @Background; }
       QWidget#card { background: @Card; border: 1px solid @Line; border-radius: 12px; }
+      QMessageBox#streamClose { background: @Card; }
       QLabel { background: transparent; }
       QWidget#deviceImage { background: @ControlBg; border-radius: 12px; }
       QWidget#selector { background: @ControlBg; border-radius: 8px; }
@@ -978,6 +1013,37 @@ void Window::Ui::setTheme(const QString& choice) {
     for (auto* graph : graphs) graph->appearance(colors);
     reflow();
     update();
+}
+
+bool Window::Ui::systemPrefersDark() const {
+    return desktopTheme.prefersDark().value_or(QApplication::palette().color(QPalette::Window).lightness() < 128);
+}
+
+void Window::Ui::systemThemeChanged() {
+    if (themeChoice == "System" && systemPrefersDark() != darkTheme) setTheme("System");
+}
+
+bool Window::Ui::moveToTray(Qt::WindowStates previousState) {
+    if (!QSystemTrayIcon::isSystemTrayAvailable()) return false;
+    trayWindowState = previousState & (Qt::WindowMaximized | Qt::WindowFullScreen);
+    inTray = true;
+    tray->show();
+    const bool iconifiedX11 = window->isMinimized() && QGuiApplication::platformName() == "xcb";
+    window->hide();
+    // A hidden X11 window can retain iconic window-manager hints after unmapping.
+    // Recreate its native surface when restoring, without recreating the host.
+    if (iconifiedX11) window->destroy();
+    return true;
+}
+
+void Window::Ui::restoreWindow() {
+    if (!inTray) return;
+    inTray = false;
+    window->setWindowState(trayWindowState);
+    window->show();
+    window->raise();
+    window->activateWindow();
+    tray->hide();
 }
 
 void Window::Ui::reflow() {
@@ -1121,11 +1187,13 @@ void Window::Ui::setTouch(bool enabled) {
 }
 
 void Window::Ui::update() {
+    if (inTray && !QSystemTrayIcon::isSystemTrayAvailable()) restoreWindow();
     const auto next = host.status();
     const bool live = next.phase == Phase::streaming;
     const bool connecting = next.phase == Phase::pairing;
     const auto state = phaseLabel(next.phase);
     const auto detail = q(next.detail);
+    if (next.phase != current.phase) tray->setToolTip("addiDisplay · " + state);
     if (next.phase != current.phase || next.detail != current.detail)
         qInfo().noquote() << state + " — " + detail;
     if (!next.touchStatus.empty() && next.touchStatus != current.touchStatus)
@@ -1209,8 +1277,7 @@ void Window::Ui::runChecks() {
     std::vector<CheckResult> results;
 
     if (waylandSession()) {
-        const bool gnome = qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains("GNOME", Qt::CaseInsensitive);
-        results.push_back({"Virtual display", live ? "Active" : gnome ? "GNOME detected" : "Wayland detected",
+        results.push_back({"Virtual display", live ? "Active" : gnomeSession() ? "GNOME detected" : "Wayland detected",
                            live ? "The GNOME virtual monitor is present and sending frames." :
                                   "Start a USB stream to check virtual monitor creation. The monitor requires GNOME Wayland and PipeWire.",
                            live ? "pass" : "neutral"});
@@ -1301,6 +1368,43 @@ Window::Window() {
 }
 
 Window::~Window() = default;
+
+void Window::shutdown() {
+    ui_->shuttingDown = true;
+    QApplication::quit();
+}
+
+void Window::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    if (!ui_ || ui_->inTray || event->type() != QEvent::WindowStateChange || !isMinimized()) return;
+    const auto previousState = static_cast<QWindowStateChangeEvent*>(event)->oldState();
+    QTimer::singleShot(0, this, [this, previousState] {
+        if (isVisible() && isMinimized()) ui_->moveToTray(previousState);
+    });
+}
+
+void Window::closeEvent(QCloseEvent* event) {
+    if (!ui_ || ui_->shuttingDown || ui_->host.status().phase != Phase::streaming)
+        return QWidget::closeEvent(event);
+
+    event->ignore();
+    if (ui_->closePromptOpen) return;
+    const QScopedValueRollback<bool> prompt(ui_->closePromptOpen, true);
+    const bool hasTray = QSystemTrayIcon::isSystemTrayAvailable();
+    QMessageBox confirm(QMessageBox::Question, "Close addiDisplay?", "Streaming is active.",
+                        QMessageBox::NoButton, this);
+    confirm.setObjectName("streamClose");
+    confirm.setInformativeText(hasTray ? "Minimize to the system tray to keep streaming." :
+                                        "Minimize the window to keep streaming.");
+    auto* minimize = confirm.addButton(hasTray ? "Minimize to tray" : "Minimize", QMessageBox::ActionRole);
+    auto* close = confirm.addButton("Close and stop streaming", QMessageBox::DestructiveRole);
+    auto* cancel = confirm.addButton(QMessageBox::Cancel);
+    confirm.setDefaultButton(minimize);
+    confirm.setEscapeButton(cancel);
+    confirm.exec();
+    if (ui_->shuttingDown || confirm.clickedButton() == close) event->accept();
+    else if (confirm.clickedButton() == minimize && !ui_->moveToTray(windowState())) showMinimized();
+}
 
 void Window::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
