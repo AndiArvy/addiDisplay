@@ -289,7 +289,12 @@
           <StackPanel>
            <CheckBox x:Name="AdaptiveQuality" Content="Adjust bitrate automatically on Wi-Fi"
                      Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Visibility="Collapsed" Margin="0,0,0,8"/>
-           <TextBlock x:Name="EncodingDetail" Text="No active encoder" Style="{StaticResource Description}" Margin="0"/>
+           <Label Content="HEVC _encoder" Target="{Binding ElementName=EncoderMethod}" Style="{StaticResource FieldLabel}"/>
+           <ComboBox x:Name="EncoderMethod" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="HEVC encoder"
+                     DisplayMemberPath="Label" SelectedValuePath="Key"
+                     ToolTip="Auto tries NVIDIA, Intel, then AMD. Selecting an encoder uses that option for this connection."/>
+           <TextBlock x:Name="EncodingDetail" Text="No active encoder" Style="{StaticResource Description}"/>
+           <TextBlock x:Name="EncoderFallback" Style="{StaticResource Description}" Visibility="Collapsed"/>
            <TextBlock x:Name="WifiQualityStatus" Style="{StaticResource Description}"/>
            <DockPanel Margin="0,8,0,0">
             <ToggleButton x:Name="TouchQuick" DockPanel.Dock="Right" Click="NativeTouchChanged" Style="{StaticResource Switch}" AutomationProperties.Name="Enable touch input"

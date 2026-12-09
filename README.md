@@ -107,7 +107,8 @@ Use [Network and firewall](docs/wifi-0.7.0.md#first-test) if the devices cannot 
 
 1. Wait for **Streaming**. Use **Connect** to start or resume manually. Select **Arrange displays** to position the virtual monitor in Windows, then drag a PC window onto the Android display. Disconnect the stream before switching methods on the Dashboard.
 2. Under Windows **Display settings**, choose resolution, target frame rate, **Image quality** (1–100%), and **Max bandwidth** (3–120 Mbps). Quality raises the encoder target up to the bandwidth limit. Windows saves these settings per connection method. **Apply changes** briefly restarts an active stream.
-3. Select **Advanced display settings > Adjust bitrate automatically on Wi-Fi** to let the encoder adapt to feedback from Android. The bandwidth value caps the encoder target. Actual link traffic varies with frame sizes and transport overhead.
+3. Under **Advanced display settings > HEVC encoder**, choose **Auto**, **NVIDIA NVENC P1**, **NVIDIA NVENC P3**, **Intel Media Foundation**, or **AMD Media Foundation**. The choice is saved per connection method. Auto tries NVIDIA, Intel, then AMD. The active encoder and any fallback reason appear below the selector.
+4. Select **Advanced display settings > Adjust bitrate automatically on Wi-Fi** to let the encoder adapt to feedback from Android. The bandwidth value caps the encoder target. Actual link traffic varies with frame sizes and transport overhead.
 
 The Dashboard shows 60 seconds of **Sent FPS**, **Encode latency**, and **Video bandwidth**, with reference lines for target FPS and bandwidth. On Wi-Fi, recent **Android rendered FPS** appears above Sent FPS. **Advanced statistics** shows **Unique capture FPS** from Windows. Encode latency measures the Windows encoder stage.
 
@@ -155,7 +156,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-apps.ps1
 
 Bootstrap saves pinned dependencies in `.tools/`. The build runs the native CTest suites and creates `out/app/addiDisplay/` and `out/app/addiDisplay-0.7.6-win-x64.zip`.
 
-Install ripgrep and run `tools/test-wireless.ps1` for the TLS, QR, Java, and Windows UI regression suites. Use `-SkipNativeEncoder` to omit the hardware encode test or `-Encoder amd` or `-Encoder intel` to choose a backend. From the Windows bundle, `.\addi-host.exe --encoder-check` tests hardware HEVC at 720p/60 FPS. See the [release and verification guide](docs/releasing.md).
+Install ripgrep and run `tools/test-wireless.ps1` for the TLS, QR, Java, and Windows UI regression suites. Use `-SkipNativeEncoder` to omit the hardware encode test or choose a backend with `-Encoder nvenc-p1`, `-Encoder nvenc-p3`, `-Encoder intel`, or `-Encoder amd`. From the Windows bundle, `.\addi-host.exe --encoder-check` tests hardware HEVC at 720p/60 FPS. Add `--encoder` with the same option to test a specific preset or backend. See the [release and verification guide](docs/releasing.md).
 
 ## Project documentation
 

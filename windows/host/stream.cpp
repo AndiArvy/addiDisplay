@@ -133,7 +133,7 @@ int main(int argc,char** argv){
             else if(a=="--encoder-check")encoderCheck=true;
             else if(a=="--display-status")displayStatus=true;
             else if(a=="--encoder"&&i+1<argc)preferredEncoder=argv[++i];
-            else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--image-quality 1..100] [--max-bandwidth 3..120] [--quality auto|wireless|balanced|high|maximum] [--encoder auto|nvenc|intel|amd] [--pointer-touch | --software-touch] [--test-pattern] [--seconds N] | --encoder-check | --display-status | --list | --touch-status");
+            else throw std::runtime_error("Usage: addi-host --token <32 hex chars> [--image-quality 1..100] [--max-bandwidth 3..120] [--quality auto|wireless|balanced|high|maximum] [--encoder auto|nvenc|nvenc-p1|nvenc-p3|intel|amd] [--pointer-touch | --software-touch] [--test-pattern] [--seconds N] | --encoder-check [--encoder <choice>] | --display-status | --list | --touch-status");
         }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         if(usbList){listNativeUsb();return 0;}
@@ -141,8 +141,9 @@ int main(int argc,char** argv){
             std::cout<<(addi::displayDriverPresent()?"ready":"unavailable")<<std::endl;
             return 0;
         }
-        if(preferredEncoder!="auto"&&preferredEncoder!="nvenc"&&preferredEncoder!="intel"&&preferredEncoder!="amd")
-            throw std::runtime_error("Encoder must be auto, nvenc, intel, or amd");
+        if(preferredEncoder!="auto"&&preferredEncoder!="nvenc"&&preferredEncoder!="nvenc-p1"&&
+            preferredEncoder!="nvenc-p3"&&preferredEncoder!="intel"&&preferredEncoder!="amd")
+            throw std::runtime_error("Encoder must be auto, nvenc, nvenc-p1, nvenc-p3, intel, or amd");
         if(encoderCheck){
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
             addi::StreamEncoder encoder(1280,720,60,8000000,true,preferredEncoder);
@@ -159,7 +160,10 @@ int main(int argc,char** argv){
             }
             encoder.finish();
             if(!encoded->load())throw std::runtime_error("HEVC encoder did not produce a test frame");
-            std::cout<<"backend="<<encoder.backend<<std::endl;
+            std::cout<<"backend="<<encoder.backend;
+            if(!encoder.preset.empty())std::cout<<" preset="<<encoder.preset;
+            std::cout<<std::endl;
+            if(!encoder.fallback.empty())std::cout<<"Encoder fallback: "<<encoder.fallback<<std::endl;
             return 0;
         }
         if(touchStatus){
@@ -310,8 +314,9 @@ int main(int argc,char** argv){
                 if(touchEnabled)std::cout<<"Touch: "<<(softwareTouch?"Windows Touch is active.":"Pointer is active.")<<std::endl;
                 std::cout<<"Connected: "<<width<<'x'<<height<<" @ "<<fps<<" HEVC"<<std::endl;
                 std::cout<<"Encoder: backend="<<encoder.backend<<" slots="<<encoder.capacity();
-                if(encoder.backend=="NVENC")std::cout<<" preset="<<(fps==120?"P1":"P3")<<" multi_pass="<<encoder.multiPass<<" gop=infinite";
+                if(!encoder.preset.empty())std::cout<<" preset="<<encoder.preset<<" multi_pass="<<encoder.multiPass<<" gop=infinite";
                 std::cout<<" pacing=slot_grid quality="<<quality<<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
+                if(!encoder.fallback.empty())std::cout<<"Encoder fallback: "<<encoder.fallback<<std::endl;
                 struct Statistics {
                     UINT64 frames=0,bytes=0,captured=0,previousFrames=0,previousCaptured=0,previousBytes=0,keyframes=0;
                     double encodeMs=0,submitMs=0,sendMs=0,copyMs=0;

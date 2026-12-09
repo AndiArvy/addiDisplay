@@ -1,5 +1,5 @@
 param([switch]$SkipNativeEncoder,[string]$JavaHome=$env:JAVA_HOME,
-      [ValidateSet('auto','nvenc','intel','amd')][string]$Encoder='auto')
+      [ValidateSet('auto','nvenc','nvenc-p1','nvenc-p3','intel','amd')][string]$Encoder='auto')
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if(-not $JavaHome){$JavaHome='C:\Program Files\Zulu\zulu-17'}

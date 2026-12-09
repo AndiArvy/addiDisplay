@@ -23,7 +23,8 @@ public record AndroidDevice(string Serial, string State, string Model)
 public record UsbDevice(string Path, string Name);
 public record DisplayPreferences(string? Serial, string Resolution, int Fps,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quality = null,
-    StreamQuality? ImageSettings = null);
+    StreamQuality? ImageSettings = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Encoder = null);
 public record SavedSettings(string? Serial = null, string Resolution = "native", int Fps = 60,
     string Transport = "usb", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quality = null,
     bool AllowPublicWifi = false,
@@ -98,6 +99,7 @@ public partial class MainWindow : Window
         GuideResults.ItemsSource = guideChecks;
         Transport.SelectedIndex = Array.IndexOf(Methods, method);
         FrameRate.ItemsSource = FrameRates.Select(fps => $"{fps} FPS").ToArray();
+        EncoderMethod.ItemsSource = EncoderOptions;
         RestoreProfile(method);
         var imageSettings = Option("--quality") is string quality && (IsWifi || quality != "auto")
             ? StreamQuality.FromPreset(quality, IsWifi) : SelectedQuality;
@@ -214,6 +216,7 @@ public partial class MainWindow : Window
         SelectResolution(AutoModes, profile.Resolution);
         FrameRate.SelectedIndex = Math.Max(0, Array.IndexOf(FrameRates, profile.Fps));
         SelectQuality((profile.ImageSettings ?? StreamQuality.FromPreset(profile.Quality, wifi)).Normalize(wifi));
+        EncoderMethod.SelectedValue = GetEncoderOption(profile.Encoder).Key;
         refreshing = false;
     }
 
@@ -228,7 +231,8 @@ public partial class MainWindow : Window
     {
         string method = SelectedMethod;
         string? serial = SelectedDevice?.Serial ?? profiles.GetValueOrDefault(method)?.Serial;
-        profiles[method] = new(serial, SelectedMode.Key, SelectedFps, ImageSettings: SelectedQuality);
+        profiles[method] = new(serial, SelectedMode.Key, SelectedFps, ImageSettings: SelectedQuality,
+            Encoder: SelectedEncoder == "auto" ? null : SelectedEncoder);
         settings = settings with { Serial = serial, Resolution = SelectedMode.Key, Fps = SelectedFps,
             Transport = method, Quality = null, Profiles = profiles };
     }
@@ -491,6 +495,7 @@ public partial class MainWindow : Window
         var mode = SelectedMode;
         int fps = SelectedFps;
         var quality = SelectedQuality;
+        string encoder = SelectedEncoder;
         string? serial = SelectedMethod == "adb" ? device?.Serial : null;
         SetConnection(ConnectionState.Connecting);
         TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
@@ -514,7 +519,7 @@ public partial class MainWindow : Window
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         var info = new ProcessStartInfo(hostPath) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         List<string> args = ["--token", token, "--image-quality", quality.Percent.ToString(CultureInfo.InvariantCulture),
-            "--max-bandwidth", quality.MaxBandwidth.ToString(CultureInfo.InvariantCulture)];
+            "--max-bandwidth", quality.MaxBandwidth.ToString(CultureInfo.InvariantCulture), "--encoder", encoder];
         if (quality.Adaptive) args.AddRange(["--quality", "auto"]);
         if (IsUsb) args.AddRange(["--usb", "--usb-path", device!.Serial, "--resolution", mode.Key, "--fps", fps.ToString(), "--usb-auto"]);
         if (IsWifi) args.AddRange(["--port", "0", "--control"]);
@@ -548,6 +553,7 @@ public partial class MainWindow : Window
         activeFps = fps;
         activeDevice = device?.Serial;
         activeImageSettings = quality;
+        activeEncoder = encoder;
         running.BeginOutputReadLine();
         running.BeginErrorReadLine();
 
@@ -604,14 +610,16 @@ public partial class MainWindow : Window
         if (line.StartsWith("Encoder: "))
         {
             var encoding = Regex.Match(line, @"quality=(\w+) bitrate_mbps=(\d+)");
-            var backend = Regex.Match(line, @"backend=(NVENC|Intel|AMD)\b");
             if (encoding.Success)
             {
-                encoderBackend = backend.Success ? backend.Groups[1].Value : null;
+                encoderStatus = ReadEncoderStatus(line);
+                SetEncoderFallback("");
                 adaptiveEncoding = encoding.Groups[1].Value == "auto";
                 ShowEncodingDetail(int.Parse(encoding.Groups[2].Value, CultureInfo.InvariantCulture));
             }
         }
+        if (line.StartsWith(EncoderFallbackPrefix, StringComparison.Ordinal))
+            SetEncoderFallback(line);
         if (IsWifi && line.StartsWith("Wi-Fi quality: "))
         {
             WifiQualityStatus.Text = line.EndsWith("feedback unavailable")

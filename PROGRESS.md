@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-12-09 - Selectable Windows HEVC encoders**
+
+- Added **HEVC encoder** under **Dashboard > Display settings > Advanced display settings**. Windows offers Auto, NVIDIA NVENC P1/P3, Intel Media Foundation, and AMD Media Foundation. The setting persists per USB accessory, ADB, and Wi-Fi connection profile. Apply restarts the host with the selected encoder.
+- Auto tries NVIDIA, Intel, then AMD. The Dashboard reports the actual backend and NVENC preset, including the reason for any fallback. Diagnostics uses the active result or tests the selected profile's encoder at 720p/60 when disconnected.
+- The Windows Release build, both CTest suites, and the WPF smoke test passed. Real hardware encoder probes passed for Auto, both NVENC presets, and AMD. The Intel probe reported that no Intel adapter was available. The Wi-Fi end-to-end test initially failed at temporary certificate import under the sandbox. It passed outside the sandbox over loopback with both NVENC presets and AMD, including adaptive bitrate. Streaming from a physical Android device was not retested.
+- Prepared the local preview at `out/app/addiDisplay-encoder/addiDisplay.exe` with the matching native host, signed display and USB packages, and the current Android APK. Verified the packaged app self-test, native host hash, and driver catalog signatures. The earlier Pointer and tray preview passed its package self-test as well. Preview artifacts are ignored by Git.
+
 **2026-12-09 - Windows Pointer input and system tray**
 
 - Replaced the Windows HID selection with **Pointer** for one-finger mouse clicks and drags. **Windows Touch** sends native multitouch. Removed the HID installer row and migrated previous HID selections to Pointer. USB accessory, ADB, and Wi-Fi use the same touch negotiation and return path.

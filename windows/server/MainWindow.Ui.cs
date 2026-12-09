@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
@@ -14,12 +15,13 @@ public partial class MainWindow {
     private string? activeResolution,activeDevice;
     private string? streamingSize;
     private int activeFps;
-    private string? encoderBackend;
+    private EncoderStatus? encoderStatus;
+    private string activeEncoder = "auto";
     private bool adaptiveEncoding;
     private StreamQuality activeImageSettings = new();
     private bool IsHostRunning => host is { HasExited: false };
     private bool HasChanges => SelectedMode.Key != activeResolution || SelectedFps != activeFps ||
-        SelectedQuality != activeImageSettings || SelectedDevice?.Serial != activeDevice;
+        SelectedQuality != activeImageSettings || SelectedDevice?.Serial != activeDevice || SelectedEncoder != activeEncoder;
     private int SelectedFps => FrameRates[Math.Clamp(FrameRate.SelectedIndex, 0, FrameRates.Length - 1)];
     private string ConnectionMethodLabel => Transport.SelectedItem as string ?? "USB accessory";
     public static readonly DependencyProperty CompactSettingsProperty = DependencyProperty.Register(
@@ -31,6 +33,34 @@ public partial class MainWindow {
     }
     private StreamQuality SelectedQuality => new((int)ImageQuality.Value, (int)MaxBandwidth.Value,
         IsWifi && AdaptiveQuality.IsChecked == true);
+
+    private sealed record EncoderOption(string Key, string Label);
+    private sealed record EncoderStatus(string Backend, string? Preset)
+    {
+        public string Label => Backend == "NVENC"
+            ? Preset is null ? "NVIDIA NVENC" : $"NVIDIA NVENC {Preset}"
+            : $"{Backend} Media Foundation";
+    }
+
+    private static readonly EncoderOption[] EncoderOptions =
+    [
+        new("auto", "Auto"),
+        new("nvenc-p1", "NVIDIA NVENC P1"),
+        new("nvenc-p3", "NVIDIA NVENC P3"),
+        new("intel", "Intel Media Foundation"),
+        new("amd", "AMD Media Foundation")
+    ];
+    private const string EncoderFallbackPrefix = "Encoder fallback: ";
+    private string SelectedEncoder => EncoderMethod.SelectedValue as string ?? "auto";
+    private static EncoderOption GetEncoderOption(string? key) => EncoderOptions.FirstOrDefault(option => option.Key == key) ?? EncoderOptions[0];
+
+    private static EncoderStatus? ReadEncoderStatus(string line)
+    {
+        var backend = Regex.Match(line, @"\bbackend=(NVENC|Intel|AMD)\b");
+        if (!backend.Success) return null;
+        var preset = Regex.Match(line, @"\bpreset=(P1|P3)\b");
+        return new(backend.Groups[1].Value, preset.Success ? preset.Groups[1].Value : null);
+    }
 
     private void SetConnection(ConnectionState state)
     {
@@ -94,6 +124,7 @@ public partial class MainWindow {
         FrameRate.IsEnabled = !busy;
         ImageQuality.IsEnabled = !busy;
         MaxBandwidth.IsEnabled = !busy;
+        EncoderMethod.IsEnabled = !busy;
         AdaptiveQuality.IsEnabled = !busy;
         AdaptiveQuality.Visibility = IsWifi ? Visibility.Visible : Visibility.Collapsed;
         UpdateQualityHint();
@@ -179,9 +210,14 @@ public partial class MainWindow {
     private void ShowEncodingDetail(int bitrate)
     {
         string target = adaptiveEncoding ? $"Adaptive Wi-Fi · {bitrate} Mbps target" : $"{bitrate} Mbps target";
-        EncodingDetail.Text = encoderBackend is null
+        EncodingDetail.Text = encoderStatus is null
             ? target
-            : $"{encoderBackend} HEVC · {target}";
+            : $"{encoderStatus.Label} · {target}";
+    }
+    private void SetEncoderFallback(string message)
+    {
+        EncoderFallback.Text = message;
+        EncoderFallback.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
     private void ResetMetrics(){
         ClearStreamMetrics();
@@ -189,7 +225,8 @@ public partial class MainWindow {
         WifiQualityStatus.Text="";
         ActiveTarget.Text="No active stream";
         EncodingDetail.Text="No active encoder";
-        encoderBackend=null;
+        encoderStatus=null;
+        SetEncoderFallback("");
         adaptiveEncoding=false;
     }
     private void Navigation_Checked(object sender, RoutedEventArgs e)

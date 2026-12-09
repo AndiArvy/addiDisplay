@@ -57,9 +57,12 @@ internal static class Program {
         var qualitySlider = Named<Slider>("ImageQuality");
         var bandwidthSlider = Named<Slider>("MaxBandwidth");
         var adaptive = Named<CheckBox>("AdaptiveQuality");
+        var encoderMethod = Named<ComboBox>("EncoderMethod");
         Check(qualitySlider.Minimum==1 && qualitySlider.Maximum==100 && bandwidthSlider.Minimum==3 && bandwidthSlider.Maximum==120,
             "Slider bounds must match the native host limits");
         Invoke("RestoreProfile","usb");
+        Check(encoderMethod.Items.Count == 5 && Equals(encoderMethod.SelectedValue, "auto"),
+            "Legacy and new connection profiles must default to Auto with five encoder options.");
         Check(qualitySlider.Value==33 && bandwidthSlider.Value==120 && !adaptive.IsChecked.GetValueOrDefault(),
             "Wired defaults must retain the previous Balanced bitrate policy");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.AllowPublicWifi,"Legacy settings must keep Public firewall access opt-in");
@@ -251,8 +254,14 @@ internal static class Program {
         bandwidthSlider.Value=120;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Collapsed,"Reverting the bandwidth must hide Apply");
         Invoke("ProcessLine","Encoder: backend=NVENC slots=4 preset=P1 quality=custom bitrate_mbps=40",false,owner);
-        Check(Named<TextBlock>("EncodingDetail").Text.Contains("NVENC HEVC") && Named<TextBlock>("EncodingDetail").Text.Contains("40 Mbps"),
-            "The active target must come from the encoder confirmation");
+        Check(Named<TextBlock>("EncodingDetail").Text.Contains("NVIDIA NVENC P1") && Named<TextBlock>("EncodingDetail").Text.Contains("40 Mbps"),
+            "The active encoder preset and target must come from the host confirmation.");
+        Invoke("ProcessLine","Encoder: backend=Intel slots=4 quality=custom bitrate_mbps=40",false,owner);
+        Invoke("ProcessLine","Encoder fallback: NVENC P3: adapter unavailable.",false,owner);
+        Check(Named<TextBlock>("EncodingDetail").Text.Contains("Intel Media Foundation") &&
+            Named<TextBlock>("EncoderFallback").Visibility == Visibility.Visible &&
+            Named<TextBlock>("EncoderFallback").Text.Contains("adapter unavailable"),
+            "The dashboard must show the active fallback encoder and the reason for fallback.");
         foreach(var scale in new[]{1.0,1.25,1.5,2.0})Capture($"dashboard-scale-{scale:0.00}",1060,830,scale);
         Capture("dashboard-compact",640,600);Capture("dashboard-minimum",640,520);Capture("dashboard-wide",1600,900);
         foreach(var page in new[]{"Settings","Diagnostics","About"}){Named<RadioButton>(page+"Nav").IsChecked=true;Check(Named<StackPanel>(page+"Page").Visibility==Visibility.Visible,"Navigation must show "+page);Capture(page.ToLowerInvariant(),1060,830);Capture(page.ToLowerInvariant()+"-compact",640,600);}
@@ -298,25 +307,34 @@ internal static class Program {
             Named<TextBlock>("QualityHint").Text.Contains("8–12 Mbps"),"New Wi-Fi profiles must retain the previous automatic bitrate policy");
         qualitySlider.Value=54;
         bandwidthSlider.Value=18;
+        encoderMethod.SelectedValue = "nvenc-p3";
         Invoke("SaveProfile");Invoke("SaveSettings");
         var saved = System.Text.Json.JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(Path.Combine(output,"fixture-settings.json")))!;
         Check(saved.Profiles!["wifi"].ImageSettings==new StreamQuality(54,18,true),"Wi-Fi sliders and adaptive state must persist together");
+        Check(saved.Profiles["wifi"].Encoder == "nvenc-p3", "The preferred encoder must persist with the Wi-Fi profile.");
         var oldProfile = System.Text.Json.JsonSerializer.Deserialize<DisplayPreferences>("{\"Resolution\":\"native\",\"Fps\":60,\"Quality\":\"wireless\"}")!;
         saved.Profiles["usb"] = oldProfile;
         Field("profiles",saved.Profiles);
         Named<ListBox>("Transport").SelectedIndex=0;Invoke("RestoreProfile","usb");
         Check(qualitySlider.Value==10 && bandwidthSlider.Value==12 && adaptive.IsChecked==false,
             "An old fixed Wi-Fi preset must migrate to its original target even in a wired profile");
+        Check(Equals(encoderMethod.SelectedValue, "auto"), "A wired profile must keep its own encoder selection.");
         Named<ListBox>("Transport").SelectedIndex=2;Invoke("RestoreProfile","wifi");
         Check(qualitySlider.Value==54 && bandwidthSlider.Value==18 && adaptive.IsChecked==true,"Switching back must restore the saved Wi-Fi settings");
+        Check(Equals(encoderMethod.SelectedValue, "nvenc-p3"), "Restoring Wi-Fi must restore its preferred encoder.");
         Field("host",owner);
         Field("wifiDeviceName","Wi-Fi tablet");
         Field("activeImageSettings",new StreamQuality(54,18,true));
         Field("activeDevice",null!);
+        Field("activeEncoder","nvenc-p3");
         adaptive.IsChecked=false;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Visible,"Changing only Wi-Fi adaptation must enable Apply");
         adaptive.IsChecked=true;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Collapsed,"Reverting Wi-Fi adaptation must hide Apply");
+        encoderMethod.SelectedValue = "nvenc-p1";Invoke("UpdateButtons");
+        Check(apply.Visibility==Visibility.Visible,"Changing the encoder by itself must enable Apply.");
+        encoderMethod.SelectedValue = "nvenc-p3";Invoke("UpdateButtons");
+        Check(apply.Visibility==Visibility.Collapsed,"Restoring the active encoder choice must hide Apply.");
         Check(Named<TextBlock>("DeviceName").Text=="Wi-Fi tablet" && Named<TextBlock>("DeviceSummary").Text=="Wi-Fi",
             "A Wi-Fi client's name and connection method must appear in the shared device panel");
         State("Streaming");
