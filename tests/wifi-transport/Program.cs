@@ -216,7 +216,10 @@ internal static class Program {
             }
             string encoder=await selected.Task.WaitAsync(limit.Token);
             string actualBackend=encoder.Split(' ')[0];
-            Check(backend=="auto"||actualBackend.Equals(backend,StringComparison.OrdinalIgnoreCase),"Requested hardware encoder must be used");
+            string requestedBackend=backend is "nvenc-p1" or "nvenc-p3" ? "nvenc" : backend;
+            Check(backend=="auto"||actualBackend.Equals(requestedBackend,StringComparison.OrdinalIgnoreCase),"Requested hardware encoder must be used");
+            if(backend is "nvenc-p1" or "nvenc-p3")
+                Check(encoder.Split(' ').Contains($"preset={backend[6..].ToUpperInvariant()}"),"Requested NVENC preset must be used");
             Check(encoder.EndsWith(adaptive?"quality=auto bitrate_mbps=9":"quality=custom bitrate_mbps=11"),
                 "Custom quality and bandwidth must determine the initial encoder target at the negotiated resolution");
             Check(telemetry.Task.IsCompletedSuccessfully,"Native video must emit timed bandwidth samples in increasing order");
