@@ -9,7 +9,7 @@ Download the Ubuntu 22.04 x86-64 archive and `SHA256SUMS.txt` from the [Linux pr
 ```sh
 sha256sum -c SHA256SUMS.txt
 sudo apt install libqt5widgets5 qtwayland5 libx11-xcb1 libxrandr2 libxcb1 \
-  libswscale5 libavutil56 libavcodec58 libx265-199 libglib2.0-0 \
+  libswscale5 libavutil56 libavcodec58 libx265-199 libglib2.0-0 libudev1 \
   libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-pipewire
 tar -xzf addiDisplay-v0.7.6-linux-preview-linux-x64.tar.gz
 cd addiDisplay-v0.7.6-linux-preview-linux-x64
@@ -23,7 +23,7 @@ If USB access is denied, install the [udev rule](#usb-access) from the extracted
 ```sh
 sudo apt install build-essential cmake pkg-config qtbase5-dev qtwayland5 \
   libx11-xcb-dev libxrandr-dev libxcb1-dev libswscale-dev libavutil-dev libavcodec-dev libx265-dev \
-  libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-pipewire
+  libglib2.0-dev libudev-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-pipewire
 cmake -S . -B build/linux -DCMAKE_BUILD_TYPE=Release
 cmake --build build/linux --parallel
 ctest --test-dir build/linux --output-on-failure
@@ -73,6 +73,20 @@ The active encoder appears below the selector. NVENC requires FFmpeg with HEVC N
 
 With the GNOME Wayland virtual display selected, turn on **Settings → Touch input → Enable touch input**. The same control is available under **Dashboard → Display settings → Advanced display settings**. Changing the setting restarts the USB stream.
 
-Choose **Pointer (tap and drag)** for mouse-like control with one finger or **Native touchscreen (multitouch)** for up to ten contacts. Native touch delivery depends on the Mutter version and the application receiving the events. Both methods target the addiDisplay virtual monitor. Touch is off by default and requires an Android app that advertises native touch support. Xorg capture provides video.
+Choose **Pointer (tap and drag)** for mouse-like control with one finger or **Native touchscreen (multitouch)** for up to ten contacts. Both methods target the addiDisplay virtual monitor. Touch is off by default and requires an Android app that advertises native touch support. Xorg capture provides video.
+
+Current source builds use Linux's `uinput` device for native touch. If addiDisplay reports that it needs write access to `/dev/uinput`, install the optional rule from the source checkout, or use `70-addidisplay-touch.rules` from an archive that includes it.
+
+```sh
+sudo groupadd -f addidisplay-touch
+sudo usermod -aG addidisplay-touch "$USER"
+sudo install -m 0644 linux/70-addidisplay-touch.rules /etc/udev/rules.d/70-addidisplay-touch.rules
+echo uinput | sudo tee /etc/modules-load.d/addidisplay-touch.conf
+sudo modprobe uinput
+sudo udevadm control --reload-rules
+sudo udevadm trigger --action=change --subsystem-match=misc --sysname-match=uinput
+```
+
+Sign out and back in so the group applies, then start addiDisplay as your desktop user. Membership in `addidisplay-touch` allows programs run by that user to create virtual input devices. Select **Native touchscreen (multitouch)** and check for **Native touchscreen active on the addiDisplay monitor**. A setup failure leaves video streaming and reports the cause under **Touch input**. For an application that handles multitouch, open its window on the virtual monitor and try tapping, dragging and pinching with two fingers.
 
 This preview covers USB Accessory, HEVC encoding, and GNOME Wayland touch input. Wi-Fi, ADB transport, and virtual display backends for other compositors are outside the current Linux preview.
