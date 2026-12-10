@@ -1,6 +1,6 @@
-# Linux USB Accessory preview
+# addiDisplay on Linux
 
-The Linux host uses the existing addiDisplay Android app and sends HEVC over Android Open Accessory. The desktop app includes the Dashboard, Settings, Diagnostics, About, and Light, Dark, and System themes from the Windows design.
+The Linux host sends HEVC to the existing addiDisplay Android app. Current source builds support USB accessory, ADB and encrypted Wi-Fi. The published Linux Preview 3 archive supports USB accessory.
 
 ## Install the Linux preview
 
@@ -18,6 +18,8 @@ cd addiDisplay-v0.7.6-linux-preview.3-linux-x64
 
 If USB access is denied, install the [udev rule](#usb-access) from the extracted folder.
 
+For an archive built from the current source, also install `libqt5network5 libssl3 libqrencode4 glib-networking`.
+
 ## Theme and system tray
 
 In current source builds, choose **System** in the theme menu at the bottom of the sidebar to follow the desktop's light or dark preference. **Light** and **Dark** set the app's theme independently.
@@ -31,11 +33,14 @@ On GNOME, AppIndicator support supplies the system tray icon. [Ubuntu AppIndicat
 ```sh
 sudo apt install build-essential cmake pkg-config qtbase5-dev qtwayland5 \
   libx11-xcb-dev libxrandr-dev libxcb1-dev libswscale-dev libavutil-dev libavcodec-dev libx265-dev \
-  libglib2.0-dev libudev-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-pipewire
+  libglib2.0-dev libudev-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-pipewire \
+  libssl-dev libqrencode-dev glib-networking
 cmake -S . -B build/linux -DCMAKE_BUILD_TYPE=Release
 cmake --build build/linux --parallel
 ctest --test-dir build/linux --output-on-failure
 ```
+
+Run the Linux loopback integration test with `xvfb-run -a python3 tests/linux_connections.py build/linux/linux/addiDisplay-linux`. It requires `python3`, `xvfb`, and `xauth`, plus free ports 27183–27185.
 
 ## USB access
 
@@ -48,6 +53,24 @@ sudo udevadm control --reload-rules
 
 The startup USB IDs cover the POCO/Xiaomi and Vivo models already recognized by the Windows package. Use **File transfer** on Android if the device does not appear. The direct USB connection itself uses the accessory bulk interface and works independently of USB debugging. To return to File transfer, pause auto-connect and reconnect the cable.
 
+## Connect over Wi-Fi
+
+1. Join the same local network on Linux and Android. In the Linux Dashboard, select **Wi-Fi** and resume the host with **Connect** if needed.
+2. Select **Pair Android** and choose the PC's IPv4 address on that network.
+3. Open addiDisplay on Android, select **Wi-Fi**, then scan the QR code. You can also copy the private pairing code from Linux and paste it in the Android pairing screen.
+
+Paired devices can reconnect to the saved PC or use **Find PCs** on Android to discover its new address. If the host has a firewall, allow inbound TCP 27184 and UDP 27185 on the local subnet. When discovery is unavailable, use the QR or enter the PC's address for the saved pairing. **Settings → Wi-Fi pairing → Reset pairing** revokes the saved credential and ends the Wi-Fi session. Pair Android again afterward.
+
+Wi-Fi defaults to a fixed target of 8 or 12 Mbps according to the negotiated width. Use **Image quality** and **Max bandwidth** to change it. When the Android app sends render feedback, the Linux Dashboard shows Android rendered FPS in **Advanced statistics**. Linux uses a fixed target during each connection.
+
+## Connect over ADB
+
+1. Install Android Platform Tools so `adb` is on `PATH`. On Ubuntu, `sudo apt install adb android-sdk-platform-tools-common` installs ADB and the Android USB rules.
+2. Install the addiDisplay APK on Android. Enable **USB debugging** in Developer options, connect a USB data cable, unlock Android and approve the debugging prompt.
+3. Select **ADB** in the Linux Dashboard. If more than one authorized device appears, choose one under **Device details**. Select **Connect** if paused. The host forwards Android's loopback port 27183 and opens the installed app using the current ADB profile.
+
+If switching from USB accessory mode, pause the USB connection and reconnect the cable before selecting ADB. If ADB reports the device as offline, reconnect it and check the authorization prompt. If port 27183 is already forwarded on the Android device, stop the host using that mapping before retrying.
+
 ## Check a connection
 
 Open **Diagnostics → Connection checks** and select **Run checks**. Each result expands to show the detected state or a setup step. The HEVC encoder and video checks show the active stream details once the Dashboard shows **Streaming**. Use **Copy diagnostic summary** or **Export diagnostic report** to save the last check results.
@@ -56,7 +79,7 @@ Open **Diagnostics → Connection checks** and select **Run checks**. Each resul
 
 1. Sign in to a GNOME Wayland session. At the Ubuntu login screen, select your user and use the gear menu to choose the explicit **Ubuntu on Wayland** entry if it is offered. On systems that prefer Xorg, the plain **Ubuntu** entry can start Xorg. Verify that `echo "$XDG_SESSION_TYPE"` reports `wayland`.
 2. Run `./addiDisplay-linux` from the extracted release or `./build/linux/linux/addiDisplay-linux` from the checkout as your desktop user. In **Settings → Linux display**, select **Extend desktop (virtual display)**.
-3. Open addiDisplay on Android, select **USB Accessory**, connect the data cable, and allow accessory access when prompted. Wait for the Linux Dashboard to show **Streaming**.
+3. Connect using **USB accessory**, **ADB**, or **Wi-Fi** and wait for the Linux Dashboard to show **Streaming**.
 4. Select **Arrange displays** on the Linux Dashboard to open the system display settings. Look for **Virtual remote monitor**, choose **Join Displays** if needed, then arrange the extra monitor and move a window onto it. Disconnecting or closing addiDisplay removes the virtual monitor.
 
 The Android resolution and FPS profile sets the virtual monitor size and requests its refresh rate from GNOME. The compositor and encoder determine how many frames reach the tablet.
@@ -83,7 +106,7 @@ The active encoder appears below the selector. NVENC requires FFmpeg with HEVC N
 
 ## Enable touch input
 
-With the GNOME Wayland virtual display selected, turn on **Settings → Touch input → Enable touch input**. The same control is available under **Dashboard → Display settings → Advanced display settings**. Changing the setting restarts the USB stream.
+With the GNOME Wayland virtual display selected, turn on **Settings → Touch input → Enable touch input**. The same control is available under **Dashboard → Display settings → Advanced display settings**. Changing the setting restarts the stream.
 
 Choose **Pointer (tap and drag)** for mouse-like control with one finger or **Native touchscreen (multitouch)** for up to ten contacts. Both methods target the addiDisplay virtual monitor. Touch is off by default and requires an Android app that advertises native touch support. Xorg capture provides video.
 
@@ -101,4 +124,4 @@ sudo udevadm trigger --action=change --subsystem-match=misc --sysname-match=uinp
 
 Sign out and back in so the group applies, then start addiDisplay as your desktop user. Membership in `addidisplay-touch` allows programs run by that user to create virtual input devices. Select **Native touchscreen (multitouch)** and check for **Native touchscreen active on the addiDisplay monitor**. A setup failure leaves video streaming and reports the cause under **Touch input**. For an application that handles multitouch, open its window on the virtual monitor and try tapping, dragging and pinching with two fingers.
 
-This preview covers USB Accessory, HEVC encoding, and GNOME Wayland touch input. Wi-Fi, ADB transport, and virtual display backends for other compositors are outside the current Linux preview.
+Virtual display creation and touch input use GNOME Wayland. Xorg streams an existing display output.

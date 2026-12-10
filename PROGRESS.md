@@ -1,5 +1,14 @@
 **addiDisplay progress log**
 
+**2026-12-10 - Linux Wi-Fi and ADB streaming**
+
+- Enabled Wi-Fi and ADB in the Linux Dashboard and Diagnostics. Each transport saves its own resolution, frame rate, bitrate and encoder settings. Both reuse Linux HEVC capture and GNOME Wayland touch negotiation with the existing Android app.
+- Added TLS 1.2/1.3, compatible Wi-Fi discovery and QR and clipboard pairing. The host saves the certificate and pairing key with owner-only permissions. Reset replaces the credentials and stops the session. The Dashboard shows Android render feedback when available. Linux uses a fixed bitrate target during each Wi-Fi session.
+- Added authorized ADB device selection and a loopback-only listener. The host checks for the installed Android app, creates a device-specific reverse mapping without overwriting an existing one, opens Android with the requested profile, and removes its mapping during teardown.
+- Ubuntu 22.04 Release build, CTest, 3,781 protocol and touch checks, 27 Android Wi-Fi pairing checks, workflow syntax and documentation links passed. Added a Linux integration test for Xvfb and loopback to the release workflow. It passed Wi-Fi discovery, certificate pin and key checks, TLS 1.2/1.3, busy handling, credential persistence, render feedback, HEVC and reconnect. The same test passed simulated ADB device selection, launch, token validation, HEVC, reconnect and reverse cleanup. A Qt smoke test passed transport selection, pairing QR, clipboard copy and credential reset.
+- The standard sandbox blocked socket creation. Loopback tests ran outside it on an isolated Xvfb display. The first test assumed a fixed Qt identity path and was corrected to find the generated file. The initial Android test command used a qualified name for a class in the default package. No physical Android device was listed by ADB. Physical USB authorization, Wi-Fi on the tablet, and touch over either new transport still need hardware verification.
+- Updated the Linux setup guide and the current-source archive dependencies and license notices. These changes are in the source build.
+
 **2026-12-09 - Keep Android floating controls visible during drag**
 
 - Move the floating button by updating its layout bounds within the safe display area. Android's video surface uses those bounds to composite overlays. Existing saved positions, default sizes, and default opacities still load.

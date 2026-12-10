@@ -1,6 +1,7 @@
 #include "host.hpp"
 #include "usb.hpp"
 #include "video.hpp"
+#include "wifi.hpp"
 #include "virtual-display.hpp"
 #include "frame_timeline.hpp"
 #include "touch-input.hpp"
@@ -10,7 +11,9 @@
 #include <chrono>
 #include <filesystem>
 #include <optional>
-#include <random>
+#include <utility>
+#include <openssl/crypto.h>
+#include <openssl/rand.h>
 
 namespace addi::linux_host {
 namespace {
@@ -21,21 +24,27 @@ struct Interrupted {};
 struct PairingTimeout {};
 
 std::string token() {
-    std::random_device random;
-    std::string result(32, '0');
-    for (auto& character : result) character = "0123456789abcdef"[random() & 15];
+    std::array<unsigned char, 16> bytes{};
+    if (RAND_bytes(bytes.data(), bytes.size()) != 1)
+        throw std::runtime_error("Could not generate the stream session token.");
+    std::string result;
+    for (auto byte : bytes) {
+        result += "0123456789abcdef"[byte >> 4];
+        result += "0123456789abcdef"[byte & 15];
+    }
     return result;
 }
 
 class Wire {
 public:
-    explicit Wire(Usb& usb) : usb_(usb) {}
+    explicit Wire(Usb& usb) : usb_(&usb) {}
+    explicit Wire(StreamSocket& socket) : socket_(&socket) {}
 
     void send(Type type, std::span<const std::uint8_t> data = {}, std::uint64_t session = 0,
               unsigned sequence = 0, std::uint64_t pts = 0) {
         if (data.size() > max_payload) throw std::runtime_error("Video packet exceeds the protocol limit");
-        usb_.write(encode({type, static_cast<unsigned>(data.size()), session, sequence, 1, pts}));
-        usb_.write(data);
+        write(encode({type, static_cast<unsigned>(data.size()), session, sequence, 1, pts}));
+        write(data);
     }
 
     template<class Cancel>
@@ -43,36 +52,35 @@ public:
         while (!data.empty()) {
             const auto now = Clock::now();
             if (cancel()) {
-                if (!partial_) throw Interrupted{};
+                if (!usb_ || !partial_) throw Interrupted{};
                 // Finish an in-flight packet before reusing the USB connection.
                 deadline = std::min(deadline, now + 250ms);
             }
             if (now >= deadline) {
-                if (partial_) throw std::runtime_error("Incomplete Android USB packet");
+                if (partial_) throw std::runtime_error("Incomplete Android packet");
                 throw PairingTimeout{};
             }
-            if (pending_.empty()) pending_ = usb_.read(100);
-            auto size = std::min(data.size(), pending_.size());
-            std::ranges::copy(pending_.first(size), data.begin());
-            pending_ = pending_.subspan(size);
+            const auto size = receive(data);
             data = data.subspan(size);
             partial_ += size;
         }
     }
 
     template<class Cancel>
-    RequestedMode hello(std::string_view token, const Settings& settings, Cancel cancel, bool& touch) {
-        std::array<std::uint8_t, 40> prelude{};
-        std::ranges::copy(token, prelude.begin());
-        put(prelude, 32, settings.divisor, 4);
-        put(prelude, 36, settings.fps, 4);
-        send(Type::hello, prelude);
+    RequestedMode hello(std::string_view token, const Settings& settings, Cancel cancel, unsigned& features) {
+        if (usb_) {
+            std::array<std::uint8_t, 40> prelude{};
+            std::ranges::copy(token, prelude.begin());
+            put(prelude, 32, settings.divisor, 4);
+            put(prelude, 36, settings.fps, 4);
+            send(Type::hello, prelude);
+        }
 
         const auto deadline = Clock::now() + 5s;
         while (true) {
             const auto header = receiveHeader(cancel, deadline);
             // Android acknowledges a previous stop using the same open descriptor.
-            if (header.type == Type::stop && !header.payload_size) continue;
+            if (usb_ && header.type == Type::stop && !header.payload_size) continue;
             if (previousSession_ && header.session == previousSession_ &&
                 (header.type == Type::touch || header.type == Type::cancel || header.type == Type::heartbeat) &&
                 header.payload_size <= max_touch_payload) {
@@ -84,11 +92,12 @@ public:
                 throw std::runtime_error("Invalid Android hello");
             std::array<std::uint8_t, 48> body{};
             read(body, cancel, deadline);
-            if (std::equal(token.begin(), token.end(), body.begin())) {
-                touch = (header.timestamp_us & native_touch) != 0;
+            if (CRYPTO_memcmp(token.data(), body.data(), token.size()) == 0) {
+                features = header.timestamp_us & (native_touch | wifi_feedback);
                 return requestedMode(std::span(body).subspan(32));
             }
             // A reply to a superseded host hello can arrive during Apply.
+            if (!usb_) throw NetworkError("Android session token did not match.");
         }
     }
 
@@ -103,7 +112,22 @@ public:
     void beginSession(std::uint64_t session) { previousSession_ = session; }
 
 private:
-    Usb& usb_;
+    void write(std::span<const std::uint8_t> data) {
+        if (usb_) usb_->write(data);
+        else socket_->write(data);
+    }
+
+    std::size_t receive(std::span<std::uint8_t> data) {
+        if (!usb_) return socket_->read(data, 100);
+        if (pending_.empty()) pending_ = usb_->read(100);
+        const auto size = std::min(data.size(), pending_.size());
+        std::ranges::copy(pending_.first(size), data.begin());
+        pending_ = pending_.subspan(size);
+        return size;
+    }
+
+    Usb* usb_ = nullptr;
+    StreamSocket* socket_ = nullptr;
     std::span<const std::uint8_t> pending_;
     std::size_t partial_ = 0;
     std::uint64_t previousSession_ = 0;
@@ -182,8 +206,10 @@ std::string usbFailure(const UsbError& error) {
 }
 
 template<class Cancel, class Publish>
-void stream(Wire& wire, Status& state, const Settings& settings, bool androidTouch, Cancel cancel, Publish publish) {
+void stream(Wire& wire, Status& state, const Settings& settings, unsigned features, Cancel cancel, Publish publish) {
     const auto mode = state.mode;
+    const bool androidTouch = features & native_touch;
+    const bool feedback = settings.transport == Transport::wifi && (features & wifi_feedback);
     const bool virtualDisplay = settings.output == virtualOutput;
     const auto touchMode = settings.touch && androidTouch && virtualDisplay ? settings.touchMode : TouchMode::off;
     DesktopVideo video(settings.output, mode, state.targetMbps, settings.encoder, touchMode);
@@ -198,14 +224,15 @@ void stream(Wire& wire, Status& state, const Settings& settings, bool androidTou
     state.encoderFallback = video.encoder().fallback();
     if (cancel()) return;
     const auto& csd = video.encoder().configuration();
-    std::vector<std::uint8_t> config(20 + csd.size() + (touch ? 4 : 0));
+    const auto enabledFeatures = (touch ? native_touch : 0) | (feedback ? wifi_feedback : 0);
+    std::vector<std::uint8_t> config(20 + csd.size() + (enabledFeatures ? 4 : 0));
     put(config, 0, 1, 4);
     put(config, 4, mode.width, 4);
     put(config, 8, mode.height, 4);
     put(config, 12, mode.fps, 4);
     put(config, 16, csd.size(), 4);
     std::ranges::copy(csd, config.begin() + 20);
-    if (touch) put(config, 20 + csd.size(), native_touch, 4);
+    if (enabledFeatures) put(config, 20 + csd.size(), enabledFeatures, 4);
     auto session = static_cast<std::uint64_t>(Clock::now().time_since_epoch().count());
     unsigned sequence = 1;
     wire.beginSession(session);
@@ -213,11 +240,14 @@ void stream(Wire& wire, Status& state, const Settings& settings, bool androidTou
 
     std::atomic<bool> stopped = false;
     std::atomic<bool> touchFailed = false;
+    std::atomic<int> rendered = -1;
+    std::atomic<Clock::time_point> lastFeedback{};
     std::string touchFailure;
     std::exception_ptr controlFailure;
     std::jthread control([&](std::stop_token stop) {
         TouchInput input(session, 1);
         TouchOutput output(touch, touchMode);
+        unsigned feedbackSequence = 0;
         auto poll = [&] {
             if (touch && !touchFailed) output.expire();
             return stop.stop_requested();
@@ -226,6 +256,18 @@ void stream(Wire& wire, Status& state, const Settings& settings, bool androidTou
             while (true) {
                 const auto header = wire.receiveHeader(poll, Clock::time_point::max());
                 if (header.type == Type::stop && !header.payload_size) break;
+                if (feedback && header.type == Type::stats && header.payload_size == WifiFeedback::size) {
+                    std::array<std::uint8_t, WifiFeedback::size> payload{};
+                    wire.read(payload, poll, Clock::now() + 500ms);
+                    const auto sample = readWifiFeedback(header, payload, session, feedbackSequence);
+                    feedbackSequence = header.sequence;
+                    const auto now = Clock::now();
+                    if (now - lastFeedback.load() >= 750ms) {
+                        rendered = sample.renderedMilliFps;
+                        lastFeedback = now;
+                    }
+                    continue;
+                }
                 if (!touch || header.payload_size > max_touch_payload)
                     throw std::runtime_error("Unexpected Android control packet");
                 std::array<std::uint8_t, max_touch_payload> bytes{};
@@ -290,6 +332,7 @@ void stream(Wire& wire, Status& state, const Settings& settings, bool androidTou
             state.captureFps = captured / seconds;
             state.encodeMs = encodeMs / frames;
             state.mbps = bytes * 8 / seconds / 1e6;
+            state.renderedFps = now - lastFeedback.load() < 3s ? rendered.load() / 1000.0 : -1;
             ++state.sample;
             publish(state);
             sampleStart = now;
@@ -304,6 +347,64 @@ void stream(Wire& wire, Status& state, const Settings& settings, bool androidTou
     if (controlFailure) std::rethrow_exception(controlFailure);
     wire.send(Type::stop);
 }
+
+void reportError(Wire& wire, std::string_view message) {
+    try {
+        wire.send(Type::error, {reinterpret_cast<const std::uint8_t*>(message.data()),
+                                std::min<std::size_t>(message.size(), 1024)});
+    } catch (const std::exception&) {}
+}
+
+std::string waitingFor(Transport transport) {
+    switch (transport) {
+    case Transport::adb: return "Connect Android with a USB data cable and enable USB debugging.";
+    case Transport::wifi: return "Open addiDisplay on Android, select Wi-Fi and pair or reconnect to this PC.";
+    case Transport::usb: return "Connect an Android device using a USB data cable.";
+    }
+    return {};
+}
+
+template<class Cancel, class Publish>
+void networkSession(StreamSocket& socket, Status state, const Settings& settings, std::string_view token,
+                    Cancel cancel, Publish publish) {
+    Wire wire(socket);
+    bool paired = false;
+    try {
+        unsigned features = 0;
+        state.mode = wire.hello(token, settings, cancel, features);
+        paired = true;
+        state.phase = Phase::pairing;
+        state.detail = "Starting the HEVC encoder.";
+        state.targetMbps = settings.image.targetMbps(state.mode.width);
+        publish(state);
+        stream(wire, state, settings, features, cancel, publish);
+    } catch (const Interrupted&) {
+    } catch (const PairingTimeout&) {
+    } catch (const NetworkError&) {
+        // Android closed the socket or the transport stopped delivering data.
+    } catch (const std::exception& error) {
+        if (paired && !cancel()) {
+            reportError(wire, error.what());
+            state.phase = Phase::error;
+            state.detail = error.what();
+            publish(state);
+            for (int i = 0; i < 15 && !cancel(); ++i) std::this_thread::sleep_for(100ms);
+        }
+    }
+}
+
+std::string adbWaiting(const AdbDevices& list, std::string_view serial) {
+    const auto matches = [&](std::string_view state) {
+        return std::ranges::any_of(list.devices, [&](const auto& device) {
+            return (serial.empty() || serial == device.serial) && device.state == state;
+        });
+    };
+    if (matches("unauthorized")) return "Unlock Android and approve the USB debugging prompt.";
+    if (matches("no permissions")) return "ADB cannot open the device. Install Android udev rules and reconnect.";
+    if (matches("offline")) return "ADB reports the device offline. Reconnect the USB cable.";
+    if (!serial.empty()) return "The selected ADB device is disconnected.";
+    return waitingFor(Transport::adb);
+}
 }
 
 Host::Host() : worker_([this](std::stop_token stop) { run(stop); }) {}
@@ -314,19 +415,42 @@ void Host::start(Settings settings) {
     settings_ = std::move(settings);
     enabled_ = true;
     ++revision_;
-    status_ = {Phase::waiting, "Looking for an Android USB device.", {}};
+    wifiIdentity_.reset();
+    status_ = {Phase::waiting, waitingFor(settings_.transport), {}};
 }
 
-void Host::pause() {
+void Host::pause(Transport transport) {
     std::lock_guard lock(mutex_);
+    settings_.transport = transport;
     enabled_ = false;
     ++revision_;
+    wifiIdentity_.reset();
     status_ = {Phase::paused, "Auto-connect paused. Select Connect to resume.", {}};
 }
 
 Status Host::status() const {
     std::lock_guard lock(mutex_);
     return status_;
+}
+
+AdbDevices Host::adbStatus() const {
+    std::lock_guard lock(mutex_);
+    return adbStatus_;
+}
+
+std::string Host::wifiPairingCode(const std::string& address) const {
+    std::lock_guard lock(mutex_);
+    return wifiIdentity_ && status_.wifiReady && status_.phase == Phase::waiting ? wifiIdentity_->pairingCode(address) : std::string{};
+}
+
+void Host::resetWifiPairing() {
+    std::lock_guard lock(mutex_);
+    if (settings_.transport != Transport::wifi || status_.resettingWifi) return;
+    resetWifi_ = true;
+    ++revision_;
+    wifiIdentity_.reset();
+    status_ = {enabled_ ? Phase::waiting : Phase::paused, "Resetting Wi-Fi pairing…", {}};
+    status_.resettingWifi = true;
 }
 
 void Host::run(std::stop_token stop) {
@@ -337,12 +461,13 @@ void Host::run(std::stop_token stop) {
     while (!stop.stop_requested()) {
         Settings settings;
         unsigned revision;
-        bool enabled;
+        bool enabled, resetWifi;
         {
             std::lock_guard lock(mutex_);
             settings = settings_;
             revision = revision_;
             enabled = enabled_;
+            resetWifi = std::exchange(resetWifi_, false);
         }
         auto cancel = [&] {
             std::lock_guard lock(mutex_);
@@ -357,15 +482,35 @@ void Host::run(std::stop_token stop) {
             const auto deadline = Clock::now() + duration;
             while (!cancel() && Clock::now() < deadline) std::this_thread::sleep_for(100ms);
         };
-        if (!enabled) {
-            close();
-            wait(200ms);
-            continue;
-        }
-
         bool paired = false;
-        Status state{Phase::waiting, "Connect an Android device using a USB data cable.", {}};
+        Status state{Phase::waiting, waitingFor(settings.transport), {}};
         try {
+            if (!enabled || settings.transport != Transport::usb) close();
+            if (resetWifi) {
+                try {
+                    WifiIdentity::load(true);
+                    state.detail = "Wi-Fi pairing reset. Scan a new pairing QR on Android.";
+                    if (!enabled) publish({Phase::paused, "Wi-Fi pairing reset. Connect and pair Android again.", {}});
+                } catch (const std::exception& error) {
+                    std::lock_guard lock(mutex_);
+                    if (revision == revision_) {
+                        enabled_ = false;
+                        status_ = {Phase::error, std::string("Could not reset Wi-Fi pairing. ") + error.what(), {}};
+                    }
+                    continue;
+                }
+            }
+            auto scanAdb = [&] {
+                auto devices = adbDevices();
+                std::lock_guard lock(mutex_);
+                if (revision == revision_) adbStatus_ = devices;
+                return devices;
+            };
+            if (!enabled) {
+                if (settings.transport == Transport::adb) scanAdb();
+                wait(settings.transport == Transport::adb ? 1s : 200ms);
+                continue;
+            }
             if (settings.output.empty()) {
                 close();
                 publish({Phase::error, "Select an active X11 output or a GNOME Wayland virtual display.", {}});
@@ -375,6 +520,69 @@ void Host::run(std::stop_token stop) {
             if (tokenRevision != revision) {
                 sessionToken = token();
                 tokenRevision = revision;
+            }
+
+            if (settings.transport == Transport::wifi) {
+                auto identity = WifiIdentity::load();
+                WifiServer wifi(identity, sessionToken, settings.divisor, settings.fps);
+                {
+                    std::lock_guard lock(mutex_);
+                    if (revision == revision_) wifiIdentity_ = identity;
+                }
+                state.wifiReady = true;
+                while (!cancel()) {
+                    state.wifiDiscovery = wifi.discoveryReady();
+                    publish(state);
+                    if (auto client = wifi.take(); client.socket) {
+                        auto connected = state;
+                        connected.device = std::move(client.name);
+                        networkSession(*client.socket, connected, settings, sessionToken, cancel, publish);
+                        state.detail = waitingFor(Transport::wifi);
+                    } else wait(100ms);
+                }
+                continue;
+            }
+
+            if (settings.transport == Transport::adb) {
+                const auto list = scanAdb();
+                if (cancel()) continue;
+                if (!list.error.empty()) throw std::runtime_error(list.error);
+                const auto available = [&](const AdbDevice& device) {
+                    return device.authorized() && (settings.port.empty() || device.serial == settings.port);
+                };
+                const auto count = std::ranges::count_if(list.devices, available);
+                if (count != 1) {
+                    state.detail = count > 1 ? "Choose an authorized ADB device in Device details." : adbWaiting(list, settings.port);
+                    publish(state);
+                    wait(800ms);
+                    continue;
+                }
+                const auto& device = *std::ranges::find_if(list.devices, available);
+                state.device = device.name;
+                state.phase = Phase::pairing;
+                state.detail = "Setting up ADB reverse forwarding and opening addiDisplay on Android.";
+                publish(state);
+                TcpListener listener(adbPort, true);
+                AdbReverse reverse(device.serial);
+                if (!cancel()) reverse.launch(sessionToken, settings.divisor, settings.fps);
+                state.phase = Phase::waiting;
+                state.detail = "Unlock Android and keep addiDisplay open. Waiting for the ADB stream.";
+                publish(state);
+                auto checkAt = Clock::now() + 1s;
+                while (!cancel()) {
+                    if (auto socket = listener.accept(100ms)) {
+                        networkSession(*socket, state, settings, sessionToken, cancel, publish);
+                        publish(state);
+                    }
+                    if (Clock::now() >= checkAt && !cancel()) {
+                        const auto current = scanAdb();
+                        if (current.error.empty() && std::ranges::none_of(current.devices, [&](const auto& candidate) {
+                            return candidate.serial == device.serial && candidate.authorized();
+                        })) break;
+                        checkAt = Clock::now() + 1s;
+                    }
+                }
+                continue;
             }
 
             const auto devices = usbDevices();
@@ -433,13 +641,13 @@ void Host::run(std::stop_token stop) {
                 link->claimAccessory();
                 wire.emplace(*link);
             }
-            bool androidTouch = false;
-            state.mode = wire->hello(sessionToken, settings, cancel, androidTouch);
+            unsigned features = 0;
+            state.mode = wire->hello(sessionToken, settings, cancel, features);
             paired = true;
             state.detail = "Starting the HEVC encoder.";
             state.targetMbps = settings.image.targetMbps(state.mode.width);
             publish(state);
-            stream(*wire, state, settings, androidTouch, cancel, publish);
+            stream(*wire, state, settings, features, cancel, publish);
         } catch (const Interrupted&) {
             // A hello may be partially read. Reopen and negotiate a fresh session.
             close();
@@ -455,13 +663,7 @@ void Host::run(std::stop_token stop) {
                 wait(1200ms);
             }
         } catch (const std::exception& error) {
-            if (paired && !cancel()) {
-                std::string message(error.what());
-                message.resize(std::min<std::size_t>(message.size(), 1024));
-                try {
-                    wire->send(Type::error, {reinterpret_cast<const std::uint8_t*>(message.data()), message.size()});
-                } catch (const std::exception&) {}
-            }
+            if (paired && !cancel()) reportError(*wire, error.what());
             close();
             publish({Phase::error, error.what(), state.device});
             wait(2s);
