@@ -395,7 +395,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         add(button(activity.getString(R.string.github_support)).apply {
             setOnClickListener { activity.openAboutLink("https://github.com/sponsors/AndiArvy") }
         }, top = 8)
-        add(button("Open-source licenses").apply { setOnClickListener { showLicenses() } }, top = 8)
+        add(button("Software licenses").apply { setOnClickListener { showLicenses() } }, top = 8)
     }
 
     private fun DisplayUi.makeHelp(): ScrollView {
@@ -759,8 +759,8 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         box.add(button("Cancel", DisplayUi.Action.QUIET).apply { setOnClickListener { dialog.dismiss() } }, top = 4)
     }
 
-    private fun showLicenses() = ui.dialog("Open-source licenses", null) { box, dialog ->
-        val files = listOf("LICENSE") + activity.assets.list("third-party").orEmpty()
+    private fun showLicenses() = ui.dialog("Software licenses", null) { box, dialog ->
+        val files = listOf("LICENSE", "LICENSES/GPL-3.0-only.txt") + activity.assets.list("third-party").orEmpty()
             .filter { it.endsWith("-LICENSE.txt") }.map { "third-party/$it" }
         for (path in files) {
             val name = if (path == "LICENSE") "addiDisplay" else path.substringAfterLast('/').removeSuffix("-LICENSE.txt")
