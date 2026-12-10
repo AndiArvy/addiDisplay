@@ -1,5 +1,10 @@
 **addiDisplay progress log**
 
+**2026-12-10 - Publish combined Preview 3 for Windows, Ubuntu and Android**
+
+- Published [v0.7.6-preview.3](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview.3) as a public prerelease at `fbc3221`. Its four assets are the Windows x64 ZIP, Ubuntu 22.04 x86-64 archive, Android APK and shared SHA-256 checksums. The packaged Windows controller matches the self-tested GitHub Windows runner artifact byte for byte. Rechecked all 34 Windows payload hashes and the standalone/bundled APK equality.
+- After device authorization succeeded, the first release-list request did not yet show the new draft. Confirmed its ID directly and resumed on the same draft. Verified the release body, each asset's size and digest, and downloaded all four draft assets. After publication, downloaded each file again without credentials and compared its bytes with the final local package.
+
 **2026-12-10 - Verify the combined Preview 3 release candidate**
 
 - Pushed the source tag `v0.7.6-preview.3` at `fbc3221`. The [Windows runner](https://github.com/AndiArvy/addiDisplay/actions/runs/48516843433) built the x64 controller, ran the published executable's self-test and uploaded its controller artifact.
