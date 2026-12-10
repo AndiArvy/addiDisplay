@@ -2,6 +2,8 @@
 
 Tested a POCO Pad X1 running Android 16 with the Linux host at `f439da4`. All measured comparisons used Native 3200 × 2136, 100% image quality, a 120 Mbps target, NVIDIA NVENC P3, and USB Accessory. The 120 Mbps setting is the encoder target. The live 60 FPS animation used about 41–44 Mbps on the wire. The 90 and 120 FPS replay clips used about 58 and 77 Mbps respectively.
 
+The Android receiver now uses 27 ms at 60 FPS, 22.22 ms at 90 FPS, and 20.83 ms at 120 FPS for USB Accessory. ADB and Wi-Fi use the standard lead of 33.33 ms, 22.22 ms, and 25 ms respectively. The receiver selects the lead locally from the connection and negotiated FPS.
+
 ## Results
 
 | Target | Presentation lead | Measured time | Compositor FPS | Long intervals | Worst run p99 frame time | Typical decode-to-render time | Late drops |
@@ -28,6 +30,6 @@ At **120 FPS**, 20.83 ms reduced the typical decode-to-render time by 3.88 ms. B
 - On the same moving workload, the live host in P3 sent roughly 49–52 FPS at the 90 FPS target and roughly 58 FPS at the 120 FPS target. The 120 FPS capture failed the minimum sample criterion. Tests at those two targets replayed a seven-second, native HEVC animation encoded with NVENC P3 at a 120 Mbps CBR target. Each pass for a given FPS used the same encoded clip and a paced sender. This isolates Android playback from live capture and encoding stalls.
 - SurfaceFlinger timestamps were deduplicated across successive snapshots. A long interval exceeded 1.5 times the target frame period. For multiple runs, the table pools compositor counts, reports the highest per-run p99 interval, and gives the median of per-run decode-to-render medians. Decode-to-render timing pairs the time a decoded output became available with its MediaCodec render callback timestamp. Physical input-to-screen latency was outside the measurement.
 - The final comparisons included two default runs per FPS and a roughly 72-second confirmation for each selected shorter lead. ADB was used for test control and readback. The ADB reverse pilot with live maximum-quality animation could not sustain the target, so the measured streams used USB Accessory.
-- The pacing overrides and callback instrumentation ran in a separate benchmark APK. Production uses 33.33 ms, 22.22 ms, and 25 ms for 60, 90, and 120 FPS.
+- The pacing overrides and callback instrumentation ran in a separate benchmark APK. The default rows refer to the receiver settings before this change.
 
 [Per-run metrics and interval histograms](reports/android-pacing-2026-12-10.json)
