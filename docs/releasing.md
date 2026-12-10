@@ -1,8 +1,14 @@
 # Preparing a GitHub release
 
-The [0.7.6 development preview](releases/v0.7.6-preview.md) pairs Windows 0.7.6 with Android 0.7.5. Its source tag is **v0.7.6-preview**.
+The [combined 0.7.6 Preview 2](releases/v0.7.6-preview.2.md) uses one tag, **v0.7.6-preview.2**, for the Windows ZIP, Ubuntu archive, Android APK and shared checksum file. The component versions and test coverage are listed in the release notes.
 
-## Publish the Linux prerelease
+## Publish a combined preview
+
+1. Verify the final Windows ZIP payload against its manifest and compare its APK byte for byte with the standalone download. Check the APK signer against the previous preview. Extract the Linux archive, run the host and check that its bundled installation guide names the same archive and dependencies as the tagged guide.
+2. Generate `SHA256SUMS.txt` from the three final downloads. Match their names against the README download links and the release notes. Keep generated packages under `out/release/`.
+3. Push the reviewed documentation and tag. Create a draft prerelease at that tag, attach all four files and use the matching file from `docs/releases/` as the release body. Verify the draft asset names, sizes and hashes before publishing. Confirm the public release is marked as a prerelease and the downloads match their checksums.
+
+## Publish a Linux-only prerelease
 
 The Linux host has its own tag and archive. Run the Linux build and tests on Ubuntu 22.04 x86-64 and prepare the archive with the matching tag. [Linux 0.7.6 preview 3](releases/v0.7.6-linux-preview.3.md) · [Linux build and tests](linux-usb.md#build-on-ubuntu-2204)
 
