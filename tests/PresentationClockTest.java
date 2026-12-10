@@ -61,6 +61,25 @@ public final class PresentationClockTest {
             long burstPts=firstPts+clock.periodNs/1000;
             check(burst.schedule(burstPts,start+1_000_000L,burstPts)==start+clock.periodNs+burst.leadNs,"Arrival bursts retain evenly paced presentation deadlines");
             check(burst.resets==0,"Small Wi-Fi bursts must not repeatedly reset the clock");
+
+            PresentationClock usb = new PresentationClock(fps, true);
+            long usbLead = switch (fps) {
+                case 60 -> 27_000_000L;
+                case 120 -> 20_833_000L;
+                default -> 22_222_222L;
+            };
+            check(usb.leadNs == usbLead, "USB accessory uses its measured lead");
+            check(new PresentationClock(fps, false).leadNs == (fps == 120 ? 3 : 2) * clock.periodNs,
+                  "ADB and Wi-Fi use the standard lead");
+            long usbFirst = usb.schedule(firstPts, start, firstPts);
+            check(usbFirst == start + usbLead, "USB accessory anchors with its selected lead");
+            for (int i = 1; i <= 120; ++i) {
+                long pts = firstPts + Math.round(i * 1_000_000.0 / fps);
+                long now = start + i * usb.periodNs + (i % 3) * 2_000_000L;
+                check(usb.schedule(pts, now, pts) == usbFirst + i * usb.periodNs,
+                      "The shorter USB lead retains the frame grid through arrival jitter");
+            }
+            check(usb.lateDrops == 0 && usb.resets == 0, "USB tolerates the simulated arrival jitter");
         }
         System.out.println(checks+" presentation clock checks passed");
     }

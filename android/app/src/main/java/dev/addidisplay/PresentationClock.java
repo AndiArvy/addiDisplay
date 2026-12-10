@@ -12,11 +12,16 @@ public final class PresentationClock {
     public volatile long lateDrops, backlogDrops, duplicateDrops, resets;
 
     public PresentationClock(int fps) {
+        this(fps, false);
+    }
+
+    public PresentationClock(int fps, boolean usbAccessory) {
         if (fps != 60 && fps != 90 && fps != 120) throw new IllegalArgumentException("Unsupported FPS");
         periodNs = 1_000_000_000L / fps;
-        // Two/three refreshes tolerate arrival bursts without retaining an
-        // unbounded queue. A one-frame Wi-Fi trial caused excessive drops.
-        leadNs = (fps == 120 ? 3 : 2) * periodNs;
+        // These shorter leads were measured over USB accessory at native resolution.
+        if (usbAccessory && fps == 60) leadNs = 27_000_000L;
+        else if (usbAccessory && fps == 120) leadNs = 20_833_000L;
+        else leadNs = (fps == 120 ? 3 : 2) * periodNs;
     }
 
     // Only differences from the best observed arrival are meaningful: PC and

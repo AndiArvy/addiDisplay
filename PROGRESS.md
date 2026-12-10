@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-12-10 - Apply the measured Android USB pacing**
+
+- The Android receiver now selects a presentation lead of 27 ms at 60 FPS, 22.22 ms at 90 FPS, and 20.83 ms at 120 FPS over USB Accessory. ADB and Wi-Fi use the standard lead values. The receiver chooses the lead using the existing transport and FPS, and the frame grid stays tied to the source timestamps. Updated the [measurement report](docs/android-pacing-2026-12-10.md) to identify its historical defaults.
+- The Android debug APK built successfully and passed signing and ZIP alignment checks. The presentation-clock suite passed all 5,811 checks, including the selected USB leads and frame spacing under simulated arrival jitter. The initial local signer differed from the installed APK. The debug key in the Windows project checkout matched, and the resulting signed APK is at `out/app/addiDisplay-android-usb-pacing.apk`.
+- Updated the installed app in place with ADB and verified that the tablet APK SHA-256 matched the signed build. The production receiver rendered video over USB Accessory at each negotiated FPS and reported target leads of 27.00, 22.22, and 20.83 ms. Restored the prior Native 60 profile and MTP mode after the smoke test.
+
 **2026-12-10 - Measure Android pacing at maximum image quality**
 
 - Tested the POCO Pad X1 on Android 16 at Native 3200 × 2136, 100% image quality, a 120 Mbps target, and NVENC P3. A separately signed benchmark APK exposed presentation lead and paired decoded output timestamps with rendered callback timestamps. It ran alongside the installed addiDisplay 0.7.5. USB Accessory carried video, with ADB for control and measurement.
