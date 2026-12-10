@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
     app.setWindowIcon(QIcon(":/logo.png"));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription("addiDisplay USB Accessory host for Linux");
+    parser.setApplicationDescription("addiDisplay host for Linux");
     parser.addHelpOption();
     parser.addVersionOption();
     parser.process(app);

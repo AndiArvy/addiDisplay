@@ -29,11 +29,11 @@
 
 ## Linux preview
 
-The Linux preview is built for Ubuntu 22.04 x86-64 and uses the existing Android app over USB Accessory. GNOME Wayland creates a virtual monitor for desktop extension. Xorg streams an active output.
+The published Linux preview is built for Ubuntu 22.04 x86-64 and uses the existing Android app over USB Accessory. GNOME Wayland creates a virtual monitor for desktop extension. Xorg streams an active output. Linux source builds also support encrypted Wi-Fi and ADB. [Wi-Fi setup](docs/linux-usb.md#connect-over-wi-fi) · [ADB setup](docs/linux-usb.md#connect-over-adb)
 
 - Choose **Auto**, **NVIDIA NVENC P1/P3**, **VA-API**, or **x265** under **Dashboard → Display settings → Advanced display settings**.
 - Enable **Native touchscreen (multitouch)** under **Settings → Touch input** on GNOME Wayland. It uses `/dev/uinput` and supports up to ten simultaneous contacts. Two-finger input was verified over USB on Ubuntu 22.04 with the POCO Pad X1. **Pointer** is the Linux option for one-finger tap and drag. [Native touchscreen setup](docs/linux-usb.md#enable-touch-input)
-- Select **Diagnostics → Run checks** to inspect USB access, the desktop session, touchscreen access and streaming status. Expand each result for details. [Connection checks](docs/linux-usb.md#check-a-connection)
+- Select **Diagnostics → Run checks** to inspect the selected connection, the desktop session, touchscreen access and streaming status. Expand each result for details. [Connection checks](docs/linux-usb.md#check-a-connection)
 - Download the [Linux x64 archive](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-linux-preview.3/addiDisplay-v0.7.6-linux-preview.3-linux-x64.tar.gz) and [SHA-256 checksum](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-linux-preview.3/SHA256SUMS.txt), then follow the [Linux setup guide](docs/linux-usb.md).
 
 ## Requirements
@@ -41,7 +41,7 @@ The Linux preview is built for Ubuntu 22.04 x86-64 and uses the existing Android
 | | What you need |
 | --- | --- |
 | **Windows** | Windows 11 x64, hardware HEVC encoding (NVIDIA NVENC or Intel/AMD hardware through Media Foundation), [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0), and [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/). Display driver setup requires administrator approval. |
-| **Linux** | Ubuntu 22.04 x86-64, a USB data cable, and a compatible Android device. GNOME Wayland and PipeWire enable the virtual display. The [Linux guide](docs/linux-usb.md#install-the-linux-preview) lists the runtime packages. |
+| **Linux** | Ubuntu 22.04 x86-64 and a compatible Android device. GNOME Wayland and PipeWire enable the virtual display. The [Linux guide](docs/linux-usb.md#install-the-linux-preview) lists the runtime packages. |
 | **Android** | Android 12 or later with hardware HEVC decoding. |
 | **Connection** | A USB data cable for wired use or a reachable local network for Wi-Fi. USB accessory needs a supported device binding. ADB needs Android Platform Tools and authorized USB debugging. |
 

@@ -2,6 +2,9 @@
 #include "desktop-theme.hpp"
 #include "usb.hpp"
 #include "virtual-display.hpp"
+#include "wifi.hpp"
+
+#include <qrencode.h>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -11,6 +14,7 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QDesktopServices>
+#include <QDialog>
 #include <QFile>
 #include <QFontDatabase>
 #include <QGridLayout>
@@ -181,7 +185,10 @@ QBoxLayout* row(QVBoxLayout* layout, const QString& title, const QString& descri
     return columns;
 }
 
-QWidget* transportSelector(const QString& name) {
+const std::array<QString, 3> methodNames{"USB accessory", "ADB", "Wi-Fi"};
+const std::array<QString, 3> methodKeys{"usb", "adb", "wifi"};
+
+QWidget* transportSelector(const QString& name, std::array<QPushButton*, 3>& buttons) {
     auto* selector = new QWidget;
     selector->setObjectName("selector");
     selector->setAccessibleName(name);
@@ -189,15 +196,10 @@ QWidget* transportSelector(const QString& name) {
     auto* options = new QHBoxLayout(selector);
     options->setContentsMargins(4, 4, 4, 4);
     options->setSpacing(2);
-    const std::array<QString, 3> methods{"USB accessory", "ADB", "Wi-Fi"};
-    for (const auto& method : methods) {
-        const bool supported = method == "USB accessory";
-        auto* item = button(method, "transport");
+    for (std::size_t i = 0; i < methodNames.size(); ++i) {
+        auto* item = buttons[i] = button(methodNames[i], "transport");
         item->setCheckable(true);
         item->setAutoExclusive(true);
-        item->setChecked(supported);
-        item->setEnabled(supported);
-        item->setToolTip(supported ? "Direct USB cable connection." : "Unavailable in the Linux USB Accessory preview");
         options->addWidget(item, 1);
     }
     return selector;
@@ -389,21 +391,25 @@ struct Window::Ui {
     QSlider *quality = nullptr, *bandwidth = nullptr;
     QPushButton *start = nullptr, *pause = nullptr, *apply = nullptr, *theme = nullptr;
     QPushButton *copyReport = nullptr, *exportReport = nullptr;
+    QPushButton *pair = nullptr, *refreshDevices = nullptr, *resetPairing = nullptr;
+    QDialog* pairingDialog = nullptr;
     QSystemTrayIcon* tray = nullptr;
     Qt::WindowStates trayWindowState = Qt::WindowNoState;
     std::array<QPushButton*, 4> nav{};
-    std::array<QBoxLayout*, 5> settingRows{};
+    std::array<QBoxLayout*, 6> settingRows{};
+    std::array<QPushButton*, 3> methods{}, diagnosticMethods{};
     std::array<Graph*, 3> graphs{};
     QStackedWidget* stack = nullptr;
     QGridLayout* dashboard = nullptr;
     QBoxLayout* actions = nullptr;
     QVBoxLayout *body = nullptr, *hero = nullptr, *checkResults = nullptr;
-    QWidget *errorDetails = nullptr, *touchOptions = nullptr;
+    QWidget *errorDetails = nullptr, *touchOptions = nullptr, *wifiSettings = nullptr;
+    Transport method = Transport::usb;
     QString themeChoice;
     QString lastReport;
     Status current;
     unsigned lastSample = 0;
-    bool pending = false, expanded = false, columns = false, darkTheme = false;
+    bool pending = false, expanded = false, columns = false, darkTheme = false, loadingProfile = false;
     bool inTray = false, closePromptOpen = false, shuttingDown = false;
 
     void showPage(int index);
@@ -418,7 +424,14 @@ struct Window::Ui {
     void restoreWindow();
     void reflow();
     void scan();
-    void connectUsb();
+    void connectHost();
+    void selectMethod(Transport selected);
+    QString methodName() const { return methodNames[static_cast<unsigned>(method)]; }
+    QString profileKey(const QString& key) const {
+        return method == Transport::usb ? key : methodKeys[static_cast<unsigned>(method)] + '/' + key;
+    }
+    void loadProfile();
+    void showPairing();
     void update();
     void runChecks();
     void refreshOutputs();
@@ -428,6 +441,8 @@ struct Window::Ui {
 };
 
 Window::Ui::Ui(Window* owner) : window(owner), desktopTheme(gnomeSession(), [this] { systemThemeChanged(); }) {
+    const auto savedMethod = std::ranges::find(methodKeys, prefs.value("transport", "usb").toString());
+    if (savedMethod != methodKeys.end()) method = static_cast<Transport>(savedMethod - methodKeys.begin());
     window->setWindowTitle("addiDisplay");
     window->resize(1100, 800);
     window->setMinimumSize(640, 520);
@@ -538,6 +553,9 @@ Window::Ui::Ui(Window* owner) : window(owner), desktopTheme(gnomeSession(), [thi
         stack->addWidget(scroll);
     }
 
+    methods[static_cast<unsigned>(method)]->setChecked(true);
+    diagnosticMethods[static_cast<unsigned>(method)]->setChecked(true);
+    loadProfile();
     refreshOutputs();
     scan();
     showPage(0);
@@ -556,7 +574,8 @@ Window::Ui::Ui(Window* owner) : window(owner), desktopTheme(gnomeSession(), [thi
     discovery->start(1000);
 
     if (prefs.value("usbAutoConnect", true).toBool() && outputs->currentIndex() >= 0)
-        connectUsb();
+        connectHost();
+    else host.pause(method);
 }
 
 void Window::Ui::dashboardPage(QVBoxLayout* layout) {
@@ -598,7 +617,9 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     auto* connection = new QVBoxLayout;
     connection->setSpacing(5);
     connection->addWidget(label("Connection method", "description"));
-    connection->addWidget(transportSelector("Connection method"));
+    connection->addWidget(transportSelector("Connection method", methods));
+    for (unsigned i = 0; i < methods.size(); ++i)
+        QObject::connect(methods[i], &QPushButton::clicked, window, [this, i] { selectMethod(static_cast<Transport>(i)); });
     actions->addLayout(connection, 1);
 
     auto* connectionActions = new QWidget;
@@ -606,15 +627,18 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     buttons->setContentsMargins(0, 0, 0, 0);
     start = button("Connect", "primary");
     pause = button("Pause auto-connect", "danger");
+    pair = button("Pair Android", "primary");
     auto* guide = button("Connection guide", "quiet");
-    QObject::connect(start, &QPushButton::clicked, window, [this] { connectUsb(); });
+    QObject::connect(start, &QPushButton::clicked, window, [this] { connectHost(); });
+    QObject::connect(pair, &QPushButton::clicked, window, [this] { showPairing(); });
     QObject::connect(pause, &QPushButton::clicked, window, [this] {
         prefs.setValue("usbAutoConnect", false);
-        host.pause();
+        host.pause(method);
         update();
     });
     QObject::connect(guide, &QPushButton::clicked, window, [this] { showPage(2); runChecks(); });
     buttons->addWidget(start);
+    buttons->addWidget(pair);
     buttons->addWidget(pause);
     buttons->addWidget(guide);
     actions->addWidget(connectionActions, 0, Qt::AlignBottom | Qt::AlignRight);
@@ -626,13 +650,13 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     details->addWidget(devices);
     usbId = label({}, "description", true);
     details->addWidget(usbId);
-    auto* refresh = button("Refresh devices");
-    details->addWidget(refresh, 0, Qt::AlignLeft);
-    QObject::connect(refresh, &QPushButton::clicked, window, [this] { scan(); });
+    refreshDevices = button("Refresh devices");
+    details->addWidget(refreshDevices, 0, Qt::AlignLeft);
+    QObject::connect(refreshDevices, &QPushButton::clicked, window, [this] { scan(); });
     QObject::connect(devices, QOverload<int>::of(&QComboBox::activated), window, [this] {
-        prefs.setValue("port", devices->currentData());
+        prefs.setValue(profileKey("port"), devices->currentData());
         scan();
-        if (current.phase != Phase::paused) connectUsb();
+        if (current.phase != Phase::paused) connectHost();
     });
 
     dashboard = new QGridLayout;
@@ -683,7 +707,7 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     apply->hide();
     display->addWidget(apply, 0, Qt::AlignLeft);
     QObject::connect(apply, &QPushButton::clicked, window, [this] {
-        if (current.phase != Phase::paused) connectUsb();
+        if (current.phase != Phase::paused) connectHost();
         else {
             pending = false;
             apply->hide();
@@ -770,6 +794,23 @@ void Window::Ui::settingsPage(QVBoxLayout* layout) {
     auto* compatibility = expand(connection, "USB compatibility and file transfer");
     compatibility->addWidget(label("If the device is missing, select File transfer on Android and check USB access in Diagnostics. "
                                    "Pause auto-connect and reconnect the cable to return to file transfer.", "description", true));
+    wifiSettings = new QWidget;
+    connection->addWidget(wifiSettings);
+    auto* wifi = new QVBoxLayout(wifiSettings);
+    wifi->setContentsMargins(0, 0, 0, 0);
+    resetPairing = button("Reset pairing", "danger");
+    settingRows[5] = row(wifi, "Wi-Fi pairing", "Require Android devices to scan a new pairing code.", resetPairing);
+    QObject::connect(resetPairing, &QPushButton::clicked, window, [this] {
+        QMessageBox confirm(QMessageBox::Question, "Reset Wi-Fi pairing?",
+            "This ends the current Wi-Fi connection and revokes previous pairing codes.", QMessageBox::Cancel, window);
+        confirm.setObjectName("streamClose");
+        auto* reset = confirm.addButton("Reset pairing", QMessageBox::DestructiveRole);
+        confirm.exec();
+        if (confirm.clickedButton() == reset) {
+            host.resetWifiPairing();
+            update();
+        }
+    });
 
     auto* display = card(layout);
     display->addWidget(label("Linux display", "sectionTitle"));
@@ -783,7 +824,7 @@ void Window::Ui::settingsPage(QVBoxLayout* layout) {
     QObject::connect(arrange, &QPushButton::clicked, window, [this] { arrangeDisplays(); });
     QObject::connect(outputs, QOverload<int>::of(&QComboBox::activated), window, [this] {
         prefs.setValue(waylandSession() ? "waylandOutput" : "x11Output", outputs->currentData());
-        if (current.phase != Phase::paused) connectUsb();
+        if (current.phase != Phase::paused) connectHost();
     });
 
     auto* input = card(layout);
@@ -804,7 +845,7 @@ void Window::Ui::settingsPage(QVBoxLayout* layout) {
     settingRows[4] = row(options, "Touch method", "Use Pointer for tap and drag, or Native touchscreen for multitouch.", touchMethod);
     QObject::connect(touchMethod, QOverload<int>::of(&QComboBox::activated), window, [this] {
         prefs.setValue("touchMethod", touchMethod->currentData());
-        if (touchSettings->isChecked() && current.phase != Phase::paused) connectUsb();
+        if (touchSettings->isChecked() && current.phase != Phase::paused) connectHost();
     });
     touchState = label({}, "settingStatus", true);
     input->addWidget(touchState);
@@ -838,7 +879,9 @@ void Window::Ui::diagnosticsPage(QVBoxLayout* layout) {
     diagnostics->addWidget(label("Connection checks", "sectionTitle"));
     diagnostics->addSpacing(4);
     diagnostics->addWidget(label("Connection method", "description"));
-    diagnostics->addWidget(transportSelector("Diagnostic connection method"));
+    diagnostics->addWidget(transportSelector("Diagnostic connection method", diagnosticMethods));
+    for (unsigned i = 0; i < diagnosticMethods.size(); ++i)
+        QObject::connect(diagnosticMethods[i], &QPushButton::clicked, window, [this, i] { selectMethod(static_cast<Transport>(i)); });
     auto* buttons = new QHBoxLayout;
     auto* run = button("Run checks", "primary");
     auto* setup = button("Go to connection setup");
@@ -848,7 +891,7 @@ void Window::Ui::diagnosticsPage(QVBoxLayout* layout) {
     diagnostics->addSpacing(4);
     diagnostics->addLayout(buttons);
     diagnostics->addSpacing(4);
-    checks = label("Run checks for USB access, the display session and the video stream.", "description", true);
+    checks = label("Run checks for the selected connection, the display session and the video stream.", "description", true);
     diagnostics->addWidget(checks);
     checkTime = label({}, "description", true);
     checkTime->hide();
@@ -887,7 +930,7 @@ void Window::Ui::diagnosticsPage(QVBoxLayout* layout) {
                                                       "addidisplay-linux.json", "JSON (*.json)");
         if (path.isEmpty()) return;
         QSaveFile file(path);
-        const auto data = QJsonDocument(QJsonObject{{"connection", "USB accessory"},
+        const auto data = QJsonDocument(QJsonObject{{"connection", methodName()},
                                                    {"host", "Linux"}, {"checks", lastReport}}).toJson();
         const bool saved = file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
         reportFeedback->setText(saved ? "Diagnostic report exported." : "Export failed. Choose a writable location.");
@@ -900,7 +943,7 @@ void Window::Ui::aboutPage(QVBoxLayout* layout) {
     about->addWidget(label("addiDisplay", "deviceName"));
     about->addWidget(label("v" + QApplication::applicationVersion(), "description"));
     about->addSpacing(12);
-    about->addWidget(label("Extend your Linux desktop to Android over a USB data cable.", nullptr, true));
+    about->addWidget(label("Extend your Linux desktop to Android over USB accessory, ADB or encrypted Wi-Fi.", nullptr, true));
     about->addWidget(label("Enable touch under Settings → Touch input. Enable the FPS overlay in Android Settings.", "description", true));
     about->addSpacing(8);
     about->addWidget(label("Minimize to the system tray to keep streaming. Closing during a stream asks what to do.", "description", true));
@@ -1094,7 +1137,7 @@ void Window::Ui::refreshOutputs() {
     if (waylandSession()) {
         preferred = q(virtualOutput);
         outputs->addItem("Extend desktop (virtual display)", preferred);
-        displaySetup->setText("The GNOME Wayland display appears in system settings while USB streaming is active.");
+        displaySetup->setText("The GNOME Wayland display appears in system settings while streaming is active.");
     } else {
         const auto* primary = QGuiApplication::primaryScreen();
         if (primary) preferred = primary->name();
@@ -1122,6 +1165,39 @@ void Window::Ui::refreshOutputs() {
 }
 
 void Window::Ui::scan() {
+    devices->setVisible(method != Transport::wifi);
+    refreshDevices->setVisible(method == Transport::usb);
+    if (method == Transport::wifi) {
+        const auto addresses = wifiAddresses();
+        QStringList local;
+        for (const auto& address : addresses) local << q(address);
+        usbId->setText(local.isEmpty() ? "Connect this PC to the same local network as Android." :
+                                       "Local IPv4 addresses · " + local.join(", "));
+        return;
+    }
+    if (method == Transport::adb) {
+        const auto list = host.adbStatus();
+        const auto selected = prefs.value(profileKey("port")).toString();
+        const auto previous = devices->currentData().toString();
+        const QString automatic = "Automatic (one authorized device)";
+        QStringList names{automatic};
+        for (const auto& item : list.devices) names << QString("%1 · %2 (%3)").arg(q(item.name), q(item.serial), q(item.state));
+        const bool missing = !selected.isEmpty() && std::ranges::none_of(list.devices, [&](const auto& item) {
+            return q(item.serial) == selected;
+        });
+        if (missing) names << selected + " · Disconnected";
+        QStringList old;
+        for (int i = 0; i < devices->count(); ++i) old << devices->itemText(i);
+        if (names != old || previous != selected) {
+            devices->clear();
+            devices->addItem(automatic, QString{});
+            for (std::size_t i = 0; i < list.devices.size(); ++i) devices->addItem(names[i + 1], q(list.devices[i].serial));
+            if (missing) devices->addItem(names.back(), selected);
+            devices->setCurrentIndex(std::max(0, devices->findData(selected)));
+        }
+        usbId->setText(list.error.empty() ? "Enable USB debugging and authorize this PC on Android." : q(list.error));
+        return;
+    }
     const auto list = usbDevices();
     const QString selected = prefs.value("port").toString();
     const auto previous = devices->currentData().toString();
@@ -1150,9 +1226,124 @@ void Window::Ui::scan() {
     usbSetupState->setText(usbId->text());
 }
 
-void Window::Ui::connectUsb() {
+void Window::Ui::loadProfile() {
+    const QScopedValueRollback<bool> loading(loadingProfile, true);
+    resolution->setCurrentIndex(std::max(0, resolution->findData(prefs.value(profileKey("divisor"), 1))));
+    frameRate->setCurrentIndex(std::max(0, frameRate->findData(prefs.value(profileKey("fps"), 60))));
+    quality->setValue(prefs.value(profileKey("quality"), method == Transport::wifi ? 10 : 33).toInt());
+    bandwidth->setValue(prefs.value(profileKey("bandwidth"), method == Transport::wifi ? 12 : 120).toInt());
+    encoderSelect->setCurrentIndex(std::max(0, encoderSelect->findData(prefs.value(profileKey("encoder"), "auto"))));
+}
+
+void Window::Ui::selectMethod(Transport selected) {
+    const auto index = static_cast<unsigned>(method);
+    const auto status = host.status();
+    if (selected == method || status.phase == Phase::streaming || status.resettingWifi) {
+        methods[index]->setChecked(true);
+        diagnosticMethods[index]->setChecked(true);
+        return;
+    }
+    method = selected;
+    const auto next = static_cast<unsigned>(selected);
+    prefs.setValue("transport", methodKeys[next]);
+    methods[next]->setChecked(true);
+    diagnosticMethods[next]->setChecked(true);
+    loadProfile();
+    scan();
+    while (auto* item = checkResults->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    lastReport.clear();
+    checkTime->hide();
+    reportFeedback->hide();
+    copyReport->setEnabled(false);
+    exportReport->setEnabled(false);
+    healthComponents->hide();
+    checks->setText("Run checks for the selected connection, the display session and the video stream.");
+    pending = false;
+    if (host.status().phase == Phase::paused) {
+        host.pause(method);
+        update();
+    } else connectHost();
+}
+
+void Window::Ui::showPairing() {
+    QDialog dialog(window);
+    dialog.setWindowTitle("Pair Android over Wi-Fi");
+    dialog.setObjectName("streamClose");
+    auto* content = new QVBoxLayout(&dialog);
+    content->addWidget(label("On Android, select Wi-Fi, then scan this QR code or paste the pairing code.", "description", true));
+    auto* addresses = new ComboBox;
+    addresses->setAccessibleName("PC IPv4 address");
+    content->addWidget(addresses);
+    auto* qr = label({});
+    qr->setAlignment(Qt::AlignCenter);
+    qr->setAccessibleName("Wi-Fi pairing QR code");
+    content->addWidget(qr);
+    auto* feedback = label({}, "description", true);
+    content->addWidget(feedback);
+    auto* actions = new QHBoxLayout;
+    content->addLayout(actions);
+    auto* refresh = button("Refresh addresses");
+    auto* copy = button("Copy pairing code", "primary");
+    auto* done = button("Close");
+    actions->addWidget(refresh);
+    actions->addWidget(copy);
+    actions->addWidget(done);
+
+    std::string code;
+    auto render = [&] {
+        code = host.wifiPairingCode(addresses->currentText().toStdString());
+        copy->setEnabled(!code.empty());
+        qr->clear();
+        if (code.empty()) {
+            feedback->setText("Connect this PC to Android’s local network and refresh the addresses.");
+            return;
+        }
+        const std::unique_ptr<QRcode, decltype(&QRcode_free)> data(
+            QRcode_encodeString8bit(code.c_str(), 0, QR_ECLEVEL_M), QRcode_free);
+        if (!data) {
+            feedback->setText("QR generation failed. Copy the pairing code instead.");
+            return;
+        }
+        constexpr int scale = 5, margin = 4;
+        const int side = (data->width + 2 * margin) * scale;
+        QPixmap image(side, side);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        for (int y = 0; y < data->width; ++y)
+            for (int x = 0; x < data->width; ++x)
+                if (data->data[y * data->width + x] & 1)
+                    painter.fillRect((x + margin) * scale, (y + margin) * scale, scale, scale, Qt::black);
+        painter.end();
+        qr->setPixmap(image);
+        feedback->setText("Choose the PC address on the same network as Android. Keep the pairing code private.");
+    };
+    auto refreshAddresses = [&] {
+        const auto previous = addresses->currentText();
+        addresses->clear();
+        for (const auto& address : wifiAddresses()) addresses->addItem(q(address));
+        if (addresses->findText(previous) >= 0) addresses->setCurrentText(previous);
+        render();
+    };
+    QObject::connect(addresses, QOverload<int>::of(&QComboBox::activated), &dialog, render);
+    QObject::connect(refresh, &QPushButton::clicked, &dialog, refreshAddresses);
+    QObject::connect(done, &QPushButton::clicked, &dialog, &QDialog::accept);
+    QObject::connect(copy, &QPushButton::clicked, &dialog, [&] {
+        QApplication::clipboard()->setText(q(code));
+        feedback->setText("Pairing code copied.");
+    });
+    refreshAddresses();
+    const QScopedValueRollback<QDialog*> opened(pairingDialog, &dialog);
+    dialog.exec();
+}
+
+void Window::Ui::connectHost() {
+    if (host.status().resettingWifi) return;
     prefs.setValue("usbAutoConnect", true);
     Settings settings;
+    settings.transport = method;
     settings.port = devices->currentData().toString().toStdString();
     settings.output = outputs->currentData().toString().toStdString();
     settings.divisor = resolution->currentData().toUInt();
@@ -1168,11 +1359,12 @@ void Window::Ui::connectUsb() {
 }
 
 void Window::Ui::changed() {
-    prefs.setValue("divisor", resolution->currentData());
-    prefs.setValue("fps", frameRate->currentData());
-    prefs.setValue("quality", quality->value());
-    prefs.setValue("bandwidth", bandwidth->value());
-    prefs.setValue("encoder", encoderSelect->currentData());
+    if (loadingProfile) return;
+    prefs.setValue(profileKey("divisor"), resolution->currentData());
+    prefs.setValue(profileKey("fps"), frameRate->currentData());
+    prefs.setValue(profileKey("quality"), quality->value());
+    prefs.setValue(profileKey("bandwidth"), bandwidth->value());
+    prefs.setValue(profileKey("encoder"), encoderSelect->currentData());
     pending = current.phase != Phase::paused;
     apply->setVisible(pending);
     update();
@@ -1182,7 +1374,7 @@ void Window::Ui::setTouch(bool enabled) {
     touchQuick->setChecked(enabled);
     touchSettings->setChecked(enabled);
     prefs.setValue("touch", enabled);
-    if (current.phase != Phase::paused) connectUsb();
+    if (current.phase != Phase::paused) connectHost();
     else update();
 }
 
@@ -1212,22 +1404,34 @@ void Window::Ui::update() {
             if (resolution->itemText(i) != description) resolution->setItemText(i, description);
         }
     }
-    summary->setText(mode.isEmpty() ? "USB accessory" : "USB accessory · " + mode);
+    const auto connection = methodName();
+    summary->setText(mode.isEmpty() ? connection : connection + " · " + mode);
     if (live && !waylandSession() && QGuiApplication::screens().size() == 1)
         statusText->setText("Mirroring the only X11 display. Desktop extension needs a second X11 output or GNOME Wayland.");
+    else if (next.wifiReady && !next.wifiDiscovery && next.phase == Phase::waiting)
+        statusText->setText(detail + " Network discovery is unavailable. Use the pairing QR or a saved PC address.");
     else
         statusText->setText(detail);
-    footer->setText(live ? "Streaming via USB accessory" : state);
+    footer->setText(live ? "Streaming via " + connection : state);
     const bool failed = next.phase == Phase::error;
     healthIcon->setText(live ? "✓" : failed ? "⚠" : "ⓘ");
     healthIcon->setStyleSheet(QString("color: %1;").arg(colors[live ? "Success" : failed ? "Error" : "Muted"]));
     health->setText(next.phase == Phase::paused ? "Paused" : state);
-    healthDetail->setText(failed ? "USB accessory" : "USB accessory · " + detail);
+    healthDetail->setText(failed ? connection : connection + " · " + detail);
     healthError->setText(detail);
     errorDetails->setVisible(failed);
-    sessionState->setText(live ? "Streaming via USB accessory" : "No active stream");
+    sessionState->setText(live ? "Streaming via " + connection : "No active stream");
+    for (auto* item : methods) item->setEnabled(!live && !next.resettingWifi);
+    for (auto* item : diagnosticMethods) item->setEnabled(!live && !next.resettingWifi);
+    const bool pairingAvailable = next.wifiReady && next.phase == Phase::waiting;
+    pair->setVisible(pairingAvailable);
+    if (pairingDialog && !pairingAvailable) pairingDialog->reject();
+    wifiSettings->setVisible(method == Transport::wifi);
+    resetPairing->setEnabled(!next.resettingWifi);
     start->setVisible(next.phase == Phase::paused || next.phase == Phase::error);
     pause->setVisible(next.phase != Phase::paused);
+    start->setEnabled(!next.resettingWifi);
+    pause->setEnabled(!next.resettingWifi);
     pause->setText(live ? "Disconnect" : connecting ? "Cancel connection" : "Pause auto-connect");
     qualityValue->setText(QString("%1%").arg(quality->value()));
     bandwidthValue->setText(QString("%1 Mbps").arg(bandwidth->value()));
@@ -1250,8 +1454,11 @@ void Window::Ui::update() {
     performanceState->setText(live ? "● Live" : "No active stream");
     performanceState->setStyleSheet(QString("color: %1;").arg(colors[live ? "Success" : "Muted"]));
     target->setText(live ? QString("Target %1 FPS").arg(next.mode.fps) : "Target — FPS");
-    activeTarget->setText(live ? QString("%1 · %2 FPS · HEVC\nCaptured FPS · %3")
-        .arg(mode).arg(next.mode.fps).arg(next.captureFps, 0, 'f', 0) : "No active stream");
+    auto statistics = live ? QString("%1 · %2 FPS · HEVC\nCaptured FPS · %3")
+        .arg(mode).arg(next.mode.fps).arg(next.captureFps, 0, 'f', 0) : "No active stream";
+    if (live && next.renderedFps >= 0)
+        statistics += QString("\nAndroid rendered FPS · %1").arg(next.renderedFps, 0, 'f', 1);
+    activeTarget->setText(statistics);
     sent->setText(next.sample ? QString::number(next.sentFps, 'f', 0) : "—");
     latency->setText(next.sample ? QString::number(next.encodeMs, 'f', 1) : "—");
     mbps->setText(next.sample ? QString::number(next.mbps, 'f', 1) : "—");
@@ -1279,7 +1486,7 @@ void Window::Ui::runChecks() {
     if (waylandSession()) {
         results.push_back({"Virtual display", live ? "Active" : gnomeSession() ? "GNOME detected" : "Wayland detected",
                            live ? "The GNOME virtual monitor is present and sending frames." :
-                                  "Start a USB stream to check virtual monitor creation. The monitor requires GNOME Wayland and PipeWire.",
+                                  "Start a stream to check virtual monitor creation. The monitor requires GNOME Wayland and PipeWire.",
                            live ? "pass" : "neutral"});
     } else if (outputs->count() > 1) {
         results.push_back({"Virtual display", "Multiple X11 outputs", "Select an active output in Settings to stream it."});
@@ -1294,28 +1501,52 @@ void Window::Ui::runChecks() {
                               QString("Start a stream to check the selected encoder. Choose an encoder in Advanced display settings."),
                        live ? "pass" : "neutral"});
 
-    const auto list = usbDevices();
-    QStringList usbDetails;
-    bool accessible = false, permissionNeeded = false;
-    for (const auto& item : list) {
-        const auto prefix = QString("USB %1:%2").arg(item.vendor, 4, 16, QChar('0')).arg(item.product, 4, 16, QChar('0'));
-        try {
-            Usb handle(item);
-            usbDetails << prefix + (item.accessory() ? " · Accessory mode" : " · Startup mode");
-            accessible = true;
-        } catch (const UsbError& error) {
-            usbDetails << prefix + " · " + q(error.what());
-            permissionNeeded |= error.code == EACCES || error.code == EPERM;
+    CheckResult transport;
+    transport.title = methodName();
+    QString receiver;
+    if (method == Transport::usb) {
+        const auto list = usbDevices();
+        QStringList usbDetails;
+        bool accessible = false, permissionNeeded = false;
+        for (const auto& item : list) {
+            const auto prefix = QString("USB %1:%2").arg(item.vendor, 4, 16, QChar('0')).arg(item.product, 4, 16, QChar('0'));
+            try {
+                Usb handle(item);
+                usbDetails << prefix + (item.accessory() ? " · Accessory mode" : " · Startup mode");
+                accessible = true;
+            } catch (const UsbError& error) {
+                usbDetails << prefix + " · " + q(error.what());
+                permissionNeeded |= error.code == EACCES || error.code == EPERM;
+            }
         }
+        transport.status = accessible ? "Ready" : list.empty() ? "Device missing" : permissionNeeded ? "Permission needed" : "Unavailable";
+        if (list.empty()) usbDetails << "Connect a supported Android device using a USB data cable.";
+        if (permissionNeeded) usbDetails << "Install the USB access rule from the Linux setup guide and reconnect the cable.";
+        transport.detail = usbDetails.join('\n');
+        transport.tone = accessible ? "pass" : "warn";
+        receiver = "Open addiDisplay on Android, select USB Accessory and allow access when prompted.";
+    } else if (method == Transport::adb) {
+        const auto list = host.adbStatus();
+        const bool authorized = std::ranges::any_of(list.devices, &AdbDevice::authorized);
+        QStringList devices;
+        for (const auto& item : list.devices)
+            devices << QString("%1 · %2 (%3)").arg(q(item.name), q(item.serial), q(item.state));
+        transport.status = live ? "Forwarding active" : !list.error.empty() ? "Unavailable" : authorized ? "Authorized device" : "Waiting for authorization";
+        transport.detail = list.error.empty() ? devices.join('\n') : q(list.error);
+        if (transport.detail.isEmpty()) transport.detail = "Connect Android with a USB data cable and allow USB debugging.";
+        transport.tone = live || authorized ? "pass" : "warn";
+        receiver = "Install addiDisplay on Android and unlock the selected device. The host opens the app when ADB is ready.";
+    } else {
+        transport.status = state.wifiReady ? (state.wifiDiscovery ? "Listening" : "Discovery unavailable") :
+            state.phase == Phase::error ? "Unavailable" : "Inactive";
+        transport.detail = state.wifiReady ? QString("Encrypted Wi-Fi uses TCP %1 and local discovery uses UDP %2.\n%3")
+            .arg(wifiPort).arg(wifiDiscoveryPort).arg(usbId->text()) : q(state.detail);
+        transport.tone = state.wifiReady && state.wifiDiscovery ? "pass" : "warn";
+        receiver = "Select Wi-Fi on Android, then scan the host’s pairing QR, paste its pairing code or reconnect to a saved PC.";
     }
-    const auto usbStatus = accessible ? "Ready" : list.empty() ? "Device missing" :
-        permissionNeeded ? "Permission needed" : "Unavailable";
-    if (list.empty()) usbDetails << "Connect a supported Android device using a USB data cable.";
-    if (permissionNeeded) usbDetails << "Install the USB access rule from the Linux setup guide and reconnect the cable.";
-    results.push_back({"USB accessory", usbStatus, usbDetails.join('\n'), accessible ? "pass" : "warn"});
+    results.push_back(transport);
     results.push_back({"Android receiver", live ? "Connected" : state.phase == Phase::pairing ? "Connecting" : "Inactive",
-                       live ? "The Android receiver negotiated a USB streaming session." :
-                              "Open addiDisplay on Android, select USB Accessory and allow access when prompted.",
+                       live ? "The Android receiver negotiated a streaming session." : receiver,
                        live ? "pass" : "neutral"});
     if (waylandSession()) {
         const bool writable = access("/dev/uinput", W_OK) == 0;
@@ -1355,7 +1586,7 @@ void Window::Ui::runChecks() {
     checks->setText("Checks complete. Expand a result for details and next steps.");
     checkTime->setText("Last checked " + QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat));
     checkTime->show();
-    healthComponents->setText(QString("USB accessory: %1 · Virtual display: %2").arg(usbStatus, results.front().status));
+    healthComponents->setText(QString("%1 · %2 | Virtual display · %3").arg(transport.title, transport.status, results.front().status));
     healthComponents->show();
     copyReport->setEnabled(true);
     exportReport->setEnabled(true);
