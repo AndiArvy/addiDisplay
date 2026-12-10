@@ -1,0 +1,1059 @@
+{
+  "hostRevision": "f439da4",
+  "tablet": "POCO Pad X1",
+  "androidVersion": 16,
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "transport": "usb-accessory",
+  "frameSize": [
+    3200,
+    2136
+  ],
+  "imageQualityPercent": 100,
+  "configuredBandwidthCeilingMbps": 120,
+  "liveSource": "Fullscreen animated GTK test pattern on a GNOME Wayland virtual monitor",
+  "encodedReplay": "Seven-second FFmpeg testsrc2 clips, native size, NVENC P3, 120 Mbps CBR target, with a fresh random access unit at each loop",
+  "fieldNotes": {
+    "longIntervals": "Actual SurfaceFlinger intervals longer than 1.5 times the stream period",
+    "meanCaptureFps": "Fresh capture cadence in live trials. In replay this is the scheduled packet cadence, with capture already completed.",
+    "decodeToRender": "Output-ready time to MediaCodec render callback timestamp for matched PTS, with 0.25 ms histogram bins.",
+    "replay90": "Held the 90 FPS sender cadence independently of live capture and encoding load.",
+    "replay120": "Held the 120 FPS sender cadence independently of live capture and encoding load."
+  },
+  "live120Diagnostic": {
+    "meanSentFpsAfterWarmup": 57.78,
+    "meanNewCaptureFps": 54.28,
+    "meanEncodeMs": 10.82,
+    "note": "Live maximum-quality P3 run fell below 50% of the frame-count target, so its compositor sample is excluded."
+  },
+  "measurements": {
+    "usb-60": [
+      {
+        "fps": 60,
+        "requestedLeadUs": 0,
+        "targetLeadMs": 33.333332,
+        "gpuEncoder": "NVIDIA NVENC (P3)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native60",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Virtual remote monitor",
+          "panelWidth": 3200,
+          "panelHeight": 2136,
+          "refresh": 60.0
+        },
+        "seconds": 32.09,
+        "refreshPeriodMs": 16.666666,
+        "intervalCount": 1867,
+        "compositorFps": 58.834127206675674,
+        "longIntervals": 32,
+        "longIntervalPct": 1.7139796464916979,
+        "p95FrameMs": 16.666719,
+        "p99FrameMs": 33.333281,
+        "maxFrameMs": 66.666615,
+        "intervalHistogramMs": {
+          "16.67": 1835,
+          "33.33": 29,
+          "50.0": 1,
+          "66.67": 2
+        },
+        "decodeCallbackCount": 1799,
+        "decodeToRenderP50Ms": 47.875,
+        "decodeToRenderP95Ms": 48.625,
+        "decodeToRenderP99Ms": 64.125,
+        "callbackStats": {
+          "renderedCallbackFrames": 1799,
+          "renderedIntervalsOver1_5x": 28,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 58.837209731966524,
+        "meanCaptureFps": 35.98716537591811,
+        "meanEncodeMs": 9.193498188062541,
+        "meanMbps": 41.96086225921447,
+        "drawsPerSecond": 59.888029215533216
+      },
+      {
+        "fps": 60,
+        "requestedLeadUs": 0,
+        "targetLeadMs": 33.333332,
+        "gpuEncoder": "NVIDIA NVENC (P3)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native60",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Virtual remote monitor",
+          "panelWidth": 3200,
+          "panelHeight": 2136,
+          "refresh": 60.0
+        },
+        "seconds": 32.24,
+        "refreshPeriodMs": 16.666666,
+        "intervalCount": 1869,
+        "compositorFps": 58.589434982230735,
+        "longIntervals": 43,
+        "longIntervalPct": 2.3006955591225253,
+        "p95FrameMs": 16.666719,
+        "p99FrameMs": 33.333281,
+        "maxFrameMs": 49.999895,
+        "intervalHistogramMs": {
+          "16.67": 1826,
+          "33.33": 41,
+          "50.0": 2
+        },
+        "decodeCallbackCount": 1800,
+        "decodeToRenderP50Ms": 47.125,
+        "decodeToRenderP95Ms": 48.125,
+        "decodeToRenderP99Ms": 62.875,
+        "callbackStats": {
+          "renderedCallbackFrames": 1800,
+          "renderedIntervalsOver1_5x": 41,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 58.563676766768765,
+        "meanCaptureFps": 36.53889057968192,
+        "meanEncodeMs": 9.472745822547537,
+        "meanMbps": 43.29145415862546,
+        "drawsPerSecond": 59.8193536764721
+      },
+      {
+        "fps": 60,
+        "requestedLeadUs": 22000,
+        "targetLeadMs": 22,
+        "gpuEncoder": "NVIDIA NVENC (P3)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native60",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Virtual remote monitor",
+          "panelWidth": 3200,
+          "panelHeight": 2136,
+          "refresh": 60.0
+        },
+        "seconds": 32.14,
+        "refreshPeriodMs": 16.666666,
+        "intervalCount": 1849,
+        "compositorFps": 58.17523679356755,
+        "longIntervals": 54,
+        "longIntervalPct": 2.920497566252028,
+        "p95FrameMs": 16.666719,
+        "p99FrameMs": 33.3332815,
+        "maxFrameMs": 83.333281,
+        "intervalHistogramMs": {
+          "16.67": 1795,
+          "33.33": 52,
+          "50.0": 1,
+          "83.33": 1
+        },
+        "decodeCallbackCount": 1798,
+        "decodeToRenderP50Ms": 35.625,
+        "decodeToRenderP95Ms": 36.875,
+        "decodeToRenderP99Ms": 42.375,
+        "callbackStats": {
+          "renderedCallbackFrames": 1798,
+          "renderedIntervalsOver1_5x": 51,
+          "lateDrops": 1,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 58.30301120723393,
+        "meanCaptureFps": 37.291522186773996,
+        "meanEncodeMs": 9.409290601098828,
+        "meanMbps": 43.915993217525205,
+        "drawsPerSecond": 59.88230301942024
+      },
+      {
+        "fps": 60,
+        "requestedLeadUs": 27000,
+        "targetLeadMs": 27,
+        "gpuEncoder": "NVIDIA NVENC (P3)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native60",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Virtual remote monitor",
+          "panelWidth": 3200,
+          "panelHeight": 2136,
+          "refresh": 60.0
+        },
+        "seconds": 32.17,
+        "refreshPeriodMs": 16.666666,
+        "intervalCount": 1867,
+        "compositorFps": 58.68003062769563,
+        "longIntervals": 34,
+        "longIntervalPct": 1.821103374397429,
+        "p95FrameMs": 16.666719,
+        "p99FrameMs": 33.33328132,
+        "maxFrameMs": 66.666563,
+        "intervalHistogramMs": {
+          "16.67": 1833,
+          "33.33": 30,
+          "66.67": 4
+        },
+        "decodeCallbackCount": 1800,
+        "decodeToRenderP50Ms": 41.125,
+        "decodeToRenderP95Ms": 42.125,
+        "decodeToRenderP99Ms": 57.625,
+        "callbackStats": {
+          "renderedCallbackFrames": 1800,
+          "renderedIntervalsOver1_5x": 33,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 58.718620456894556,
+        "meanCaptureFps": 36.102676552674566,
+        "meanEncodeMs": 9.162064436641883,
+        "meanMbps": 42.203285166643965,
+        "drawsPerSecond": 59.809953566055256
+      }
+    ],
+    "usb-90": [
+      {
+        "fps": 90,
+        "requestedLeadUs": 0,
+        "targetLeadMs": 22.222222,
+        "gpuEncoder": "NVIDIA NVENC (P3)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native90",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Virtual remote monitor",
+          "panelWidth": 3200,
+          "panelHeight": 2136,
+          "refresh": 90.0
+        },
+        "seconds": 32.4,
+        "refreshPeriodMs": 11.111111,
+        "intervalCount": 1576,
+        "compositorFps": 49.14324423852535,
+        "longIntervals": 1185,
+        "longIntervalPct": 75.19035532994924,
+        "p95FrameMs": 33.347813,
+        "p99FrameMs": 33.34791700000001,
+        "maxFrameMs": 88.927552,
+        "intervalHistogramMs": {
+          "11.12": 391,
+          "22.23": 1082,
+          "33.35": 92,
+          "44.46": 7,
+          "55.58": 1,
+          "66.7": 1,
+          "77.81": 1,
+          "88.93": 1
+        },
+        "decodeCallbackCount": 1555,
+        "decodeToRenderP50Ms": 25.375,
+        "decodeToRenderP95Ms": 33.375,
+        "decodeToRenderP99Ms": 36.375,
+        "callbackStats": {
+          "renderedCallbackFrames": 1555,
+          "renderedIntervalsOver1_5x": 1236,
+          "lateDrops": 4,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 49.38956319502898,
+        "meanCaptureFps": 49.266072414094815,
+        "meanEncodeMs": 10.959591860865055,
+        "meanMbps": 48.15262282363408,
+        "drawsPerSecond": 61.33295083116355
+      },
+      {
+        "fps": 90,
+        "requestedLeadUs": 0,
+        "targetLeadMs": 22.222222,
+        "gpuEncoder": "NVIDIA NVENC (P3)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native90",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Virtual remote monitor",
+          "panelWidth": 3200,
+          "panelHeight": 2136,
+          "refresh": 90.0
+        },
+        "seconds": 32.39,
+        "refreshPeriodMs": 11.111111,
+        "intervalCount": 1586,
+        "compositorFps": 49.48937495579504,
+        "longIntervals": 1200,
+        "longIntervalPct": 75.66204287515762,
+        "p95FrameMs": 33.34781165,
+        "p99FrameMs": 33.347923890000004,
+        "maxFrameMs": 55.57974,
+        "intervalHistogramMs": {
+          "11.12": 386,
+          "22.23": 1119,
+          "33.35": 67,
+          "44.46": 12,
+          "55.58": 2
+        },
+        "decodeCallbackCount": 1559,
+        "decodeToRenderP50Ms": 40.125,
+        "decodeToRenderP95Ms": 42.625,
+        "decodeToRenderP99Ms": 48.625,
+        "callbackStats": {
+          "renderedCallbackFrames": 1559,
+          "renderedIntervalsOver1_5x": 1235,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 49.5340367899223,
+        "meanCaptureFps": 49.34793096101509,
+        "meanEncodeMs": 11.000217497638275,
+        "meanMbps": 48.09769212406304,
+        "drawsPerSecond": 61.834832489182794
+      },
+      {
+        "fps": 90,
+        "requestedLeadUs": 16667,
+        "targetLeadMs": 16.667,
+        "gpuEncoder": "NVIDIA NVENC (P3)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native90",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Virtual remote monitor",
+          "panelWidth": 3200,
+          "panelHeight": 2136,
+          "refresh": 90.0
+        },
+        "seconds": 32.34,
+        "refreshPeriodMs": 11.111111,
+        "intervalCount": 1520,
+        "compositorFps": 47.49581584126071,
+        "longIntervals": 1145,
+        "longIntervalPct": 75.32894736842105,
+        "p95FrameMs": 33.347865,
+        "p99FrameMs": 44.46384328999999,
+        "maxFrameMs": 100.043542,
+        "intervalHistogramMs": {
+          "11.12": 375,
+          "22.23": 973,
+          "33.35": 150,
+          "44.46": 12,
+          "55.58": 6,
+          "66.7": 1,
+          "77.81": 1,
+          "88.93": 1,
+          "100.04": 1
+        },
+        "decodeCallbackCount": 1673,
+        "decodeToRenderP50Ms": 31.125,
+        "decodeToRenderP95Ms": 36.625,
+        "decodeToRenderP99Ms": 37.875,
+        "callbackStats": {
+          "renderedCallbackFrames": 1673,
+          "renderedIntervalsOver1_5x": 1304,
+          "lateDrops": 6,
+          "backlogDrops": 1,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 49.34133337241695,
+        "meanCaptureFps": 49.27947260074091,
+        "meanEncodeMs": 11.004392692094598,
+        "meanMbps": 48.06109196407126,
+        "drawsPerSecond": 61.5221610701351
+      },
+      {
+        "fps": 90,
+        "requestedLeadUs": 19000,
+        "targetLeadMs": 19,
+        "gpuEncoder": "NVIDIA NVENC (P3)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native90",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Virtual remote monitor",
+          "panelWidth": 3200,
+          "panelHeight": 2136,
+          "refresh": 90.0
+        },
+        "seconds": 32.36,
+        "refreshPeriodMs": 11.111111,
+        "intervalCount": 1667,
+        "compositorFps": 52.0530007540632,
+        "longIntervals": 1132,
+        "longIntervalPct": 67.90641871625675,
+        "p95FrameMs": 22.23198,
+        "p99FrameMs": 33.34791700000001,
+        "maxFrameMs": 100.043541,
+        "intervalHistogramMs": {
+          "11.11": 1,
+          "11.12": 534,
+          "22.23": 1069,
+          "33.35": 55,
+          "44.46": 5,
+          "77.81": 2,
+          "100.04": 1
+        },
+        "decodeCallbackCount": 1678,
+        "decodeToRenderP50Ms": 23.375,
+        "decodeToRenderP95Ms": 31.125,
+        "decodeToRenderP99Ms": 34.375,
+        "callbackStats": {
+          "renderedCallbackFrames": 1678,
+          "renderedIntervalsOver1_5x": 1184,
+          "lateDrops": 2,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 52.198573658604815,
+        "meanCaptureFps": 52.07487452956113,
+        "meanEncodeMs": 10.95533307897126,
+        "meanMbps": 50.94376921119337,
+        "drawsPerSecond": 61.84953266125899
+      }
+    ],
+    "replay-90": [
+      {
+        "fps": 90,
+        "requestedLeadUs": 0,
+        "targetLeadMs": 22.222222,
+        "gpuEncoder": "NVIDIA NVENC (P3, offline)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native90",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Pre-encoded moving test pattern",
+          "refresh": 90
+        },
+        "seconds": 28.27,
+        "refreshPeriodMs": 11.111111,
+        "intervalCount": 2510,
+        "compositorFps": 89.88919989809358,
+        "longIntervals": 2,
+        "longIntervalPct": 0.0796812749003984,
+        "p95FrameMs": 11.11599045,
+        "p99FrameMs": 11.116042,
+        "maxFrameMs": 22.232031,
+        "intervalHistogramMs": {
+          "10.82": 1,
+          "10.92": 1,
+          "11.11": 2,
+          "11.12": 2502,
+          "11.31": 1,
+          "11.42": 1,
+          "22.23": 2
+        },
+        "decodeCallbackCount": 2640,
+        "decodeToRenderP50Ms": 30.875,
+        "decodeToRenderP95Ms": 32.125,
+        "decodeToRenderP99Ms": 32.375,
+        "callbackStats": {
+          "renderedCallbackFrames": 2640,
+          "renderedIntervalsOver1_5x": 0,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 90.00180082142857,
+        "meanCaptureFps": 90.00180082142857,
+        "meanEncodeMs": 0,
+        "meanMbps": 58.17294632142857,
+        "drawsPerSecond": null
+      },
+      {
+        "fps": 90,
+        "requestedLeadUs": 0,
+        "targetLeadMs": 22.222222,
+        "gpuEncoder": "NVIDIA NVENC (P3, offline)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native90",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Pre-encoded moving test pattern",
+          "refresh": 90
+        },
+        "seconds": 28.28,
+        "refreshPeriodMs": 11.111111,
+        "intervalCount": 2509,
+        "compositorFps": 89.81763208181496,
+        "longIntervals": 4,
+        "longIntervalPct": 0.15942606616181745,
+        "p95FrameMs": 11.115991,
+        "p99FrameMs": 11.116042,
+        "maxFrameMs": 22.231927,
+        "intervalHistogramMs": {
+          "10.93": 1,
+          "11.11": 1,
+          "11.12": 2502,
+          "11.3": 1,
+          "22.23": 4
+        },
+        "decodeCallbackCount": 2640,
+        "decodeToRenderP50Ms": 31.375,
+        "decodeToRenderP95Ms": 32.375,
+        "decodeToRenderP99Ms": 32.625,
+        "callbackStats": {
+          "renderedCallbackFrames": 2640,
+          "renderedIntervalsOver1_5x": 0,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 90.00024932142857,
+        "meanCaptureFps": 90.00024932142857,
+        "meanEncodeMs": 0,
+        "meanMbps": 58.17031432142857,
+        "drawsPerSecond": null
+      },
+      {
+        "fps": 90,
+        "requestedLeadUs": 16667,
+        "targetLeadMs": 16.667,
+        "gpuEncoder": "NVIDIA NVENC (P3, offline)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native90",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Pre-encoded moving test pattern",
+          "refresh": 90
+        },
+        "seconds": 28.13,
+        "refreshPeriodMs": 11.111111,
+        "intervalCount": 2452,
+        "compositorFps": 88.25796078040932,
+        "longIntervals": 100,
+        "longIntervalPct": 4.078303425774878,
+        "p95FrameMs": 16.666666,
+        "p99FrameMs": 22.231926469999998,
+        "maxFrameMs": 22.23198,
+        "intervalHistogramMs": {
+          "8.33": 293,
+          "11.11": 1,
+          "11.12": 1965,
+          "16.67": 144,
+          "19.45": 1,
+          "22.23": 48
+        },
+        "decodeCallbackCount": 2520,
+        "decodeToRenderP50Ms": 25.375,
+        "decodeToRenderP95Ms": 26.625,
+        "decodeToRenderP99Ms": 26.875,
+        "callbackStats": {
+          "renderedCallbackFrames": 2520,
+          "renderedIntervalsOver1_5x": 0,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 89.99811825,
+        "meanCaptureFps": 89.99811825,
+        "meanEncodeMs": 0,
+        "meanMbps": 58.17063628571429,
+        "drawsPerSecond": null
+      },
+      {
+        "fps": 90,
+        "requestedLeadUs": 19000,
+        "targetLeadMs": 19,
+        "gpuEncoder": "NVIDIA NVENC (P3, offline)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native90",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Pre-encoded moving test pattern",
+          "refresh": 90
+        },
+        "seconds": 28.26,
+        "refreshPeriodMs": 11.111111,
+        "intervalCount": 2508,
+        "compositorFps": 89.81757503761716,
+        "longIntervals": 4,
+        "longIntervalPct": 0.1594896331738437,
+        "p95FrameMs": 11.115990000000002,
+        "p99FrameMs": 11.116042,
+        "maxFrameMs": 22.231978,
+        "intervalHistogramMs": {
+          "11.12": 2504,
+          "22.23": 4
+        },
+        "decodeCallbackCount": 2641,
+        "decodeToRenderP50Ms": 27.375,
+        "decodeToRenderP95Ms": 28.875,
+        "decodeToRenderP99Ms": 29.125,
+        "callbackStats": {
+          "renderedCallbackFrames": 2641,
+          "renderedIntervalsOver1_5x": 0,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 90.00097596428571,
+        "meanCaptureFps": 90.00097596428571,
+        "meanEncodeMs": 0,
+        "meanMbps": 58.17312582142857,
+        "drawsPerSecond": null
+      }
+    ],
+    "replay-120": [
+      {
+        "fps": 120,
+        "requestedLeadUs": 0,
+        "targetLeadMs": 24.999999,
+        "gpuEncoder": "NVIDIA NVENC (P3, offline)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native120",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Pre-encoded moving test pattern",
+          "refresh": 120
+        },
+        "seconds": 28.1,
+        "refreshPeriodMs": 8.333333,
+        "intervalCount": 3331,
+        "compositorFps": 120.00019098007445,
+        "longIntervals": 0,
+        "longIntervalPct": 0.0,
+        "p95FrameMs": 8.333386,
+        "p99FrameMs": 8.333387,
+        "maxFrameMs": 8.55776,
+        "intervalHistogramMs": {
+          "8.11": 1,
+          "8.13": 1,
+          "8.15": 1,
+          "8.16": 1,
+          "8.17": 2,
+          "8.33": 3319,
+          "8.5": 2,
+          "8.51": 1,
+          "8.52": 1,
+          "8.54": 1,
+          "8.56": 1
+        },
+        "decodeCallbackCount": 3360,
+        "decodeToRenderP50Ms": 31.125,
+        "decodeToRenderP95Ms": 32.125,
+        "decodeToRenderP99Ms": 32.375,
+        "callbackStats": {
+          "renderedCallbackFrames": 3360,
+          "renderedIntervalsOver1_5x": 0,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 120.00548203571428,
+        "meanCaptureFps": 120.00548203571428,
+        "meanEncodeMs": 0,
+        "meanMbps": 77.01447,
+        "drawsPerSecond": null
+      },
+      {
+        "fps": 120,
+        "requestedLeadUs": 0,
+        "targetLeadMs": 24.999999,
+        "gpuEncoder": "NVIDIA NVENC (P3, offline)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native120",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Pre-encoded moving test pattern",
+          "refresh": 120
+        },
+        "seconds": 28.36,
+        "refreshPeriodMs": 8.333333,
+        "intervalCount": 3362,
+        "compositorFps": 120.00019100233108,
+        "longIntervals": 0,
+        "longIntervalPct": 0.0,
+        "p95FrameMs": 8.333386,
+        "p99FrameMs": 8.333437,
+        "maxFrameMs": 8.334948,
+        "intervalHistogramMs": {
+          "8.33": 3362
+        },
+        "decodeCallbackCount": 3361,
+        "decodeToRenderP50Ms": 31.375,
+        "decodeToRenderP95Ms": 32.375,
+        "decodeToRenderP99Ms": 32.375,
+        "callbackStats": {
+          "renderedCallbackFrames": 3361,
+          "renderedIntervalsOver1_5x": 0,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 119.97645221428571,
+        "meanCaptureFps": 119.97645221428571,
+        "meanEncodeMs": 0,
+        "meanMbps": 76.99627967857143,
+        "drawsPerSecond": null
+      },
+      {
+        "fps": 120,
+        "requestedLeadUs": 20833,
+        "targetLeadMs": 20.833,
+        "gpuEncoder": "NVIDIA NVENC (P3, offline)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native120",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Pre-encoded moving test pattern",
+          "refresh": 120
+        },
+        "seconds": 28.07,
+        "refreshPeriodMs": 8.333333,
+        "intervalCount": 3328,
+        "compositorFps": 120.00019115223158,
+        "longIntervals": 0,
+        "longIntervalPct": 0.0,
+        "p95FrameMs": 8.333386,
+        "p99FrameMs": 8.333438,
+        "maxFrameMs": 8.574948,
+        "intervalHistogramMs": {
+          "8.09": 1,
+          "8.11": 1,
+          "8.12": 1,
+          "8.13": 1,
+          "8.17": 1,
+          "8.18": 4,
+          "8.2": 1,
+          "8.33": 3303,
+          "8.34": 5,
+          "8.46": 1,
+          "8.48": 2,
+          "8.49": 2,
+          "8.5": 1,
+          "8.54": 1,
+          "8.55": 1,
+          "8.56": 1,
+          "8.57": 1
+        },
+        "decodeCallbackCount": 3360,
+        "decodeToRenderP50Ms": 27.375,
+        "decodeToRenderP95Ms": 28.125,
+        "decodeToRenderP99Ms": 28.125,
+        "callbackStats": {
+          "renderedCallbackFrames": 3360,
+          "renderedIntervalsOver1_5x": 0,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 120.02604335714285,
+        "meanCaptureFps": 120.02604335714285,
+        "meanEncodeMs": 0,
+        "meanMbps": 77.02906507142858,
+        "drawsPerSecond": null
+      },
+      {
+        "fps": 120,
+        "requestedLeadUs": 22000,
+        "targetLeadMs": 22,
+        "gpuEncoder": "NVIDIA NVENC (P3, offline)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native120",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Pre-encoded moving test pattern",
+          "refresh": 120
+        },
+        "seconds": 28.31,
+        "refreshPeriodMs": 8.333333,
+        "intervalCount": 3358,
+        "compositorFps": 120.00019078672804,
+        "longIntervals": 0,
+        "longIntervalPct": 0.0,
+        "p95FrameMs": 8.333386,
+        "p99FrameMs": 8.333436999999998,
+        "maxFrameMs": 8.334218,
+        "intervalHistogramMs": {
+          "8.33": 3358
+        },
+        "decodeCallbackCount": 3361,
+        "decodeToRenderP50Ms": 28.625,
+        "decodeToRenderP95Ms": 29.125,
+        "decodeToRenderP99Ms": 29.375,
+        "callbackStats": {
+          "renderedCallbackFrames": 3361,
+          "renderedIntervalsOver1_5x": 0,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 119.99684153571428,
+        "meanCaptureFps": 119.99684153571428,
+        "meanEncodeMs": 0,
+        "meanMbps": 77.00881746428571,
+        "drawsPerSecond": null
+      }
+    ],
+    "confirm-60": [
+      {
+        "fps": 60,
+        "requestedLeadUs": 27000,
+        "targetLeadMs": 27,
+        "gpuEncoder": "NVIDIA NVENC (P3)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native60",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Virtual remote monitor",
+          "panelWidth": 3200,
+          "panelHeight": 2136,
+          "refresh": 60.0
+        },
+        "seconds": 72.29,
+        "refreshPeriodMs": 16.666666,
+        "intervalCount": 4250,
+        "compositorFps": 59.0688918258959,
+        "longIntervals": 59,
+        "longIntervalPct": 1.388235294117647,
+        "p95FrameMs": 16.666719,
+        "p99FrameMs": 33.333281,
+        "maxFrameMs": 99.999844,
+        "intervalHistogramMs": {
+          "16.66": 1,
+          "16.67": 4190,
+          "33.33": 54,
+          "50.0": 4,
+          "100.0": 1
+        },
+        "decodeCallbackCount": 4196,
+        "decodeToRenderP50Ms": 40.375,
+        "decodeToRenderP95Ms": 41.875,
+        "decodeToRenderP99Ms": 42.125,
+        "callbackStats": {
+          "renderedCallbackFrames": 4196,
+          "renderedIntervalsOver1_5x": 61,
+          "lateDrops": 2,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 59.103321140451,
+        "meanCaptureFps": 37.1853800279378,
+        "meanEncodeMs": 9.283312664324935,
+        "meanMbps": 41.244785336874585,
+        "drawsPerSecond": 59.65393341257614
+      }
+    ],
+    "confirm-90": [
+      {
+        "fps": 90,
+        "requestedLeadUs": 19000,
+        "targetLeadMs": 19,
+        "gpuEncoder": "NVIDIA NVENC (P3, offline)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native90",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Pre-encoded moving test pattern",
+          "refresh": 90
+        },
+        "seconds": 72.27,
+        "refreshPeriodMs": 11.111111,
+        "intervalCount": 6454,
+        "compositorFps": 89.72448812294148,
+        "longIntervals": 17,
+        "longIntervalPct": 0.26340254105980787,
+        "p95FrameMs": 11.11599,
+        "p99FrameMs": 11.116042,
+        "maxFrameMs": 22.232239,
+        "intervalHistogramMs": {
+          "10.98": 1,
+          "11.11": 2,
+          "11.12": 6433,
+          "11.25": 1,
+          "22.23": 17
+        },
+        "decodeCallbackCount": 6480,
+        "decodeToRenderP50Ms": 27.875,
+        "decodeToRenderP95Ms": 28.875,
+        "decodeToRenderP99Ms": 29.125,
+        "callbackStats": {
+          "renderedCallbackFrames": 6480,
+          "renderedIntervalsOver1_5x": 0,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 90.00031936111111,
+        "meanCaptureFps": 90.00031936111111,
+        "meanEncodeMs": 0,
+        "meanMbps": 58.177122708333336,
+        "drawsPerSecond": null
+      }
+    ],
+    "confirm-120": [
+      {
+        "fps": 120,
+        "requestedLeadUs": 20833,
+        "targetLeadMs": 20.833,
+        "gpuEncoder": "NVIDIA NVENC (P3, offline)",
+        "qualityPct": 100,
+        "targetMbps": 120,
+        "width": 3200,
+        "height": 2136,
+        "fixture": {
+          "profile": "native120",
+          "transport": "usb-accessory",
+          "codec": "c2.qti.hevc.decoder.low_latency"
+        },
+        "animation": {
+          "pattern": "Pre-encoded moving test pattern",
+          "refresh": 120
+        },
+        "seconds": 72.1,
+        "refreshPeriodMs": 8.333333,
+        "intervalCount": 8611,
+        "compositorFps": 120.00019105044474,
+        "longIntervals": 0,
+        "longIntervalPct": 0.0,
+        "p95FrameMs": 8.333386,
+        "p99FrameMs": 8.333386,
+        "maxFrameMs": 8.334636,
+        "intervalHistogramMs": {
+          "8.33": 8611
+        },
+        "decodeCallbackCount": 8640,
+        "decodeToRenderP50Ms": 27.375,
+        "decodeToRenderP95Ms": 28.125,
+        "decodeToRenderP99Ms": 28.375,
+        "callbackStats": {
+          "renderedCallbackFrames": 8640,
+          "renderedIntervalsOver1_5x": 0,
+          "lateDrops": 0,
+          "backlogDrops": 0,
+          "duplicateDrops": 0,
+          "clockResets": 0
+        },
+        "meanSentFps": 120.00196868055555,
+        "meanCaptureFps": 120.00196868055555,
+        "meanEncodeMs": 0,
+        "meanMbps": 77.00910555555555,
+        "drawsPerSecond": null
+      }
+    ]
+  }
+}
