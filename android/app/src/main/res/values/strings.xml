@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="author_credit">addiDisplay by AndiArvy</string>
     <string name="dropdown_selection">%1$s  ▾</string>
     <string name="github_developer">AndiArvy on GitHub</string>
     <string name="github_support">Support on GitHub</string>

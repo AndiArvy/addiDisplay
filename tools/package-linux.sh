@@ -3,8 +3,8 @@ set -euo pipefail
 
 tag=${1:?Pass the Linux preview tag}
 binary=${2:?Pass the Release build executable}
-if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+-linux-preview(\.[0-9]+)?$ || ! -x $binary ]]; then
-    printf 'Expected a Linux preview tag and an executable file.\n' >&2
+if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(linux-)?preview(\.[0-9]+)?$ || ! -x $binary ]]; then
+    printf 'Expected a combined or Linux preview tag and an executable file.\n' >&2
     exit 1
 fi
 

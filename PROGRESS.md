@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-12-10 - Prepare combined 0.7.6 Preview 3 with author attribution**
+
+- Based the release on the published component licenses. Added a visible About credit to Windows, Linux and Android and specified how to preserve it under the proprietary terms and GPLv3 section 7(b). The note covers both licensing options for shared material.
+- Built the Ubuntu host, passed CTest, loopback Wi-Fi and simulated ADB checks, and built the Android receiver at version code 13. Verified the preview APK signing identity against Preview 2. The Windows x64 controller cross-build initially retriggered the PowerShell icon generator from a temporary WPF project. Corrected the incremental build input to use the actual project file and successfully published the controller with the existing project icon.
+- Added a Windows runner build and self-test for combined preview tags. The release packages reuse the verified native Windows host and development-signed driver payloads. Clean Windows driver installation and physical-device streaming are outside this verification.
+
 **2026-12-10 - Separate component licenses and retire binary previews**
 
 - Licensed the Linux host and its Linux-specific build, packaging, test and setup files under GPL-3.0-only. The root license lists dual-licensed inputs shared with the Windows and Android builds, including all native protocol headers, the two embedded themes and the embedded logo. The remaining project-owned material has written proprietary terms permitting free personal and workplace use. Third-party notices retain their original grants.

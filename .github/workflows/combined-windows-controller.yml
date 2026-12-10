@@ -1,0 +1,39 @@
+name: Combined preview Windows controller
+
+on:
+  push:
+    tags:
+      - 'v*-preview.*'
+
+permissions:
+  contents: read
+
+jobs:
+  controller:
+    if: github.event.deleted == false && !contains(github.ref_name, '-linux-preview')
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish the Windows x64 controller
+        run: dotnet publish windows/server/AddiDisplay.Server.csproj -c Release -r win-x64 --self-contained false -p:SourceRevisionId=${{ github.sha }} -o out/controller
+      - name: Run the published controller self-test
+        shell: pwsh
+        run: |
+          $process = Start-Process ./out/controller/addiDisplay.exe -ArgumentList '--self-test' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Controller exited with code $($process.ExitCode)" }
+          $result = Get-Content ./out/controller/self-test.json -Raw | ConvertFrom-Json
+          if ($result.passed -ne $true) { throw "Controller self-test failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-controller
+          path: |
+            out/controller/*.exe
+            out/controller/*.dll
+            out/controller/*.deps.json
+            out/controller/*.runtimeconfig.json
+          if-no-files-found: error

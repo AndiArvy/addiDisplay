@@ -49,6 +49,24 @@ This material is provided as is, without warranties, to the extent permitted
 by law. The copyright holder disclaims liability to the extent permitted
 by law.
 
+Author attribution for applications
+
+Preserve the author credit "addiDisplay by AndiArvy". An application
+distributed under the proprietary terms with permission from AndiArvy,
+including a modified or renamed application, must display this credit
+legibly in About or an equivalent readily accessible in-app credits or
+legal notices screen. This condition also applies when shared files are
+used under the proprietary terms. Displaying credit does not itself
+grant permission to redistribute proprietary material.
+
+For project-owned material licensed under GPL-3.0-only, including shared
+files used under that option, preserve this author attribution under
+GPLv3 section 7(b) in the material or in the Appropriate Legal Notices
+displayed by works containing it. Preserve the credit in the displayed
+notices of interactive versions of the Linux host. Its About screen
+provides those notices. The word "by" may be translated, and contributors
+may add their own credits.
+
 Third-party components retain their own licenses and copyright notices.
 See docs/third-party/. The proprietary terms apply only to material covered
 by that grant and do not restrict rights under any other applicable license.

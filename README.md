@@ -23,7 +23,7 @@
   <a href="#support-addidisplay">Support addiDisplay</a>
 </p>
 
-> **Source builds.** The previous binary previews have been withdrawn. Use it on a Windows test PC that accepts the development-signed display driver. The Android APK is debug-signed.
+> **[0.7.6 Preview 3](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview.3)** includes the Windows host, Ubuntu host and Android receiver. Use the Windows host on a test PC that accepts the development-signed display driver. The Android APK is debug-signed.
 
 ## Linux preview
 
@@ -44,11 +44,19 @@ The Linux host targets Ubuntu 22.04 x86-64 and supports USB Accessory, encrypted
 
 ## Download and install
 
-Build the Windows bundle and Android APK using the [source build instructions](#build-from-source). The package contains the host, drivers, setup tools and receiver APK.
+Install one host for your PC and the Android receiver for your phone or tablet.
+
+| Platform | Download |
+| --- | --- |
+| Windows 11 x64 | [Windows host, drivers and receiver APK](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.3/addiDisplay-v0.7.6-preview.3-win-x64.zip) |
+| Ubuntu 22.04 x86-64 | [Linux host and setup guide](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.3/addiDisplay-v0.7.6-preview.3-linux-x64.tar.gz) |
+| Android 12+ | [Receiver APK](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.3/addiDisplay-v0.7.6-preview.3-android.apk) |
+
+[SHA-256 checksums](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.3/SHA256SUMS.txt) · [Release notes](docs/releases/v0.7.6-preview.3.md)
 
 ### Install on Linux
 
-Follow the [Ubuntu build instructions](docs/linux-usb.md#build-on-ubuntu-2204), launch the host and select the same connection method on Android.
+Follow the [Ubuntu installation instructions](docs/linux-usb.md#install-the-linux-preview), launch the host and select the same connection method on Android.
 
 ### Install on Windows
 
@@ -60,7 +68,7 @@ Follow the [Ubuntu build instructions](docs/linux-usb.md#build-on-ubuntu-2204), 
 
 ### Install on Android
 
-1. Copy `addiDisplay.apk` from the locally built Windows bundle to your Android device.
+1. Download the Android APK or copy `addiDisplay.apk` from the Windows bundle to your Android device.
 2. Open the APK from **Downloads** and tap **Install**. Android may ask you to allow installation from the browser or file manager you used.
 3. Open addiDisplay. For an authorized ADB installation, run `adb install -r .\addiDisplay.apk` from the extracted Windows folder. See [ADB setup](#adb).
 
@@ -165,4 +173,4 @@ addiDisplay is developed by [AndiArvy](https://github.com/AndiArvy). Open **Abou
 
 ## License
 
-The Linux host is available under GPL-3.0-only. Its shared protocol, build inputs, themes and logo are available under either GPL-3.0-only or the addiDisplay proprietary terms. The Windows host, drivers, Android receiver and remaining project-owned material use the proprietary terms. Personal and workplace use are free. Redistribution, resale and reuse of proprietary code require written permission. See the [component and path list](LICENSE), [GPLv3 text](LICENSES/GPL-3.0-only.txt) and [third-party notices](docs/third-party/README.md).
+The Linux host is available under GPL-3.0-only. Its shared protocol, build inputs, themes and logo are available under either GPL-3.0-only or the addiDisplay proprietary terms. The Windows host, drivers, Android receiver and remaining project-owned material use the proprietary terms. Personal and workplace use are free. Redistribution, resale and reuse of proprietary code require written permission. The Windows, Linux and Android apps display “addiDisplay by AndiArvy” in About. Preserve this credit in distributed applications as specified for each component. See the [component and path list](LICENSE), [GPLv3 text](LICENSES/GPL-3.0-only.txt) and [third-party notices](docs/third-party/README.md).

@@ -565,6 +565,7 @@
       <Border Style="{StaticResource CardStyle}"><StackPanel>
        <TextBlock Text="addiDisplay" FontSize="26" FontWeight="SemiBold"/>
        <TextBlock x:Name="AboutVersion" Style="{StaticResource Description}"/>
+       <TextBlock Text="addiDisplay by AndiArvy" TextWrapping="Wrap"/>
        <TextBlock Text="Extend your Windows desktop to Android over USB or encrypted local Wi-Fi." Margin="0,20,0,0"/>
        <TextBlock Text="Enable touch input in Windows Settings. The FPS overlay can be enabled in Android Settings." Style="{StaticResource Description}"/>
        <TextBlock Text="Minimize to the system tray to keep streaming. Closing during a stream asks what to do." Style="{StaticResource Description}" Margin="0,16,0,0"/>
