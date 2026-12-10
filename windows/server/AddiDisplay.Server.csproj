@@ -16,7 +16,7 @@
     <Resource Include="$(BrandingIcon)" Link="Assets/addiDisplay.ico"/>
   </ItemGroup>
   <Target Name="GenerateBrandingIcon" BeforeTargets="PrepareForBuild"
-          Inputs="$(MSBuildProjectFullPath);$(MSBuildProjectDirectory)\..\..\image\logo.png;$(MSBuildProjectDirectory)\..\..\tools\build-icon.ps1"
+          Inputs="$(MSBuildProjectDirectory)\AddiDisplay.Server.csproj;$(MSBuildProjectDirectory)\..\..\image\logo.png;$(MSBuildProjectDirectory)\..\..\tools\build-icon.ps1"
           Outputs="$(BrandingIcon)">
     <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\tools\build-icon.ps1&quot; -OutputPath &quot;$(BrandingIcon)&quot;"/>
   </Target>

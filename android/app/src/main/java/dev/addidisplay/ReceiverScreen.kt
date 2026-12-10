@@ -387,6 +387,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             identity.add(heading("addiDisplay", 20f))
             val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName
             identity.add(text("Version $version", 13f, secondary = true), top = 4)
+            identity.add(text(activity.getString(R.string.author_credit), 14f), top = 4)
             addView(identity, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
         })
         add(button(activity.getString(R.string.github_developer)).apply {
