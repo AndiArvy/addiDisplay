@@ -67,7 +67,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
         val latestQueuedPts=AtomicLong(0)
         val scheduleLeadTotal=AtomicLong(0)
         val scheduleLeadMax=AtomicLong(0)
-        val presentation=PresentationClock(profile.fps)
+        val presentation=PresentationClock(profile.fps, usbConnection?.name=="usb-accessory")
         val readyDelayTotal=AtomicLong(0)
         val readyDelayMax=AtomicLong(0)
         val decoderQueueMax=AtomicLong(0)
@@ -150,7 +150,7 @@ class VideoClient(private val surface: Surface, private val profile: StreamProfi
                                 if(target==PresentationClock.DROP){decoder.releaseOutputBuffer(index,false);continue}
                                 val readyDelay=presentation.relativeDelayNs(info.presentationTimeUs,ready)
                                 readyDelayTotal.addAndGet(readyDelay);readyDelayMax.accumulateAndGet(readyDelay,::maxOf)
-                                // Bound scheduled lead to the clock's two/three-frame budget. Never wait on
+                                // Bound scheduled lead to the clock's presentation budget. Never wait on
                                 // the UI thread or retain an unbounded queue of decoded images.
                                 while(running){
                                     val wait=target-System.nanoTime()-presentation.leadNs
