@@ -1,6 +1,6 @@
 # Third-party notices
 
-The Windows bundle includes this document and the linked notices under `docs/third-party`. On Android, open **Settings > About > Open-source licenses** to read the bundled license texts.
+The Windows bundle includes this document and the linked notices under `docs/third-party`. On Android, open **Settings > About > Software licenses** to read the bundled license texts.
 
 ## Windows
 
@@ -19,4 +19,4 @@ The [Linux preview notice](linux.md) covers the Ubuntu executable and its dynami
 - **Kotlin standard library 2.1.20**, **JetBrains Annotations 13.0**, and **kotlinx.coroutines 1.6.4** are provided under Apache 2.0. [Kotlin](https://github.com/JetBrains/kotlin/tree/v2.1.20/license) · [JetBrains Annotations](https://github.com/JetBrains/java-annotations) · [Coroutines](https://github.com/Kotlin/kotlinx.coroutines/tree/1.6.4) · [Apache 2.0 text](ZXing-Embedded-LICENSE.txt)
 - **Guava ListenableFuture 1.0** is pulled in by AndroidX Concurrent Futures under Apache 2.0. [Guava](https://github.com/google/guava) · [Apache 2.0 text](ZXing-Embedded-LICENSE.txt)
 
-The addiDisplay logo and banner are project branding.
+The root LICENSE identifies the proprietary components, the Linux host and the shared files, including the logo.
