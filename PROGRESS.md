@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-12-10 - Combined local preview candidate**
+
+- Staged the Windows x64 ZIP, Ubuntu 22.04 x64 archive, standalone Android APK and shared SHA-256 checksums in `out/release/combined-preview-361f265/`. The Windows ZIP reuses the previously tested encoder-fixed Windows build from the checkout at 507b21d with its development-signed display and USB drivers. The Windows source tree matches 361f265. The candidate includes third-party notices and the updated USB pacing APK.
+- The Linux Release build and CTest passed. The extracted executable ran offscreen and reported its existing 0.7.6-linux-preview.3 version. The APK signature verified and matched the previous Windows bundle's signer. Verified Windows ZIP integrity, every payload digest in its manifest, equality of the standalone and bundled APK, and all three download checksums.
+- This is a local candidate. The Windows ZIP has not been installed on a clean Windows PC in this pass. Linux retains its existing embedded version and Android retains its preview version code and debug signer. No public tag or release was created.
+
 **2026-12-10 - Apply the measured Android USB pacing**
 
 - The Android receiver now selects a presentation lead of 27 ms at 60 FPS, 22.22 ms at 90 FPS, and 20.83 ms at 120 FPS over USB Accessory. ADB and Wi-Fi use the standard lead values. The receiver chooses the lead using the existing transport and FPS, and the frame grid stays tied to the source timestamps. Updated the [measurement report](docs/android-pacing-2026-12-10.md) to identify its historical defaults.
