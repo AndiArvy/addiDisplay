@@ -1,28 +1,26 @@
 # addiDisplay on Linux
 
-The Linux host sends HEVC to the existing addiDisplay Android app. Current source builds support USB accessory, ADB and encrypted Wi-Fi. The published Linux Preview 3 archive supports USB accessory.
+The Linux host sends HEVC to the existing addiDisplay Android app. The combined preview supports USB Accessory, ADB and encrypted Wi-Fi. USB multitouch was tested on a POCO Pad X1. The Linux Wi-Fi and ADB integration tests used loopback and a simulated ADB device. Physical-device coverage on these two transports is still limited.
 
 ## Install the Linux preview
 
-Download the Ubuntu 22.04 x86-64 archive and `SHA256SUMS.txt`. Verify the archive, install the runtime packages, and extract it. [Linux preview release](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-linux-preview.3)
+Download the Ubuntu 22.04 x86-64 archive and `SHA256SUMS.txt`. Verify the archive, install the runtime packages, and extract it. [Linux preview release](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview.2)
 
 ```sh
-sha256sum -c SHA256SUMS.txt
-sudo apt install libqt5widgets5 qtwayland5 libx11-xcb1 libxrandr2 libxcb1 \
+sha256sum --ignore-missing -c SHA256SUMS.txt
+sudo apt install libqt5network5 libssl3 libqrencode4 glib-networking libqt5widgets5 qtwayland5 libx11-xcb1 libxrandr2 libxcb1 \
   libswscale5 libavutil56 libavcodec58 libx265-199 libglib2.0-0 libudev1 \
   libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-pipewire
-tar -xzf addiDisplay-v0.7.6-linux-preview.3-linux-x64.tar.gz
-cd addiDisplay-v0.7.6-linux-preview.3-linux-x64
+tar -xzf addiDisplay-v0.7.6-preview.2-linux-x64.tar.gz
+cd addiDisplay-v0.7.6-preview.2-linux-x64
 ./addiDisplay-linux
 ```
 
 If USB access is denied, install the [udev rule](#usb-access) from the extracted folder.
 
-For an archive built from the current source, also install `libqt5network5 libssl3 libqrencode4 glib-networking`.
-
 ## Theme and system tray
 
-In current source builds, choose **System** in the theme menu at the bottom of the sidebar to follow the desktop's light or dark preference. **Light** and **Dark** set the app's theme independently.
+Choose **System** in the theme menu at the bottom of the sidebar to follow the desktop's light or dark preference. **Light** and **Dark** set the app's theme independently.
 
 When a stream is active, closing the window offers **Close and stop streaming**, **Minimize to tray**, and **Cancel**. The title bar's minimize button also sends addiDisplay to the tray. Use **Open addiDisplay** in the tray menu to restore the window. If the desktop has no tray, the dialog offers **Minimize** and the app stays in the usual window list.
 
