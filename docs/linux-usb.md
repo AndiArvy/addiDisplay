@@ -4,16 +4,18 @@ The Linux host sends HEVC to the existing addiDisplay Android app. The host supp
 
 ## Install the Linux preview
 
-On Ubuntu 22.04 x86-64, follow [Build on Ubuntu 22.04](#build-on-ubuntu-2204) to build from source. Install the runtime dependencies and start the host from the repository root.
+Download the [Ubuntu 22.04 x86-64 archive](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.3/addiDisplay-v0.7.6-preview.3-linux-x64.tar.gz). In the directory containing the download, run the following commands.
 
 ```sh
 sudo apt install libqt5network5 libssl3 libqrencode4 glib-networking libqt5widgets5 qtwayland5 libx11-xcb1 libxrandr2 libxcb1 \
   libswscale5 libavutil56 libavcodec58 libx265-199 libglib2.0-0 libudev1 \
   libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-pipewire
-./build/linux/linux/addiDisplay-linux
+tar -xzf addiDisplay-v0.7.6-preview.3-linux-x64.tar.gz
+cd addiDisplay-v0.7.6-preview.3-linux-x64
+./addiDisplay-linux
 ```
 
-For a locally packaged archive, run `./addiDisplay-linux` from the extracted folder.
+To compile locally, follow [Build on Ubuntu 22.04](#build-on-ubuntu-2204).
 
 If USB access is denied, install the [udev rule](#usb-access) from the extracted folder.
 

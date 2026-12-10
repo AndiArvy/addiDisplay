@@ -2,6 +2,8 @@
 
 The project-owned Linux host and the linked Ubuntu executable use GPL-3.0-only. Shared files listed in the root LICENSE can be used under GPL-3.0-only when building or modifying the host. See `COPYING` for the GPL text and `SOURCE.txt` for the exact source revision and build instructions.
 
+The host displays “addiDisplay by AndiArvy” in **About**. Preserve this author attribution in its displayed legal notices under GPLv3 section 7(b), as specified in the root LICENSE.
+
 The archive uses Ubuntu system packages for shared libraries and does not include those libraries or GPU drivers.
 
 - x265 is available under GPL version 2 or later. [x265 licensing in the FFmpeg documentation](https://ffmpeg.org/general.html#libx265)

@@ -1,6 +1,6 @@
 # Preparing a GitHub release
 
-The [combined 0.7.6 Preview 2](releases/v0.7.6-preview.2.md) used one tag, **v0.7.6-preview.2**, for the Windows ZIP, Ubuntu archive, Android APK and shared checksum file. The previous releases were withdrawn. Their notes retain the component versions and test coverage. For future packages, verify that the root LICENSE and third-party notices are included, with the GPL text in LICENSES on Windows and Android and in COPYING on Linux.
+The [current combined preview](releases/v0.7.6-preview.3.md) distributes all three applications. The [combined 0.7.6 Preview 2](releases/v0.7.6-preview.2.md) used one tag, **v0.7.6-preview.2**, for the Windows ZIP, Ubuntu archive, Android APK and shared checksum file. The previous releases were withdrawn. Their notes retain the component versions and test coverage. For future packages, verify that the root LICENSE and third-party notices are included, with the GPL text in LICENSES on Windows and Android and in COPYING on Linux.
 
 ## Publish a combined preview
 
