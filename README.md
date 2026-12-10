@@ -8,10 +8,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview.2"><img src="https://img.shields.io/badge/Release-Development%20Preview-1260BC?style=for-the-badge&amp;logo=github" alt="Windows, Linux and Android development preview release"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-11%20x64-1768C2?style=for-the-badge" alt="Windows 11 x64"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Android-12%2B-2A7CBB?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Android 12 or later"></a>
-  <a href="LICENSE">License</a>
+  <a href="LICENSE">Component licenses</a>
   <a href="https://github.com/sponsors/AndiArvy"><img src="https://img.shields.io/badge/Sponsor-AndiArvy-C93E82?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=white" alt="Sponsor AndiArvy on GitHub"></a>
 </p>
 
@@ -24,16 +23,15 @@
   <a href="#support-addidisplay">Support addiDisplay</a>
 </p>
 
-> **Development preview.** One release includes Windows 0.7.6, the Ubuntu 22.04 host, and Android 0.7.5. Use it on a Windows test PC that accepts the development-signed display driver. The Android APK is debug-signed.
+> **Source builds.** The previous binary previews have been withdrawn. Use it on a Windows test PC that accepts the development-signed display driver. The Android APK is debug-signed.
 
 ## Linux preview
 
-The Linux download is built for Ubuntu 22.04 x86-64 and supports USB Accessory, encrypted Wi-Fi and ADB. GNOME Wayland creates a virtual monitor for desktop extension. Xorg streams an active output. [Wi-Fi setup](docs/linux-usb.md#connect-over-wi-fi) · [ADB setup](docs/linux-usb.md#connect-over-adb)
+The Linux host targets Ubuntu 22.04 x86-64 and supports USB Accessory, encrypted Wi-Fi and ADB. GNOME Wayland creates a virtual monitor for desktop extension. Xorg streams an active output. [Wi-Fi setup](docs/linux-usb.md#connect-over-wi-fi) · [ADB setup](docs/linux-usb.md#connect-over-adb)
 
 - Choose **Auto**, **NVIDIA NVENC P1/P3**, **VA-API**, or **x265** under **Dashboard → Display settings → Advanced display settings**.
 - Enable **Native touchscreen (multitouch)** under **Settings → Touch input** on GNOME Wayland. It uses `/dev/uinput` and supports up to ten simultaneous contacts. Two-finger input was verified over USB on Ubuntu 22.04 with the POCO Pad X1. **Pointer** is the Linux option for one-finger tap and drag. [Native touchscreen setup](docs/linux-usb.md#enable-touch-input)
 - Select **Diagnostics → Run checks** to inspect the selected connection, the desktop session, touchscreen access and streaming status. Expand each result for details. [Connection checks](docs/linux-usb.md#check-a-connection)
-- Download the [Linux x64 archive](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.2/addiDisplay-v0.7.6-preview.2-linux-x64.tar.gz) and [SHA-256 checksum](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.2/SHA256SUMS.txt), then follow the [Linux setup guide](docs/linux-usb.md).
 
 ## Requirements
 
@@ -46,18 +44,11 @@ The Linux download is built for Ubuntu 22.04 x86-64 and supports USB Accessory, 
 
 ## Download and install
 
-For Windows, Linux and Android, open the [combined development preview](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview.2) and use the files under **Assets**.
-
-| Download | Contents |
-| --- | --- |
-| [**Windows x64 bundle**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.2/addiDisplay-v0.7.6-preview.2-win-x64.zip) | Windows controller, native host, development drivers, and the Android APK |
-| [**Ubuntu 22.04 x64 archive**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.2/addiDisplay-v0.7.6-preview.2-linux-x64.tar.gz) | Linux host, runtime setup guide and optional device access rules |
-| [**Android APK**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.2/addiDisplay-v0.7.6-preview.2-android.apk) | The same Android app as a standalone download |
-| [**SHA-256 checksums**](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.2/SHA256SUMS.txt) | Hashes for all three downloads |
+Build the Windows bundle and Android APK using the [source build instructions](#build-from-source). The package contains the host, drivers, setup tools and receiver APK.
 
 ### Install on Linux
 
-Install the listed runtime packages, extract the Linux archive and launch the host. Open the receiver on Android and select the same connection method on both devices. [Linux setup guide](docs/linux-usb.md#install-the-linux-preview)
+Follow the [Ubuntu build instructions](docs/linux-usb.md#build-on-ubuntu-2204), launch the host and select the same connection method on Android.
 
 ### Install on Windows
 
@@ -69,7 +60,7 @@ Install the listed runtime packages, extract the Linux archive and launch the ho
 
 ### Install on Android
 
-1. Download the standalone APK or copy `addiDisplay.apk` from the Windows bundle to your Android device.
+1. Copy `addiDisplay.apk` from the locally built Windows bundle to your Android device.
 2. Open the APK from **Downloads** and tap **Install**. Android may ask you to allow installation from the browser or file manager you used.
 3. Open addiDisplay. For an authorized ADB installation, run `adb install -r .\addiDisplay.apk` from the extracted Windows folder. See [ADB setup](#adb).
 
@@ -160,6 +151,8 @@ Install ripgrep and run `tools/test-wireless.ps1` for the TLS, QR, Java, and Win
 
 ## Project documentation
 
+The preview notes below are historical. Use the source build instructions above for installation.
+
 - [Combined Windows, Linux and Android preview](docs/releases/v0.7.6-preview.2.md) · [0.7.6 Linux preview 3](docs/releases/v0.7.6-linux-preview.3.md) · [0.7.6 Linux preview 2](docs/releases/v0.7.6-linux-preview.2.md) · [0.7.6 Linux preview](docs/releases/v0.7.6-linux-preview.md) · [0.7.6 Windows and Android preview](docs/releases/v0.7.6-preview.md) · [0.7.5 preview](docs/releases/v0.7.5-preview.md) · [Earlier release notes](docs/releases/v0.7.3.md)
 - [Project plan](PLAN.md) · [Protocol](docs/protocol.md) · [Driver status](docs/driver-status.md)
 - [Testing summary](docs/testing-summary-2026-10-30.md) · [Wi-Fi performance](docs/wifi-performance-2026-11-19.md) · [Development history](PROGRESS.md)
@@ -172,4 +165,4 @@ addiDisplay is developed by [AndiArvy](https://github.com/AndiArvy). Open **Abou
 
 ## License
 
-The project code and documentation use the [project license](LICENSE). See the [third-party notices](docs/third-party/README.md) for bundled dependencies. The logo and banner in `image/` are project branding and are excluded from the project license.
+The Linux host is available under GPL-3.0-only. Its shared protocol, build inputs, themes and logo are available under either GPL-3.0-only or the addiDisplay proprietary terms. The Windows host, drivers, Android receiver and remaining project-owned material use the proprietary terms. Personal and workplace use are free. Redistribution, resale and reuse of proprietary code require written permission. See the [component and path list](LICENSE), [GPLv3 text](LICENSES/GPL-3.0-only.txt) and [third-party notices](docs/third-party/README.md).

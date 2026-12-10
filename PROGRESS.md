@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-12-10 - Separate component licenses and retire binary previews**
+
+- Licensed the Linux host and its Linux-specific build, packaging, test and setup files under GPL-3.0-only. The root license lists dual-licensed inputs shared with the Windows and Android builds, including all native protocol headers, the two embedded themes and the embedded logo. The remaining project-owned material has written proprietary terms permitting free personal and workplace use. Third-party notices retain their original grants.
+- Updated the README for source builds, Linux installation and packaging, Android license viewer and Windows packaging. Documented matching Linux source revisions for the withdrawn binaries. Guarded the Linux publication job against tag deletion.
+- Verified all 86 pre-migration commits against the rewritten history, including both merges, parent order, authors, timestamps, messages and all files outside the first-party licensing text. Kept prior grants applicable to copies already distributed. Rewritten commit IDs and historical signatures can change. External clones and cached objects are outside repository control.
+- Ubuntu Release build and CTest passed. An offline Android build initially used a cache missing Android Gradle Plugin 8.9.2. The project SDK 35 and Gradle 8.11.1 cache produced a debug APK containing byte-identical project, GPL and third-party notices. Checked Windows packaging inputs on Linux; a Windows build was not run for this change.
+
 **2026-12-10 - Publish the combined GitHub prerelease**
 
 - Prepared the four assets for `v0.7.6-preview.2` from the verified local candidate. Updated the release notes, README, Ubuntu setup commands and maintainer guide. Included the release notes in the Windows ZIP and the updated setup commands in the Ubuntu archive.

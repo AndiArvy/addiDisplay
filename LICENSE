@@ -1,1 +1,54 @@
-Historical snapshot. Permissions granted with previously distributed copies continue to apply.
+addiDisplay component licenses
+Copyright (c) 2026 AndiArvy
+
+These terms apply from the revision introducing this notice. Recipients of
+earlier distributions retain the permissions granted with those copies.
+
+Linux host
+
+The project-owned files in linux/, tools/package-linux.sh,
+.github/workflows/linux-preview-release.yml, tests/linux_connections.py,
+docs/linux-usb.md and docs/third-party/linux.md are licensed under the GNU
+General Public License, version 3 only (SPDX identifier GPL-3.0-only).
+The full text is in LICENSES/GPL-3.0-only.txt and in COPYING in Linux
+binary distributions. The linked Linux executable is distributed under
+GPL-3.0-only.
+
+Shared files
+
+For each of the following project-owned files, recipients may choose either
+GPL-3.0-only or the addiDisplay proprietary terms below:
+
+  CMakeLists.txt
+  windows/common/*
+  windows/server/Themes/Dark.xaml
+  windows/server/Themes/Light.xaml
+  image/logo.png
+  tests/protocol_tests.cpp
+
+These permissions include the right to use and distribute the shared files
+under the chosen license. No trademark rights are granted by this notice.
+
+addiDisplay proprietary terms
+
+These terms apply to the remaining project-owned material, including the
+Windows host and drivers, Android receiver, other documentation and artwork.
+You may download, install, build and run official copies free of charge on
+devices you own or administer, for personal use or for work. You may make
+the copies necessary for those activities and for backup.
+
+Redistribution (including free redistribution), resale, sublicensing,
+bundling with another product, publishing modified versions, and reuse of
+source or artwork in other projects require prior written permission from
+AndiArvy. All other rights are reserved, subject to applicable law.
+Permissions granted under the terms of the repository hosting service are
+unaffected. Permission requests may be sent to the maintainer through
+https://github.com/AndiArvy/addiDisplay.
+
+This material is provided as is, without warranties, to the extent permitted
+by law. The copyright holder disclaims liability to the extent permitted
+by law.
+
+Third-party components retain their own licenses and copyright notices.
+See docs/third-party/. The proprietary terms apply only to material covered
+by that grant and do not restrict rights under any other applicable license.

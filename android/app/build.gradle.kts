@@ -13,6 +13,7 @@ val generateBrandingResources by tasks.registering(Sync::class) {
 }
 val generateLicenseAssets by tasks.registering(Sync::class) {
     from(rootProject.file("../LICENSE"))
+    from(rootProject.file("../LICENSES")) { into("LICENSES") }
     from(rootProject.file("../docs/third-party")) {
         into("third-party")
     }

@@ -31,6 +31,7 @@ foreach($file in @('AddiTouch.sys','AddiTouch.inf','AddiTouch.cat','addiDisplay.
 foreach($file in @('install-display.ps1','uninstall-display.ps1','root-device.ps1','install-touch.ps1','uninstall-touch.ps1','install-usb.ps1','uninstall-usb.ps1','usb-driver-models.ps1','install-wifi-firewall.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $toolDir}
 Copy-Item -LiteralPath (Join-Path $root 'out\build\Release\addi-touch-check.exe') -Destination $toolDir
 foreach($file in @('LICENSE','README.md','PLAN.md','PROGRESS.md')){Copy-Item -LiteralPath (Join-Path $root $file) -Destination $destination}
+Copy-Item -LiteralPath (Join-Path $root 'LICENSES') -Destination $destination -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $root 'image') -Destination $destination -Recurse -Force
 $docs=Join-Path $destination 'docs';$reports=Join-Path $docs 'reports'
 New-Item -ItemType Directory -Force $docs,$reports | Out-Null
