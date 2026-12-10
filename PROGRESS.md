@@ -1,10 +1,10 @@
 **addiDisplay progress log**
 
-**2026-12-10 - Prepare the combined GitHub prerelease**
+**2026-12-10 - Publish the combined GitHub prerelease**
 
 - Prepared the four assets for `v0.7.6-preview.2` from the verified local candidate. Updated the release notes, README, Ubuntu setup commands and maintainer guide. Included the release notes in the Windows ZIP and the updated setup commands in the Ubuntu archive.
 - Verified the Windows ZIP integrity and manifest, standalone/bundled APK equality, the APK signature, extracted Linux executable identity and startup, and all three final checksums. Linux CTest passed. The first integration test invocation could not find a system Xvfb. Repeating it with the existing project test copy passed the loopback Wi-Fi and simulated ADB suites.
-- The code and binary provenance and physical test limitations are recorded in the release notes and previous candidate entry. GitHub SSH access was confirmed. Public asset verification follows upload.
+- Published [v0.7.6-preview.2](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview.2) from the annotated tag at 2792df1. Verified the release notes and all four assets in draft, then confirmed GitHub marked the release public and prerelease. Downloaded each public asset without credentials and matched its bytes against the local release directory. The release notes cover binary provenance and hardware test limitations.
 
 **2026-12-10 - Combined local preview candidate**
 
