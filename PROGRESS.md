@@ -1,5 +1,12 @@
 **addiDisplay progress log**
 
+**2026-12-10 - Measure Android pacing at maximum image quality**
+
+- Tested the POCO Pad X1 on Android 16 at Native 3200 × 2136, 100% image quality, a 120 Mbps target, and NVENC P3. A separately signed benchmark APK exposed presentation lead and paired decoded output timestamps with rendered callback timestamps. It ran alongside the installed addiDisplay 0.7.5. USB Accessory carried video, with ADB for control and measurement.
+- At 60 FPS with live capture, 27 ms reduced the typical decode-to-render time from 47.50 to 40.75 ms. Long compositor intervals changed from 2.01% to 1.52%. At 90 FPS with paced replay, 19 ms reduced the time from 31.13 to 27.63 ms and raised long intervals from 0.12% to 0.23%. At 120 FPS with paced replay, 20.83 ms reduced the time from 31.25 to 27.38 ms with zero long intervals across 11,939 compositor intervals. The selected variants each received a separate 72-second confirmation.
+- The live ADB reverse pilot and the live 90/120 FPS P3 tests fell below their target frame rates. Pre-encoded P3 replay supplied steady 90/120 FPS video for the Android-side comparison. Initial fixture failures included a missing Qt Wayland plugin, an animation that generated few fresh captures, a GTK version conflict, and the main Android app taking the accessory connection before the benchmark launched. The final kit used a GTK animation and explicit benchmark launch. An offline Gradle rebuild initially hit the sandbox socket restriction and succeeded outside it.
+- Validated the benchmark APK build and signature, recording configuration, compositor interval coverage, and per-run JSON. Removed the test APK, restored MTP with ADB, and reopened the installed Android app. The report measures compositor pacing and decode-to-render time. It leaves physical input-to-screen latency and 90/120 FPS live capture validation open. [Results and measurement method](docs/android-pacing-2026-12-10.md)
+
 **2026-12-10 - Linux Wi-Fi and ADB streaming**
 
 - Enabled Wi-Fi and ADB in the Linux Dashboard and Diagnostics. Each transport saves its own resolution, frame rate, bitrate and encoder settings. Both reuse Linux HEVC capture and GNOME Wayland touch negotiation with the existing Android app.
