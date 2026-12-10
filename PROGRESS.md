@@ -1,5 +1,11 @@
 **addiDisplay progress log**
 
+**2026-12-10 - Verify the combined Preview 3 release candidate**
+
+- Pushed the source tag `v0.7.6-preview.3` at `fbc3221`. The [Windows runner](https://github.com/AndiArvy/addiDisplay/actions/runs/48516843433) built the x64 controller, ran the published executable's self-test and uploaded its controller artifact.
+- Verified the local candidate's 34 Windows payload digests, compiled Windows About credit, standalone/bundled APK equality, Android signature and version, packaged license texts, extracted Ubuntu executable version, matching Linux source revision and three download checksums. The APK uses the same certificate as the previous preview.
+- At this checkpoint, release asset upload and public download verification are pending GitHub Releases authentication. The GitHub CLI device authorization expired before approval.
+
 **2026-12-10 - Prepare combined 0.7.6 Preview 3 with author attribution**
 
 - Based the release on the published component licenses. Added a visible About credit to Windows, Linux and Android and specified how to preserve it under the proprietary terms and GPLv3 section 7(b). The note covers both licensing options for shared material.
