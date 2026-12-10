@@ -81,7 +81,7 @@ if(WIN32)
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    option(ADDI_BUILD_LINUX_HOST "Build the Linux USB Accessory host" ON)
+    option(ADDI_BUILD_LINUX_HOST "Build the addiDisplay Linux host" ON)
     if(ADDI_BUILD_LINUX_HOST)
         add_subdirectory(linux)
     endif()

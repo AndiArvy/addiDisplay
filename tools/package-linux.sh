@@ -21,7 +21,7 @@ install -m 0644 -- "$root/linux/70-addidisplay.rules" "$root/LICENSE" "$stage/$n
 install -m 0644 -- "$root/linux/70-addidisplay-touch.rules" "$stage/$name/"
 install -m 0644 -- "$root/docs/linux-usb.md" "$stage/$name/README.md"
 install -m 0644 -- "$root/docs/third-party/linux.md" "$stage/$name/THIRD-PARTY.md"
-install -m 0644 -- /usr/share/common-licenses/GPL-2 "$stage/$name/COPYING"
+install -m 0644 -- /usr/share/common-licenses/GPL-3 "$stage/$name/COPYING"
 cat > "$stage/$name/SOURCE.txt" <<SOURCE
 Source revision $revision
 https://github.com/AndiArvy/addiDisplay/archive/$revision.tar.gz
