@@ -130,7 +130,9 @@ int main(int argc,char** argv){
                 std::string mode=argv[++i];
                 if(mode=="fast")latency=addi::latency_fast;
                 else if(mode=="smooth")latency=addi::latency_smooth;
-                else if(mode!="balanced")throw std::invalid_argument("Expected fast, balanced or smooth");
+                else if(mode=="adaptive")latency=addi::latency_adaptive;
+                else if(mode=="balanced")latency=0;
+                else throw std::invalid_argument("Expected fast, balanced, smooth or adaptive");
             }
             else if(a=="--image-quality"&&i+1<argc)qualityPercent=parseQualityOption(argv[++i],1,100,a);
             else if(a=="--max-bandwidth"&&i+1<argc)maxBandwidth=parseQualityOption(argv[++i],addi::StreamQuality::minBandwidth,addi::StreamQuality::maxBandwidth,a);
@@ -312,7 +314,7 @@ int main(int argc,char** argv){
                 const bool touchEnabled=bool(touch);
                 const bool feedbackEnabled=controlledTcp&&!directUsb&&(hello.timestamp_us&addi::wifi_feedback);
                 const auto features=(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0)|
-                    (metrics?(addi::stream_metrics|latency):0);
+                    addi::timingFeatures(hello.timestamp_us,latency);
                 auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(features?4:0));
                 addi::put(config,0,1,4);addi::put(config,4,width,4);addi::put(config,8,height,4);addi::put(config,12,fps,4);addi::put(config,16,csd.size(),4);
                 std::copy(csd.begin(),csd.end(),config.begin()+20);
@@ -320,7 +322,8 @@ int main(int argc,char** argv){
                 UINT64 session=GetTickCount64();UINT sequence=1;
                 std::unique_ptr<SessionControl> control;
                 if(directUsb||controlledTcp||touchEnabled||metrics)
-                    control=std::make_unique<SessionControl>(client,session,std::move(touch),feedbackEnabled||metrics,metrics);
+                    control=std::make_unique<SessionControl>(client,session,std::move(touch),feedbackEnabled||metrics,metrics,
+                        (features&addi::render_feedback)!=0);
                 sendPacket(client,addi::Type::config,config,session,sequence++,0);
                 if(touchEnabled)std::cout<<"Touch: "<<(softwareTouch?"Windows Touch is active.":"Pointer is active.")<<std::endl;
                 std::cout<<"Connected: "<<width<<'x'<<height<<" @ "<<fps<<" HEVC"<<std::endl;
@@ -381,7 +384,10 @@ int main(int argc,char** argv){
                     if(seconds>0&&Clock::now()-hostStart>std::chrono::seconds(seconds))break;
                     if(feedbackEnabled||metrics)if(auto feedback=control->takeFeedback()){
                         unsigned current=encoder.bitrate()/1000000;
-                        auto next=adjusting&&!idleCadence.idle()?adaptive.update(current,fps,feedback->renderedMilliFps,feedback->arrivalDelayMs,feedback->renderGapMs):current;
+                        auto next=current;
+                        if(idleCadence.idle())adaptive.resetSamples();
+                        else if(adjusting)next=adaptive.update(current,fps,feedback->renderedMilliFps,
+                            feedback->arrivalDelayMs,feedback->renderGapMs,feedback->preset==3);
                         if(next!=current&&!encoder.setBitrate(next*1000000)){
                             adjusting=false;
                             std::cout<<"Wi-Fi quality: encoder could not change bitrate"<<std::endl;
@@ -389,7 +395,9 @@ int main(int argc,char** argv){
                         std::cout<<(controlledTcp?"Wi-Fi metrics: ":"Display metrics: ")<<"rendered_millifps="<<feedback->renderedMilliFps
                             <<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
                         if(metrics)std::cout<<"Presentation: p95_us="<<feedback->p95Us<<" p99_us="<<feedback->p99Us
-                            <<" drops="<<feedback->drops<<" lead_us="<<feedback->leadUs<<" latency="<<feedback->preset<<std::endl;
+                            <<" drops="<<feedback->drops<<" lead_us="<<feedback->leadUs<<" latency="<<feedback->preset
+                            <<" render_roundtrip_us="<<feedback->renderRoundTripUs(
+                                std::chrono::duration_cast<std::chrono::microseconds>(feedback->received-start).count())<<std::endl;
                     }
                     pacer.waitUntil(start+std::chrono::nanoseconds(timeline.deadlineNs()));
                     auto elapsedNs=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();

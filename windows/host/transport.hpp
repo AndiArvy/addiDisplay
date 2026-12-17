@@ -130,15 +130,16 @@ inline std::shared_ptr<addi::usb::Device> connectNativeUsb(std::wstring& selecte
 }
 class SessionControl {
 public:
+    struct Report : addi::WifiFeedback { std::chrono::steady_clock::time_point received; };
     std::atomic<bool> stopped=false;
 private:
     Channel& channel_;
     std::mutex feedbackMutex_;
-    std::optional<addi::WifiFeedback> feedback_;
+    std::optional<Report> feedback_;
     std::thread worker_;
 public:
-    SessionControl(Channel& channel,std::uint64_t session,std::unique_ptr<addi::TouchOutput> touch,bool feedback,bool extended):
-        channel_(channel),worker_([this,session,feedback,extended,device=std::move(touch)]() mutable {
+    SessionControl(Channel& channel,std::uint64_t session,std::unique_ptr<addi::TouchOutput> touch,bool feedback,bool extended,bool render):
+        channel_(channel),worker_([this,session,feedback,extended,render,device=std::move(touch)]() mutable {
         addi::TouchInput input(session,1);
         const bool touchNegotiated=bool(device);
         std::uint32_t previousFeedback=0;
@@ -150,16 +151,16 @@ public:
                 const auto header=addi::decode(wire);
                 if(header.type==addi::Type::stop&&!header.payload_size)break;
                 if(feedback&&header.type==addi::Type::stats){
-                    std::array<unsigned char,addi::WifiFeedback::extendedSize> storage{};
-                    auto bytes=std::span(storage).first(extended?storage.size():addi::WifiFeedback::size);
+                    std::array<unsigned char,addi::WifiFeedback::renderSize> storage{};
+                    auto bytes=std::span(storage).first(addi::WifiFeedback::payloadSize(extended,render));
                     if(header.payload_size!=bytes.size())throw std::invalid_argument("Invalid feedback size");
                     channel_.receive(bytes);
-                    auto sample=addi::readWifiFeedback(header,bytes,session,previousFeedback,extended);
-                    previousFeedback=header.sequence;
                     auto now=std::chrono::steady_clock::now();
+                    auto sample=addi::readWifiFeedback(header,bytes,session,previousFeedback,extended,render);
+                    previousFeedback=header.sequence;
                     if(now-lastFeedback>=std::chrono::milliseconds(750)){
                         std::lock_guard lock(feedbackMutex_);
-                        feedback_=sample;
+                        feedback_=Report{sample,now};
                         lastFeedback=now;
                     }
                     continue;
@@ -187,7 +188,7 @@ public:
         device.reset();
         stopped=true;
     }){}
-    std::optional<addi::WifiFeedback> takeFeedback(){
+    std::optional<Report> takeFeedback(){
         std::lock_guard lock(feedbackMutex_);
         return std::exchange(feedback_,std::nullopt);
     }

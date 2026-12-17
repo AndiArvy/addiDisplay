@@ -7,6 +7,12 @@ internal class RenderTiming(private val periodNs:Long) {
     private var count=0L
     private var first=0L
     private var last=0L
+    // A codec can report timestamps ahead of the sampling instant. Keep a
+    // bounded history so the host only acknowledges an elapsed timestamp.
+    private val matchedPts=LongArray(32)
+    private val matchedAt=LongArray(32)
+    private var matched=0
+    private var acknowledgedAt=0L
     private var longIntervals=0L
     private var maxInterval=0L
     private var windowCount=0L
@@ -28,6 +34,9 @@ internal class RenderTiming(private val periodNs:Long) {
         if(nanoTime<=last)return
         val i=slot(pts)
         if(readyPts[i]==pts && nanoTime>=readyAt[i]){
+            matchedPts[matched]=pts
+            matchedAt[matched]=nanoTime
+            matched=(matched+1)%matchedAt.size
             delayTotal+=nanoTime-readyAt[i]
             delayCount++
             readyPts[i]=Long.MIN_VALUE
@@ -42,7 +51,8 @@ internal class RenderTiming(private val periodNs:Long) {
         }
         last=nanoTime;count++
     }
-    data class Sample(val fps:Double,val gapNs:Long,val p95Us:Int,val p99Us:Int,val decodeToRenderMs:Double?)
+    data class Sample(val fps:Double,val gapNs:Long,val p95Us:Int,val p99Us:Int,val decodeToRenderMs:Double?,
+                      val renderedPtsUs:Long,val renderedAtNs:Long)
     @Synchronized fun sample(now:Long):Sample {
         val fps=(count-windowCount)*1e9/maxOf(1L,now-windowStart)
         val gap=if(last==0L) windowGap else maxOf(windowGap,now-last)
@@ -51,7 +61,19 @@ internal class RenderTiming(private val periodNs:Long) {
         windowGap=0L
         intervals.sort(0,intervalCount)
         fun percentile(percent:Int)=if(intervalCount==0)0 else intervals[(intervalCount*percent-1)/100]
-        val result=Sample(fps,gap,percentile(95),percentile(99),if(delayCount>0)delayTotal/1e6/delayCount else null)
+        var pts=-1L
+        for (n in 1..matchedAt.size) {
+            val i=(matched+matchedAt.size-n)%matchedAt.size
+            val at=matchedAt[i]
+            if(at<=acknowledgedAt)break
+            if(at<now){
+                acknowledgedAt=at
+                pts=matchedPts[i]
+                break
+            }
+        }
+        val result=Sample(fps,gap,percentile(95),percentile(99),if(delayCount>0)delayTotal/1e6/delayCount else null,
+            pts,acknowledgedAt)
         intervalCount=0
         delayCount=0
         delayTotal=0

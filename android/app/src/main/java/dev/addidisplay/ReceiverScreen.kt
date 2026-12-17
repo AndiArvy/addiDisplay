@@ -271,7 +271,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         addView(divider())
         latency = spinner(listOf("Follow PC") + Latency.entries.map { it.label },
             (latencyOverride?.ordinal ?: -1) + 1, "Latency preset").apply { tag = "latencyPreset" }
-        add(settingSelector("Latency preset", "Follow PC uses Balanced with older hosts. Ultra Low Latency responds faster but can skip late frames. Smooth allows more time for uneven delivery.", latency))
+        add(settingSelector("Latency preset", "Adaptive adjusts timing as delivery changes. Ultra Low Latency can skip late frames. Smooth allows more time for jitter. Follow PC uses Balanced with older hosts.", latency))
         displayFeedback = text("", 13f, secondary = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         add(displayFeedback)
         applyButton = button("Apply changes", DisplayUi.Action.PRIMARY).apply {

@@ -39,8 +39,8 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Methods = ["usb", "adb", "wifi"];
     private const int MinimumAndroidVersionCode = 9;
-    internal const int BundledAndroidVersionCode = 14;
-    internal const string BundledAndroidVersion = "0.8.0-preview.1";
+    internal const int BundledAndroidVersionCode = 15;
+    internal const string BundledAndroidVersion = "0.8.0-preview.2";
     private static readonly int[] FrameRates = [60, 90, 120];
     private static readonly ModeChoice[] AutoModes = [
         new("native", "Native", 1, 0, 0), new("half", "Half", 2, 0, 0), new("quarter", "Quarter", 4, 0, 0)
@@ -220,7 +220,7 @@ public partial class MainWindow : Window
         FrameRate.SelectedIndex = Math.Max(0, Array.IndexOf(FrameRates, profile.Fps));
         SelectQuality((profile.ImageSettings ?? StreamQuality.FromPreset(profile.Quality, wifi)).Normalize(wifi));
         EncoderMethod.SelectedValue = GetEncoderOption(profile.Encoder).Key;
-        LatencyMethod.SelectedValue = profile.Latency is "fast" or "smooth" ? profile.Latency : "balanced";
+        LatencyMethod.SelectedValue = profile.Latency is "fast" or "smooth" or "adaptive" ? profile.Latency : "balanced";
         EcoMode.IsChecked = profile.Eco;
         refreshing = false;
     }

@@ -133,13 +133,15 @@ internal static class Program {
         var selected=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var quality=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var recovered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var jitterReduced=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var telemetry=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         double lastSample=0;
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
         foreach(string argument in new[]{"--token",token,"--test-pattern","--port","0","--control","--encoder",backend,
                 "--image-quality",adaptive?"80":"15","--max-bandwidth",adaptive?"9":"17","--software-touch"})info.ArgumentList.Add(argument);
         if(adaptive){info.ArgumentList.Add("--quality");info.ArgumentList.Add("auto");}
-        info.ArgumentList.Add("--latency");info.ArgumentList.Add("smooth");
+        info.ArgumentList.Add("--latency");info.ArgumentList.Add("adaptive");
+        var acknowledged=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var host=new Process {StartInfo=info};
         host.OutputDataReceived+=(_,e)=>{
             if(e.Data?.StartsWith("Listening on loopback:")==true)ready.TrySetResult(int.Parse(e.Data.Split(':')[1].Split(';')[0]));
@@ -147,7 +149,10 @@ internal static class Program {
             if(e.Data?.StartsWith(prefix)==true)selected.TrySetResult(e.Data[prefix.Length..]);
             if(e.Data=="Wi-Fi metrics: rendered_millifps=39000 bitrate_mbps=6")quality.TrySetResult("9 to 6 Mbps");
             if(e.Data=="Wi-Fi metrics: rendered_millifps=58000 bitrate_mbps=7")recovered.TrySetResult();
+            if(e.Data=="Wi-Fi metrics: rendered_millifps=59000 bitrate_mbps=6")jitterReduced.TrySetResult();
             if(e.Data=="Wi-Fi quality: encoder could not change bitrate")quality.TrySetResult("fixed by driver");
+            if(e.Data?.StartsWith("Presentation: ")==true && e.Data.Contains("latency=3 ") &&
+                Statistic(e.Data.Split(' '),"render_roundtrip_us=")>0) acknowledged.TrySetResult();
             if(e.Data?.StartsWith("frames=")==true){
                 var fields=e.Data.Split(' ');
                 double time=Statistic(fields,"sample_s=");
@@ -165,15 +170,15 @@ internal static class Program {
             await using var server=new WifiServer(identity,port,token,4,60,(_,_)=>{},IPAddress.Loopback,0,false);
             using var client=await Client(identity,server.ListeningPort);await Authenticate(client,identity.Key);
             byte[] hello=new byte[88];"ADI1"u8.CopyTo(hello);hello[4]=1;hello[6]=1;hello[8]=48;hello[24]=1;hello[28]=1;Encoding.ASCII.GetBytes(token).CopyTo(hello,40);
-            hello[32]=adaptive?(byte)7:(byte)1;
+            hello[32]=adaptive?(byte)39:(byte)1;
             int reports=0;
             BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(72),2560);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(76),1600);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(80),4);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(84),60);
-            await client.WriteAsync(hello);using var limit=new CancellationTokenSource(15000);
+            await client.WriteAsync(hello);using var limit=new CancellationTokenSource(20000);
             int video=0,keyframes=0,feedbackCount=0;long previousPts=-1;var flowing=Stopwatch.StartNew();
             ulong session=0;
             // The control socket can be silent throughout video playback. The
             // old five-second hello timeout must not terminate a healthy stream.
-            while(video<3||flowing.Elapsed<TimeSpan.FromSeconds(adaptive?10:7)){
+            while(video<3||flowing.Elapsed<TimeSpan.FromSeconds(adaptive?13:7)){
                 byte[] header=new byte[40];await client.ReadExactlyAsync(header,limit.Token);
                 if(!header.AsSpan(0,4).SequenceEqual("ADI1"u8))throw new Exception("Native stream header over TLS");
                 int size=BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(8));if(size<0||size>16*1024*1024)throw new Exception("Unbounded native payload");
@@ -184,7 +189,7 @@ internal static class Program {
                     Check(BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4))==640&&BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(8))==400,"Native negotiated dimensions over TLS");
                     int csd=BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(16));
                     Check(csd>0&&csd==payload.Length-(adaptive?24:20),"Legacy Android must keep the original config layout");
-                    if(adaptive)Check(BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(20+csd))==22,"Negotiate Smooth, feedback and metrics without touch");
+                    if(adaptive)Check(BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(20+csd))==102,"Negotiate Adaptive, render acknowledgements and metrics without touch");
                     session=BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(16));
                 }
                 if(type==9){
@@ -209,16 +214,19 @@ internal static class Program {
                     }
                     video++;
                 }
-                if(adaptive&&session!=0&&feedbackCount<8&&flowing.Elapsed>=TimeSpan.FromSeconds(feedbackCount+1)){
+                if(adaptive&&session!=0&&feedbackCount<11&&flowing.Elapsed>=TimeSpan.FromSeconds(feedbackCount+1)){
                     bool congested=feedbackCount<2;
-                    byte[] feedback=new byte[72];
-                    "ADI1"u8.CopyTo(feedback);feedback[4]=1;feedback[6]=9;feedback[8]=32;feedback[28]=1;
-                    feedback[68]=2;
+                    bool jitter=feedbackCount>=8;
+                    byte[] feedback=new byte[84];
+                    "ADI1"u8.CopyTo(feedback);feedback[4]=1;feedback[6]=9;feedback[8]=44;feedback[28]=1;
+                    feedback[68]=3;
+                    BinaryPrimitives.WriteInt64LittleEndian(feedback.AsSpan(72),Math.Max(0,previousPts-40000));
+                    BinaryPrimitives.WriteInt32LittleEndian(feedback.AsSpan(80),5000);
                     BinaryPrimitives.WriteUInt64LittleEndian(feedback.AsSpan(16),session);
                     BinaryPrimitives.WriteInt32LittleEndian(feedback.AsSpan(24),++feedbackCount);
-                    BinaryPrimitives.WriteUInt32LittleEndian(feedback.AsSpan(40),congested?39000u:58000u);
-                    BinaryPrimitives.WriteUInt32LittleEndian(feedback.AsSpan(44),congested?150u:12u);
-                    BinaryPrimitives.WriteUInt32LittleEndian(feedback.AsSpan(48),congested?180u:20u);
+                    BinaryPrimitives.WriteUInt32LittleEndian(feedback.AsSpan(40),congested?39000u:jitter?59000u:58000u);
+                    BinaryPrimitives.WriteUInt32LittleEndian(feedback.AsSpan(44),congested?150u:jitter?67u:12u);
+                    BinaryPrimitives.WriteUInt32LittleEndian(feedback.AsSpan(48),congested?180u:jitter?57u:20u);
                     await client.WriteAsync(feedback,limit.Token);
                 }
             }
@@ -233,11 +241,13 @@ internal static class Program {
                 "Custom quality and bandwidth must determine the initial encoder target at the negotiated resolution");
             Check(telemetry.Task.IsCompletedSuccessfully,"Native video must emit timed bandwidth samples in increasing order");
             if(adaptive){
+                Check(acknowledged.Task.IsCompletedSuccessfully,"Report an acknowledged frame round trip on the host.");
                 string change=await quality.Task.WaitAsync(limit.Token);
                 Check(actualBackend!="NVENC"||change=="9 to 6 Mbps","Authenticated feedback must adjust NVENC from 9 to 6 Mbps mid-stream");
                 if(change=="9 to 6 Mbps"){
                     Check(recovered.Task.IsCompletedSuccessfully,"Stable render feedback must restore one Mbps without reconnecting");
-                    change+=" to 7 Mbps";
+                    Check(jitterReduced.Task.IsCompletedSuccessfully,"Recurring moderate stalls must reduce the target by one Mbps.");
+                    change+=" to 7 to 6 Mbps";
                 }
                 Console.WriteLine($"{actualBackend} Wi-Fi Auto: {change}");
             }

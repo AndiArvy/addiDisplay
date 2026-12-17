@@ -71,6 +71,19 @@ int main() {
         for(int i=0;i<7;++i)check(cappedQuality.update(5,60,59000,8,25)==5);
         addi::WifiQuality minimumCap(3200,3);
         for(int i=0;i<7;++i)check(minimumCap.update(3,60,59000,8,25)==3);
+        addi::WifiQuality jitter(1600,8);
+        for(int i=0;i<4;++i){
+            check(jitter.update(8,90,88000,62,55)==8);
+            check(jitter.update(8,90,88000,12,55,true)==8);
+            check(jitter.update(8,90,88000,62,18,true)==8);
+        }
+        for(int i=0;i<2;++i)check(jitter.update(8,90,88000,62,55,true)==8);
+        jitter.resetSamples(); // Eco idle breaks the streak.
+        for(int i=0;i<2;++i)check(jitter.update(8,90,88000,62,55,true)==8);
+        check(jitter.update(8,90,88000,62,55,true)==7);
+        for(int i=0;i<5;++i)check(jitter.update(7,90,89000,12,12,true)==7);
+        check(jitter.update(7,90,89000,12,12,true)==8);
+        for(int i=0;i<6;++i)check(jitter.update(3,90,88000,70,62,true)==3);
         std::array<unsigned char,12> feedback{};
         addi::put(feedback,0,59940,4);addi::put(feedback,4,120,4);addi::put(feedback,8,200,4);
         addi::Header feedbackHeader{addi::Type::stats,12,53,2,1,0};
@@ -87,6 +100,25 @@ int main() {
         rejects([&]{addi::readWifiFeedback(feedbackHeader,feedback,53,1,true);});
         addi::put(extended,28,3,4);
         rejects([&]{addi::readWifiFeedback(extendedHeader,extended,53,1,true);});
+        check(addi::timingFeatures(0,64)==0 && addi::timingFeatures(32,64)==0);
+        check(addi::timingFeatures(7,64)==4 && addi::timingFeatures(7,16)==20);
+        check(addi::timingFeatures(39,64)==100 && addi::timingFeatures(39,8)==44);
+        std::array<unsigned char,44> ack{};
+        std::copy(extended.begin(),extended.end(),ack.begin());
+        auto ackHeader=extendedHeader;ackHeader.payload_size=44;
+        auto readAck=[&]{return addi::readWifiFeedback(ackHeader,ack,53,1,true,true);};
+        check(readAck().preset==3 && readAck().renderRoundTripUs(50000)==0);
+        rejects([&]{addi::readWifiFeedback(ackHeader,ack,53,1,true);});
+        rejects([&]{addi::readWifiFeedback(extendedHeader,extended,53,1,true,true);});
+        addi::put(ack,32,5000000000ULL,8);
+        rejects(readAck);
+        addi::put(ack,40,12000,4);
+        check(readAck().renderRoundTripUs(5000052000ULL)==40000);
+        check(!readAck().renderRoundTripUs(5000010000ULL) && !readAck().renderRoundTripUs(42));
+        addi::put(ack,40,1000001,4);
+        rejects(readAck);
+        addi::put(ack,40,3000,4);addi::put(ack,28,4,4);
+        rejects(readAck);
         addi::put(extended,28,0,4);addi::put(extended,16,10000,4);
         rejects([&]{addi::readWifiFeedback(extendedHeader,extended,53,1,true);});
         rejects([&]{addi::readWifiFeedback(feedbackHeader,feedback,53,2);});

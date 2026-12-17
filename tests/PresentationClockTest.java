@@ -6,12 +6,68 @@ public final class PresentationClockTest {
         ++checks;
         if (!value) throw new AssertionError(message);
     }
+    private static void adaptiveTiming(int fps,boolean usb,long floor,long ceiling) {
+        var clock=new PresentationClock(fps,usb,3);
+        long start=9_000_000_000L, period=clock.periodNs;
+        long queuedUs=4*period/1000;
+        var startup=new PresentationClock(fps,usb,3);
+        check(startup.schedule(0,start,queuedUs)==PresentationClock.DROP,"Trim startup backlog");
+        check(startup.schedule(200_000,start+200_000_000L,200_000+queuedUs)>0,"Bound startup trimming");
+        var slow=new PresentationClock(fps,usb,3);
+        slow.noteArrival(0,start-4*period);
+        slow.schedule(0,start+period,0);
+        long initial=slow.leadNs;
+        for(int j=1;j<=fps;j++){
+            long pts=j*1_000_000L/fps;
+            long target=slow.schedule(pts,start+j*period,pts);
+            long slack=target-start-j*period;
+            check(slack>=initial && slack<=initial+period,"Trim only excess delay");
+            if(j==fps)check(slack<initial+period/2,"Release the startup phase offset");
+        }
+        long balanced=new PresentationClock(fps,usb).leadNs;
+        check(clock.leadNs==balanced,"Adaptive starts at Balanced");
+        long previous=clock.schedule(0,start,0);
+        int i=1;
+        for(;i<=fps*3;i++){
+            long pts=i*1_000_000L/fps;
+            long target=clock.schedule(pts,start+i*period+(i%3)*500_000L,pts);
+            check(target==start+i*period+clock.leadNs,"Lead shifts actual deadlines");
+            check(target-previous<=period && target-previous>=period-period/64,"Gradual reduction");
+            if(i<fps*2-1)check(clock.leadNs==balanced,"Wait for sustained stability");
+            previous=target;
+        }
+        check(clock.leadNs==floor,"Stable delivery reaches fast floor");
+        for(int j=0;j<80;j++,i++){
+            long pts=i*1_000_000L/fps;
+            long target=clock.schedule(pts,start+i*period+clock.leadNs-period/3,pts);
+            check(target-previous>=period && target-previous<=period+period/32,"Bounded phase increase");
+            check(clock.leadNs<=ceiling,"Never exceed Smooth");
+            previous=target;
+        }
+        check(clock.leadNs==ceiling,"Pressure reaches Smooth ceiling");
+        for(int j=0;j<40;j++){
+            i+=fps/10;
+            long pts=i*1_000_000L/fps;
+            check(clock.schedule(pts,start+i*period,pts)==start+i*period+ceiling,"Eco gaps do not tune lead");
+        }
+        for(int j=0;j<fps*4;j++){
+            long pts=(++i)*1_000_000L/fps;
+            check(clock.schedule(pts,start+i*period,pts)!=PresentationClock.DROP,"Recovery after jitter");
+        }
+        check(clock.leadNs==floor && clock.resets==0,"Settles again without resetting");
+        long next=(++i)*1_000_000L/fps;
+        check(clock.schedule(next,start+i*period+floor,next)==PresentationClock.DROP,"Missed deadline");
+        check(clock.leadNs>floor,"A late frame prompts an immediate adjustment");
+        long fresh=(++i)*1_000_000L/fps;
+        check(clock.schedule(fresh,start+i*period+1_000_000_000L,fresh)>0 && clock.resets==1,"Recover after stall");
+    }
     public static void main(String[] args) {
         for (int fps : new int[]{60,90,120}) {
             for (boolean usb : new boolean[]{false,true}) {
                 PresentationClock balanced = new PresentationClock(fps,usb,0);
                 PresentationClock fast = new PresentationClock(fps,usb,1);
                 PresentationClock smooth = new PresentationClock(fps,usb,2);
+                adaptiveTiming(fps,usb,fast.leadNs,smooth.leadNs);
                 check(balanced.leadNs==new PresentationClock(fps,usb).leadNs,"Preserve default timing");
                 check(fast.leadNs>fast.periodNs && fast.leadNs<balanced.leadNs && smooth.leadNs>balanced.leadNs,"Latency order");
                 for(PresentationClock preset : new PresentationClock[]{fast,smooth}){

@@ -46,7 +46,8 @@ public partial class MainWindow
         string Milliseconds(string key) => ReadMetric(line, key) is double us && us > 0 ? (us / 1000).ToString("F1") : "—";
         PresentationStats.Text = $"{LatencyOptions[preset].Label}   ·   Lead {Milliseconds("lead_us=")} ms\n" +
             $"Frame p95 / p99   {Milliseconds("p95_us=")} / {Milliseconds("p99_us=")} ms\n" +
-            $"Android drops {DisplayMetric(ReadMetric(line, "drops="), "F0")}";
+            $"Android drops {DisplayMetric(ReadMetric(line, "drops="), "F0")}\n" +
+            $"Render round trip {Milliseconds("render_roundtrip_us=")} ms";
     }
 
     private static double? ReadMetric(string line, string key)

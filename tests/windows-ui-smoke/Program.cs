@@ -312,13 +312,13 @@ internal static class Program {
             Named<TextBlock>("QualityHint").Text.Contains("8–12 Mbps"),"New Wi-Fi profiles must retain the previous automatic bitrate policy");
         qualitySlider.Value=54;
         bandwidthSlider.Value=18;
-        latencyMethod.SelectedValue = "smooth";
+        latencyMethod.SelectedValue = "adaptive";
         encoderMethod.SelectedValue = "nvenc-p3";
         Invoke("SaveProfile");Invoke("SaveSettings");
         var saved = System.Text.Json.JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(Path.Combine(output,"fixture-settings.json")))!;
         Check(saved.Profiles!["wifi"].ImageSettings==new StreamQuality(54,18,true),"Wi-Fi sliders and adaptive state must persist together");
         Check(saved.Profiles["wifi"].Encoder == "nvenc-p3", "The preferred encoder must persist with the Wi-Fi profile.");
-        Check(saved.Profiles["wifi"].Latency == "smooth", "Latency must persist per transport.");
+        Check(saved.Profiles["wifi"].Latency == "adaptive", "Latency must persist per transport.");
         var oldProfile = System.Text.Json.JsonSerializer.Deserialize<DisplayPreferences>("{\"Resolution\":\"native\",\"Fps\":60,\"Quality\":\"wireless\"}")!;
         saved.Profiles["usb"] = oldProfile;
         Field("profiles",saved.Profiles);
@@ -335,11 +335,11 @@ internal static class Program {
         Field("activeImageSettings",new StreamQuality(54,18,true));
         Field("activeDevice",null!);
         Field("activeEncoder","nvenc-p3");
-        Field("activeLatency","smooth");
-        Check(Equals(latencyMethod.SelectedValue,"smooth"),"Restore the Wi-Fi preset.");
+        Field("activeLatency","adaptive");
+        Check(Equals(latencyMethod.SelectedValue,"adaptive"),"Restore the Wi-Fi preset.");
         latencyMethod.SelectedValue="fast";Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Visible,"A preset change alone must enable Apply.");
-        latencyMethod.SelectedValue="smooth";
+        latencyMethod.SelectedValue="adaptive";
         var ecoMode = Named<CheckBox>("EcoMode");
         ecoMode.IsChecked=true;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Visible,"Eco mode changes require Apply.");
@@ -360,6 +360,9 @@ internal static class Program {
         Invoke("ProcessLine","Presentation: p95_us=16700 p99_us=33000 drops=7 lead_us=27000 latency=1",false,owner);
         Check(Named<TextBlock>("PresentationStats").Text.Contains("Ultra Low Latency") &&
               Named<TextBlock>("PresentationStats").Text.Contains("Android drops 7"),"Show the active receiver preset and counters.");
+        Invoke("ProcessLine","Presentation: p95_us=16667 p99_us=16667 drops=0 lead_us=27777 latency=3 render_roundtrip_us=45200",false,owner);
+        Check(Named<TextBlock>("PresentationStats").Text.Contains("Adaptive") &&
+              Named<TextBlock>("PresentationStats").Text.Contains("Render round trip "+45.2.ToString("F1")+" ms"),"Show the acknowledged frame duration.");
         Check(Named<StackPanel>("AndroidFpsMetric").Visibility == Visibility.Visible &&
             Named<TextBlock>("ActualFps").FontSize < Named<TextBlock>("AndroidRenderFps").FontSize &&
             Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F0")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),
@@ -512,7 +515,7 @@ internal static class Program {
                 return 0;
             case ["-s", var serial, "shell", "dumpsys", "package", "dev.addidisplay"]:
                 Console.WriteLine(File.Exists(installed) && File.ReadAllText(installed) == serial
-                    ? $"versionCode=14 minSdk=31\nversionName={InstallerFixtureVersion()}" : "Unable to find package: dev.addidisplay");
+                    ? $"versionCode={InstallerFixtureVersion("BundledAndroidVersionCode")} minSdk=31\nversionName={InstallerFixtureVersion()}" : "Unable to find package: dev.addidisplay");
                 return 0;
             case ["-s", "second", "install", "-r", var apk] when apk == Path.Combine(directory, "addiDisplay.apk"):
                 File.WriteAllText(installed, "second");
@@ -524,8 +527,8 @@ internal static class Program {
         }
     }
 
-    private static string InstallerFixtureVersion() =>
-        typeof(MainWindow).GetField("BundledAndroidVersion", BindingFlags.Static | BindingFlags.NonPublic)!
+    private static string InstallerFixtureVersion(string field = "BundledAndroidVersion") =>
+        typeof(MainWindow).GetField(field, BindingFlags.Static | BindingFlags.NonPublic)!
             .GetValue(null)!.ToString()!;
 
     private static void VerifyAndroidInstaller(MainWindow window, string output)

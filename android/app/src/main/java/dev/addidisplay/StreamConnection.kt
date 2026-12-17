@@ -20,6 +20,8 @@ object StreamWire {
     const val METRICS = 4
     const val FAST = 8
     const val SMOOTH = 16
+    const val RENDER_FEEDBACK = 32
+    const val ADAPTIVE = 64
     fun encode(type:Int,session:Long,sequence:Int,generation:Int,payload:ByteArray,helloFeatures:Long=0) =
         ByteBuffer.allocate(40+payload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
             putInt(0x31494441);putShort(1);putShort(type.toShort());putInt(payload.size);putInt(0)
@@ -57,14 +59,22 @@ object StreamWire {
     }
     fun stop()=encode(11,0,2,1,byteArrayOf())
     internal fun feedback(session:Long,sequence:Int,generation:Int,sample:RenderTiming.Sample,arrivalDelayNs:Long,
-                          detailed:Boolean,clock:PresentationClock,preset:Int):ByteArray {
-        val data=ByteBuffer.allocate(if(detailed)32 else 12).order(ByteOrder.LITTLE_ENDIAN)
+                          detailed:Boolean,renderFeedback:Boolean,clock:PresentationClock,preset:Latency):ByteArray {
+        val data=ByteBuffer.allocate(if(renderFeedback)44 else if(detailed)32 else 12).order(ByteOrder.LITTLE_ENDIAN)
             .putInt((sample.fps*1000).toInt().coerceIn(0,240000))
             .putInt((arrivalDelayNs/1_000_000L).coerceIn(0L,10000L).toInt())
             .putInt((sample.gapNs/1_000_000L).coerceIn(0L,10000L).toInt())
         if(detailed)data.putInt(sample.p95Us).putInt(sample.p99Us)
             .putInt((clock.lateDrops+clock.backlogDrops+clock.duplicateDrops).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-            .putInt((clock.leadNs/1000).toInt()).putInt(preset)
+            .putInt((clock.leadNs/1000).toInt())
+            // Preview 1 rejects unknown preset IDs. Keep the actual lead in its report.
+            .putInt(if(!renderFeedback && preset==Latency.ADAPTIVE) Latency.BALANCED.ordinal else preset.ordinal)
+        if(renderFeedback){
+            val ageUs=(System.nanoTime()-sample.renderedAtNs)/1000
+            if(sample.renderedPtsUs>=0 && ageUs in 1L..1_000_000L)
+                data.putLong(sample.renderedPtsUs).putInt(ageUs.toInt())
+            else data.putLong(0).putInt(0)
+        }
         return encode(9,session,sequence,generation,data.array())
     }
 }

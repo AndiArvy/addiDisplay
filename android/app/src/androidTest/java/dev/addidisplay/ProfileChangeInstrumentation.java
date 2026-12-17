@@ -26,16 +26,34 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
     private MainActivity activity;
     private boolean uiOnly;
     private String adbToken;
+    private int adbFps;
+    private boolean adaptiveHost;
+    private boolean offscreen;
     private final JSONArray results = new JSONArray();
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         uiOnly = arguments != null && "true".equals(arguments.getString("uiOnly"));
         adbToken = arguments == null ? null : arguments.getString("adbToken");
+        if (adbToken != null) {
+            adbFps = Integer.parseInt(arguments.getString("adbFps","60"));
+            adaptiveHost = "true".equals(arguments.getString("adaptiveHost"));
+            offscreen = "true".equals(arguments.getString("offscreen"));
+        }
         start();
     }
     @Override public void onStart() {
         Bundle result = new Bundle();
+        if (offscreen) {
+            try {
+                result.putString("result",RenderFeedbackTest.offscreen(getTargetContext(),adbToken,adbFps));
+                finish(0,result);
+            } catch(Throwable error) {
+                result.putString("error",error.toString());
+                finish(1,result);
+            }
+            return;
+        }
         if (adbToken != null) {
             verifyAdbPresets(result);
             return;
@@ -81,14 +99,15 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
         var original = prefs.getAll();
         boolean passed = false;
         try {
+            RenderFeedbackTest.verify();
             prefs.edit().remove("latency.adb").putString("overlayMode","details").commit();
             Intent launch = new Intent(getTargetContext(), MainActivity.class)
-                .putExtra("token",adbToken).putExtra("resolution","half").putExtra("fps",60)
+                .putExtra("token",adbToken).putExtra("resolution","half").putExtra("fps",adbFps)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = (MainActivity) startActivitySync(launch);
             waitConnected();
-            String[] expected = {"Smooth","Ultra Low Latency","Balanced","Smooth"};
-            int[] choices = {0,2,1,3};
+            String[] expected = {adaptiveHost ? "Adaptive" : "Smooth","Ultra Low Latency","Balanced","Smooth","Adaptive"};
+            int[] choices = {0,2,1,3,4};
             for (int i=0; i<expected.length; i++) {
                 int choice = choices[i];
                 if (i>0) {
@@ -116,6 +135,13 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
                     !label[0].contains("Frame p95 / p99") || !label[0].contains("Decode to render"))
                     throw new AssertionError("Missing preset or metrics for "+expected[i]+" in "+label[0]);
                 result.putString("sample"+i,label[0]);
+                if ("Adaptive".equals(expected[i])) {
+                    SystemClock.sleep(4000);
+                    runOnMainSync(() -> label[0]=((TextView)control("displayFpsOverlay")).getText().toString());
+                    if(!label[0].contains("Adaptive") || !label[0].contains(adbFps+" FPS target"))
+                        throw new AssertionError("Adaptive mode did not stay active at "+adbFps+" FPS");
+                    result.putString("settled"+i,label[0]);
+                }
             }
             passed=true;
         } catch(Throwable error) {
@@ -350,7 +376,7 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
             if (connected[0]) return;
             SystemClock.sleep(200);
         }
-        throw new AssertionError("Initial accessory connection did not start");
+        throw new AssertionError("Initial stream did not start");
     }
 
     private void apply(int scale, int rate, String expected) throws Exception {

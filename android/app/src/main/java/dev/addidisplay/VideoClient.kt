@@ -21,7 +21,7 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
 
-internal enum class Latency(val label:String) { BALANCED("Balanced"), FAST("Ultra Low Latency"), SMOOTH("Smooth") }
+internal enum class Latency(val label:String) { BALANCED("Balanced"), FAST("Ultra Low Latency"), SMOOTH("Smooth"), ADAPTIVE("Adaptive") }
 internal data class DisplaySample(val timing:RenderTiming.Sample,val preset:Latency,val leadMs:Double,
                                   val drops:Long,val host:HostSample?)
 internal data class HostSample(val sent:Double,val captured:Double,val encodeMs:Double,val sendMs:Double,
@@ -71,7 +71,8 @@ internal class VideoClient(private val surface: Surface, private val profile: St
         require(token.length == 32 && token.all { it in "0123456789abcdefABCDEF" }) { "Start the connection from PC first" }
         val b = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN)
         b.put(token.toByteArray(Charsets.US_ASCII)).putInt(profile.nativeWidth).putInt(profile.nativeHeight).putInt(profile.divisor).putInt(profile.fps)
-        val features=StreamWire.NATIVE_TOUCH or StreamWire.METRICS or (if(usbConnection?.name=="wifi-tls") StreamWire.WIFI_FEEDBACK else 0)
+        val features=StreamWire.NATIVE_TOUCH or StreamWire.METRICS or StreamWire.RENDER_FEEDBACK or
+            (if(usbConnection?.name=="wifi-tls") StreamWire.WIFI_FEEDBACK else 0)
         return StreamWire.encode(1,0,1,1,b.array(),features.toLong())
     }
     private fun writeDiagnostic(name:String,data:JSONObject) {
@@ -127,8 +128,10 @@ internal class VideoClient(private val surface: Surface, private val profile: St
             val features=if(b.remaining()==4) b.int else 0
             val touchEnabled=features and StreamWire.NATIVE_TOUCH != 0
             val detailed=features and StreamWire.METRICS != 0
+            val renderFeedback=detailed && features and StreamWire.RENDER_FEEDBACK != 0
             val feedbackEnabled=detailed || (connection.name=="wifi-tls" && features and StreamWire.WIFI_FEEDBACK != 0)
             val preset=overrideLatency ?: when {
+                renderFeedback && features and StreamWire.ADAPTIVE != 0 -> Latency.ADAPTIVE
                 detailed && features and StreamWire.FAST != 0 -> Latency.FAST
                 detailed && features and StreamWire.SMOOTH != 0 -> Latency.SMOOTH
                 else -> Latency.BALANCED
@@ -217,7 +220,8 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                     .put("presentation",rendered.snapshot()
                         .put("preset",preset.label).put("p95Ms",sample.p95Us/1000.0).put("p99Ms",sample.p99Us/1000.0)
                         .put("decodeToRenderMs",sample.decodeToRenderMs)
-                        .put("scheduler","pts-grid-v3").put("targetLeadMs",presentation.leadNs/1e6)
+                        .put("scheduler",if(preset==Latency.ADAPTIVE)"adaptive-v1" else "pts-grid-v3")
+                        .put("targetLeadMs",presentation.leadNs/1e6)
                         .put("meanScheduledLeadMs",scheduleLeadTotal.get()/maxOf(1L,decoded.get())/1e6)
                         .put("maxScheduledLeadMs",scheduleLeadMax.get()/1e6)
                         .put("meanReadyDelayAboveBestArrivalMs",readyDelayTotal.get()/maxOf(1L,decoded.get())/1e6)
@@ -241,7 +245,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                             presentation.lateDrops+presentation.backlogDrops+presentation.duplicateDrops,host.get()))
                         if(feedbackEnabled)try {
                             connection.write(StreamWire.feedback(config.session,++feedbackSequence,config.generation,
-                                sample,recentArrivalDelay.getAndSet(0),detailed,presentation,preset.ordinal))
+                                sample,recentArrivalDelay.getAndSet(0),detailed,renderFeedback,presentation,preset))
                         } catch(error:Exception){if(running) android.util.Log.w("addiDisplay","Metrics upload failed",error)}
                         if(running)writeReport(sample)
                     }

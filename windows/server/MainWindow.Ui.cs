@@ -21,7 +21,7 @@ public partial class MainWindow {
     private bool activeEco;
     private string SelectedLatency => LatencyMethod.SelectedValue as string ?? "balanced";
     private static readonly EncoderOption[] LatencyOptions =
-        [new("balanced", "Balanced"), new("fast", "Ultra Low Latency"), new("smooth", "Smooth")];
+        [new("balanced", "Balanced"), new("fast", "Ultra Low Latency"), new("smooth", "Smooth"), new("adaptive", "Adaptive")];
     private bool adaptiveEncoding;
     private StreamQuality activeImageSettings = new();
     private bool IsHostRunning => host is { HasExited: false };

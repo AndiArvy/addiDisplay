@@ -15,6 +15,12 @@ constexpr std::uint32_t native_touch = 1;
 constexpr std::uint32_t wifi_feedback = 2;
 constexpr std::uint32_t stream_metrics = 4;
 constexpr std::uint32_t latency_fast = 8, latency_smooth = 16;
+constexpr std::uint32_t render_feedback = 32, latency_adaptive = 64;
+inline std::uint32_t timingFeatures(std::uint64_t hello, std::uint32_t preset) {
+    if (!(hello & stream_metrics)) return 0;
+    if (hello & render_feedback) return stream_metrics | render_feedback | preset;
+    return stream_metrics | (preset == latency_adaptive ? 0 : preset);
+}
 constexpr std::size_t max_touch_payload = 4 + 10 * 8;
 enum class Type : std::uint16_t { hello=1, capabilities, touch, cancel, heartbeat, config, video, codec_config, stats, error, stop };
 struct Header {
@@ -54,12 +60,25 @@ struct WifiFeedback {
     unsigned renderedMilliFps,arrivalDelayMs,renderGapMs;
     static constexpr std::size_t size=12;
     static constexpr std::size_t extendedSize=32;
+    static constexpr std::size_t renderSize=44;
     unsigned p95Us=0,p99Us=0,drops=0,leadUs=0,preset=0;
+    std::uint64_t renderedPtsUs=0;
+    unsigned renderAgeUs=0;
+    static constexpr std::size_t payloadSize(bool extended,bool render) {
+        return render ? renderSize : extended ? extendedSize : size;
+    }
+    // Subtract durations measured on each machine, never absolute timestamps.
+    unsigned renderRoundTripUs(std::uint64_t elapsedUs) const {
+        if (!renderAgeUs || renderedPtsUs >= elapsedUs) return 0;
+        auto elapsed = elapsedUs - renderedPtsUs;
+        if (elapsed <= renderAgeUs || elapsed - renderAgeUs > 10000000) return 0;
+        return static_cast<unsigned>(elapsed - renderAgeUs);
+    }
 };
 inline WifiFeedback readWifiFeedback(const Header& h,std::span<const std::uint8_t> b,
-                                    std::uint64_t session,std::uint32_t previous,bool extended=false){
+                                    std::uint64_t session,std::uint32_t previous,bool extended=false,bool render=false){
     if(h.type!=Type::stats||h.session!=session||h.generation!=1||h.timestamp_us||h.sequence<=previous||
-        h.payload_size!=b.size()||b.size()!=(extended?WifiFeedback::extendedSize:WifiFeedback::size))
+        (render&&!extended)||h.payload_size!=b.size()||b.size()!=WifiFeedback::payloadSize(extended,render))
         throw std::invalid_argument("Invalid Wi-Fi feedback header");
     auto fps=get(b,0,4),delay=get(b,4,4),gap=get(b,8,4);
     if(fps>240000||delay>10000||gap>10000)throw std::invalid_argument("Invalid Wi-Fi feedback values");
@@ -70,8 +89,14 @@ inline WifiFeedback readWifiFeedback(const Header& h,std::span<const std::uint8_
         result.drops=static_cast<unsigned>(get(b,20,4));
         result.leadUs=static_cast<unsigned>(get(b,24,4));
         result.preset=static_cast<unsigned>(get(b,28,4));
-        if(result.p95Us>result.p99Us||result.p99Us>10000000||result.leadUs>100000||result.preset>2)
+        if(result.p95Us>result.p99Us||result.p99Us>10000000||result.leadUs>100000||result.preset>(render?3u:2u))
             throw std::invalid_argument("Invalid presentation statistics");
+        if(render){
+            result.renderedPtsUs=get(b,32,8);
+            result.renderAgeUs=static_cast<unsigned>(get(b,40,4));
+            if(result.renderAgeUs>1000000 || (!result.renderAgeUs && result.renderedPtsUs))
+                throw std::invalid_argument("Invalid render acknowledgement");
+        }
     }
     return result;
 }
