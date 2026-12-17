@@ -12,11 +12,16 @@ public partial class MainWindow
     private string BundledAndroidApk => Path.Combine(root, "addiDisplay.apk");
     private bool AndroidInstallRequiresDisconnect => connectionState is ConnectionState.Connecting or ConnectionState.Streaming;
 
-    private async Task<Version?> ReadInstalledAndroidVersionAsync(string serial)
+    public static int? InstalledVersionCode(string package)
+    {
+        var match = Regex.Match(package, @"(?m)^\s*versionCode=(\d+)\b");
+        return int.TryParse(match.Groups[1].Value, out int code) && code > 0 ? code : null;
+    }
+
+    private async Task<int?> ReadInstalledAndroidVersionAsync(string serial)
     {
         string package = await Adb(serial, ["shell", "dumpsys", "package", "dev.addidisplay"]);
-        var version = Regex.Match(package, @"(?m)^\s*versionName=(\S+)");
-        return Version.TryParse(version.Groups[1].Value, out var installed) ? installed : null;
+        return InstalledVersionCode(package);
     }
 
     private Task<string> InstallBundledAndroidAsync(string serial, int timeout) =>
@@ -76,9 +81,9 @@ public partial class MainWindow
                 ShowSettingsError(AndroidInstallRequiresDisconnectMessage);
                 return;
             }
-            if (installed > BundledAndroidVersion)
+            if (installed > BundledAndroidVersionCode)
             {
-                ShowSettingsError($"{target.Model} already has addiDisplay {installed}. This bundle includes {BundledAndroidVersion}.");
+                ShowSettingsError($"{target.Model} already has a newer addiDisplay build ({installed}). This bundle includes {BundledAndroidVersion}.");
                 return;
             }
 
@@ -88,7 +93,7 @@ public partial class MainWindow
             if (!result.Split('\n').Any(line => line.Trim() == "Success"))
                 throw new InvalidOperationException(result.Trim());
             adbReportedSuccess = true;
-            if (await ReadInstalledAndroidVersionAsync(target.Serial) != BundledAndroidVersion)
+            if (await ReadInstalledAndroidVersionAsync(target.Serial) != BundledAndroidVersionCode)
             {
                 ShowSettingsError("ADB reported success. Check Settings > About in the Android app to verify the version.");
                 return;

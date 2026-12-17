@@ -13,6 +13,8 @@ constexpr std::size_t header_size = 40;
 constexpr std::uint32_t max_payload = 16 * 1024 * 1024;
 constexpr std::uint32_t native_touch = 1;
 constexpr std::uint32_t wifi_feedback = 2;
+constexpr std::uint32_t stream_metrics = 4;
+constexpr std::uint32_t latency_fast = 8, latency_smooth = 16;
 constexpr std::size_t max_touch_payload = 4 + 10 * 8;
 enum class Type : std::uint16_t { hello=1, capabilities, touch, cancel, heartbeat, config, video, codec_config, stats, error, stop };
 struct Header {
@@ -51,15 +53,27 @@ inline Header decode(std::span<const std::uint8_t> b) {
 struct WifiFeedback {
     unsigned renderedMilliFps,arrivalDelayMs,renderGapMs;
     static constexpr std::size_t size=12;
+    static constexpr std::size_t extendedSize=32;
+    unsigned p95Us=0,p99Us=0,drops=0,leadUs=0,preset=0;
 };
 inline WifiFeedback readWifiFeedback(const Header& h,std::span<const std::uint8_t> b,
-                                    std::uint64_t session,std::uint32_t previous){
+                                    std::uint64_t session,std::uint32_t previous,bool extended=false){
     if(h.type!=Type::stats||h.session!=session||h.generation!=1||h.timestamp_us||h.sequence<=previous||
-        h.payload_size!=WifiFeedback::size||b.size()!=WifiFeedback::size)
+        h.payload_size!=b.size()||b.size()!=(extended?WifiFeedback::extendedSize:WifiFeedback::size))
         throw std::invalid_argument("Invalid Wi-Fi feedback header");
     auto fps=get(b,0,4),delay=get(b,4,4),gap=get(b,8,4);
     if(fps>240000||delay>10000||gap>10000)throw std::invalid_argument("Invalid Wi-Fi feedback values");
-    return {static_cast<unsigned>(fps),static_cast<unsigned>(delay),static_cast<unsigned>(gap)};
+    WifiFeedback result{static_cast<unsigned>(fps),static_cast<unsigned>(delay),static_cast<unsigned>(gap)};
+    if(extended){
+        result.p95Us=static_cast<unsigned>(get(b,12,4));
+        result.p99Us=static_cast<unsigned>(get(b,16,4));
+        result.drops=static_cast<unsigned>(get(b,20,4));
+        result.leadUs=static_cast<unsigned>(get(b,24,4));
+        result.preset=static_cast<unsigned>(get(b,28,4));
+        if(result.p95Us>result.p99Us||result.p99Us>10000000||result.leadUs>100000||result.preset>2)
+            throw std::invalid_argument("Invalid presentation statistics");
+    }
+    return result;
 }
 struct Point { double x; double y; };
 inline Point normalize(double x, double y, double left, double top, double width, double height, unsigned rotation) {

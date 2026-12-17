@@ -17,11 +17,17 @@ public partial class MainWindow {
     private int activeFps;
     private EncoderStatus? encoderStatus;
     private string activeEncoder = "auto";
+    private string activeLatency = "balanced";
+    private bool activeEco;
+    private string SelectedLatency => LatencyMethod.SelectedValue as string ?? "balanced";
+    private static readonly EncoderOption[] LatencyOptions =
+        [new("balanced", "Balanced"), new("fast", "Ultra Low Latency"), new("smooth", "Smooth")];
     private bool adaptiveEncoding;
     private StreamQuality activeImageSettings = new();
     private bool IsHostRunning => host is { HasExited: false };
     private bool HasChanges => SelectedMode.Key != activeResolution || SelectedFps != activeFps ||
-        SelectedQuality != activeImageSettings || SelectedDevice?.Serial != activeDevice || SelectedEncoder != activeEncoder;
+        SelectedQuality != activeImageSettings || SelectedDevice?.Serial != activeDevice || SelectedEncoder != activeEncoder ||
+        SelectedLatency != activeLatency || (EcoMode.IsChecked == true) != activeEco;
     private int SelectedFps => FrameRates[Math.Clamp(FrameRate.SelectedIndex, 0, FrameRates.Length - 1)];
     private string ConnectionMethodLabel => Transport.SelectedItem as string ?? "USB accessory";
     public static readonly DependencyProperty CompactSettingsProperty = DependencyProperty.Register(
@@ -125,6 +131,8 @@ public partial class MainWindow {
         ImageQuality.IsEnabled = !busy;
         MaxBandwidth.IsEnabled = !busy;
         EncoderMethod.IsEnabled = !busy;
+        LatencyMethod.IsEnabled = !busy;
+        EcoMode.IsEnabled = !busy;
         AdaptiveQuality.IsEnabled = !busy;
         AdaptiveQuality.Visibility = IsWifi ? Visibility.Visible : Visibility.Collapsed;
         UpdateQualityHint();

@@ -1,4 +1,4 @@
-param([switch]$SkipNativeBuild,[switch]$SkipAndroidBuild,[string]$DestinationDirectory,[string]$ArchivePath,
+param([switch]$SkipNativeBuild,[switch]$SkipAndroidBuild,[switch]$ReuseDriverPackages,[string]$DestinationDirectory,[string]$ArchivePath,
       [ValidatePattern('^[0-9a-f]{40}$')][string]$SourceRevision)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
@@ -15,11 +15,26 @@ $publishArguments = @('publish', (Join-Path $root 'windows\server\AddiDisplay.Se
 if ($SourceRevision) { $publishArguments += "-p:SourceRevisionId=$SourceRevision" }
 dotnet @publishArguments
 if($LASTEXITCODE -ne 0){throw 'Windows app build failed'}
-& (Join-Path $PSScriptRoot 'package-display.ps1')
-& (Join-Path $PSScriptRoot 'package-usb.ps1')
-& (Join-Path $PSScriptRoot 'package-touch.ps1')
+if(-not $ReuseDriverPackages){
+    & (Join-Path $PSScriptRoot 'package-display.ps1')
+    & (Join-Path $PSScriptRoot 'package-usb.ps1')
+    & (Join-Path $PSScriptRoot 'package-touch.ps1')
+}
 Copy-Item -LiteralPath (Join-Path $root 'out\build\Release\addi-host.exe') -Destination $destination
 Copy-Item -LiteralPath (Join-Path $root 'android\app\build\outputs\apk\debug\app-debug.apk') -Destination (Join-Path $destination 'addiDisplay.apk')
+$selfTest=Start-Process -FilePath (Join-Path $destination 'addiDisplay.exe') -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+if($selfTest.ExitCode -ne 0){throw 'Controller self-test failed'}
+$report=Join-Path $destination 'self-test.json'
+$controller=Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+New-Item -ItemType Directory -Force (Join-Path $root 'out\reports') | Out-Null
+Move-Item -LiteralPath $report -Destination (Join-Path $root 'out\reports\package-self-test.json') -Force
+$packageInfo=& (Join-Path $root '.tools\android-sdk\build-tools\35.0.0\aapt.exe') dump badging (Join-Path $destination 'addiDisplay.apk')
+if($LASTEXITCODE -or $packageInfo[0] -notmatch "^package: name='dev\.addidisplay' versionCode='(\d+)' versionName='([^']+)'"){throw 'Cannot read Android APK metadata'}
+$androidCode=[int]$Matches[1]
+$androidVersion=$Matches[2]
+if(!$controller.passed -or $controller.androidVersionCode -ne $androidCode -or $controller.androidVersion -ne $androidVersion){
+    throw 'Controller ADB version does not match the bundled APK'
+}
 $driver=Join-Path $destination 'driver';$toolDir=Join-Path $destination 'tools';$usbDriver=Join-Path $destination 'usb-driver'
 $touchDriver=Join-Path $destination 'touch-driver'
 New-Item -ItemType Directory -Force $driver,$toolDir,$usbDriver,$touchDriver | Out-Null
@@ -59,7 +74,8 @@ foreach($file in @('android-profile-fix-2026-10-30.json','android-profile-host-2
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\presentation-pacing-2026-10-30.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\image-quality-2026-10-30.json') -Destination $reports
 Copy-Item -LiteralPath (Join-Path $root 'docs\reports\usb-cable-2026-10-30.json') -Destination $reports
-$manifest=@{version='0.7.6';androidVersion='0.7.6-preview.3';usbDriverVersion='0.3.3';touchDriverVersion='0.1.1';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
+$windowsVersion=([xml](Get-Content -LiteralPath (Join-Path $root 'windows\server\AddiDisplay.Server.csproj') -Raw)).Project.PropertyGroup.Version
+$manifest=@{version=$windowsVersion;androidVersion=$androidVersion;androidVersionCode=$androidCode;usbDriverVersion='0.3.3';touchDriverVersion='0.1.1';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
 if ($SourceRevision) { $manifest.sourceRevision = $SourceRevision }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $destination 'manifest.json')
 $archive=if($ArchivePath){[System.IO.Path]::GetFullPath($ArchivePath)}else{Join-Path $root "out\app\addiDisplay-$($manifest.version)-win-x64.zip"}

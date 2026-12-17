@@ -24,7 +24,8 @@ public record UsbDevice(string Path, string Name);
 public record DisplayPreferences(string? Serial, string Resolution, int Fps,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quality = null,
     StreamQuality? ImageSettings = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Encoder = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Encoder = null,
+    string Latency = "balanced", bool Eco = false);
 public record SavedSettings(string? Serial = null, string Resolution = "native", int Fps = 60,
     string Transport = "usb", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quality = null,
     bool AllowPublicWifi = false,
@@ -37,8 +38,9 @@ public record SavedSettings(string? Serial = null, string Resolution = "native",
 public partial class MainWindow : Window
 {
     private static readonly string[] Methods = ["usb", "adb", "wifi"];
-    private static readonly Version MinimumAndroidVersion = new(0, 7, 2);
-    private static readonly Version BundledAndroidVersion = new(0, 7, 5);
+    private const int MinimumAndroidVersionCode = 9;
+    internal const int BundledAndroidVersionCode = 14;
+    internal const string BundledAndroidVersion = "0.8.0-preview.1";
     private static readonly int[] FrameRates = [60, 90, 120];
     private static readonly ModeChoice[] AutoModes = [
         new("native", "Native", 1, 0, 0), new("half", "Half", 2, 0, 0), new("quarter", "Quarter", 4, 0, 0)
@@ -100,6 +102,7 @@ public partial class MainWindow : Window
         Transport.SelectedIndex = Array.IndexOf(Methods, method);
         FrameRate.ItemsSource = FrameRates.Select(fps => $"{fps} FPS").ToArray();
         EncoderMethod.ItemsSource = EncoderOptions;
+        LatencyMethod.ItemsSource = LatencyOptions;
         RestoreProfile(method);
         var imageSettings = Option("--quality") is string quality && (IsWifi || quality != "auto")
             ? StreamQuality.FromPreset(quality, IsWifi) : SelectedQuality;
@@ -217,6 +220,8 @@ public partial class MainWindow : Window
         FrameRate.SelectedIndex = Math.Max(0, Array.IndexOf(FrameRates, profile.Fps));
         SelectQuality((profile.ImageSettings ?? StreamQuality.FromPreset(profile.Quality, wifi)).Normalize(wifi));
         EncoderMethod.SelectedValue = GetEncoderOption(profile.Encoder).Key;
+        LatencyMethod.SelectedValue = profile.Latency is "fast" or "smooth" ? profile.Latency : "balanced";
+        EcoMode.IsChecked = profile.Eco;
         refreshing = false;
     }
 
@@ -232,7 +237,7 @@ public partial class MainWindow : Window
         string method = SelectedMethod;
         string? serial = SelectedDevice?.Serial ?? profiles.GetValueOrDefault(method)?.Serial;
         profiles[method] = new(serial, SelectedMode.Key, SelectedFps, ImageSettings: SelectedQuality,
-            Encoder: SelectedEncoder == "auto" ? null : SelectedEncoder);
+            Encoder: SelectedEncoder == "auto" ? null : SelectedEncoder, Latency: SelectedLatency, Eco: EcoMode.IsChecked == true);
         settings = settings with { Serial = serial, Resolution = SelectedMode.Key, Fps = SelectedFps,
             Transport = method, Quality = null, Profiles = profiles };
     }
@@ -496,6 +501,8 @@ public partial class MainWindow : Window
         int fps = SelectedFps;
         var quality = SelectedQuality;
         string encoder = SelectedEncoder;
+        string latency = SelectedLatency;
+        bool eco = EcoMode.IsChecked == true;
         string? serial = SelectedMethod == "adb" ? device?.Serial : null;
         SetConnection(ConnectionState.Connecting);
         TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
@@ -504,12 +511,12 @@ public partial class MainWindow : Window
         {
             var installedVersion = await ReadInstalledAndroidVersionAsync(serial);
             bool bundled = File.Exists(BundledAndroidApk);
-            if (installedVersion == null || installedVersion < (bundled ? BundledAndroidVersion : MinimumAndroidVersion))
+            if (installedVersion == null || installedVersion < (bundled ? BundledAndroidVersionCode : MinimumAndroidVersionCode))
             {
                 if (!bundled) throw new FileNotFoundException("Extract the complete addiDisplay package to get its Android APK.");
                 Status.Text = "Installing addiDisplay on Android…";
                 try { await InstallBundledAndroidAsync(serial, 30000); }
-                catch (Exception error) when (installedVersion != null && installedVersion >= MinimumAndroidVersion)
+                catch (Exception error) when (installedVersion != null && installedVersion >= MinimumAndroidVersionCode)
                 {
                     SessionLog.Write("ADB app update could not be installed; continuing with the compatible Android app. " + error.Message);
                 }
@@ -519,8 +526,9 @@ public partial class MainWindow : Window
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         var info = new ProcessStartInfo(hostPath) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         List<string> args = ["--token", token, "--image-quality", quality.Percent.ToString(CultureInfo.InvariantCulture),
-            "--max-bandwidth", quality.MaxBandwidth.ToString(CultureInfo.InvariantCulture), "--encoder", encoder];
+            "--max-bandwidth", quality.MaxBandwidth.ToString(CultureInfo.InvariantCulture), "--encoder", encoder, "--latency", latency];
         if (quality.Adaptive) args.AddRange(["--quality", "auto"]);
+        if (eco) args.Add("--eco");
         if (IsUsb) args.AddRange(["--usb", "--usb-path", device!.Serial, "--resolution", mode.Key, "--fps", fps.ToString(), "--usb-auto"]);
         if (IsWifi) args.AddRange(["--port", "0", "--control"]);
         if (settings.NativeTouch) args.Add(settings.UsesPointer ? "--pointer-touch" : "--software-touch");
@@ -554,6 +562,8 @@ public partial class MainWindow : Window
         activeDevice = device?.Serial;
         activeImageSettings = quality;
         activeEncoder = encoder;
+        activeLatency = latency;
+        activeEco = eco;
         running.BeginOutputReadLine();
         running.BeginErrorReadLine();
 
@@ -626,7 +636,9 @@ public partial class MainWindow : Window
                 ? "Update the Android app to enable automatic quality and Android FPS."
                 : "This graphics driver is keeping the current bitrate for this session.";
         }
-        if (IsWifi && line.StartsWith("Wi-Fi metrics: "))
+        if (line.StartsWith("Presentation: ") && connectionState == ConnectionState.Streaming)
+            UpdatePresentationMetrics(line);
+        if ((IsWifi && line.StartsWith("Wi-Fi metrics: ")) || line.StartsWith("Display metrics: "))
         {
             var feedback = Regex.Match(line, @"rendered_millifps=(\d+) bitrate_mbps=(\d+)");
             if (feedback.Success)

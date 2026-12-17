@@ -58,6 +58,11 @@ internal static class Program {
         var bandwidthSlider = Named<Slider>("MaxBandwidth");
         var adaptive = Named<CheckBox>("AdaptiveQuality");
         var encoderMethod = Named<ComboBox>("EncoderMethod");
+        var latencyMethod = Named<ComboBox>("LatencyMethod");
+        Check(MainWindow.InstalledVersionCode("  versionCode=13 minSdk=31\nversionName=0.7.6-preview.3") == 13 &&
+              MainWindow.InstalledVersionCode("versionCode=14\nversionName=0.8.0-preview.1") == 14 &&
+              MainWindow.InstalledVersionCode("versionCode=15") == 15 &&
+              MainWindow.InstalledVersionCode("Unable to find package") == null, "ADB must use numeric version codes.");
         Check(qualitySlider.Minimum==1 && qualitySlider.Maximum==100 && bandwidthSlider.Minimum==3 && bandwidthSlider.Maximum==120,
             "Slider bounds must match the native host limits");
         Invoke("RestoreProfile","usb");
@@ -307,11 +312,13 @@ internal static class Program {
             Named<TextBlock>("QualityHint").Text.Contains("8–12 Mbps"),"New Wi-Fi profiles must retain the previous automatic bitrate policy");
         qualitySlider.Value=54;
         bandwidthSlider.Value=18;
+        latencyMethod.SelectedValue = "smooth";
         encoderMethod.SelectedValue = "nvenc-p3";
         Invoke("SaveProfile");Invoke("SaveSettings");
         var saved = System.Text.Json.JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(Path.Combine(output,"fixture-settings.json")))!;
         Check(saved.Profiles!["wifi"].ImageSettings==new StreamQuality(54,18,true),"Wi-Fi sliders and adaptive state must persist together");
         Check(saved.Profiles["wifi"].Encoder == "nvenc-p3", "The preferred encoder must persist with the Wi-Fi profile.");
+        Check(saved.Profiles["wifi"].Latency == "smooth", "Latency must persist per transport.");
         var oldProfile = System.Text.Json.JsonSerializer.Deserialize<DisplayPreferences>("{\"Resolution\":\"native\",\"Fps\":60,\"Quality\":\"wireless\"}")!;
         saved.Profiles["usb"] = oldProfile;
         Field("profiles",saved.Profiles);
@@ -319,6 +326,7 @@ internal static class Program {
         Check(qualitySlider.Value==10 && bandwidthSlider.Value==12 && adaptive.IsChecked==false,
             "An old fixed Wi-Fi preset must migrate to its original target even in a wired profile");
         Check(Equals(encoderMethod.SelectedValue, "auto"), "A wired profile must keep its own encoder selection.");
+        Check(Equals(latencyMethod.SelectedValue,"balanced"),"Old profiles default to Balanced.");
         Named<ListBox>("Transport").SelectedIndex=2;Invoke("RestoreProfile","wifi");
         Check(qualitySlider.Value==54 && bandwidthSlider.Value==18 && adaptive.IsChecked==true,"Switching back must restore the saved Wi-Fi settings");
         Check(Equals(encoderMethod.SelectedValue, "nvenc-p3"), "Restoring Wi-Fi must restore its preferred encoder.");
@@ -327,6 +335,15 @@ internal static class Program {
         Field("activeImageSettings",new StreamQuality(54,18,true));
         Field("activeDevice",null!);
         Field("activeEncoder","nvenc-p3");
+        Field("activeLatency","smooth");
+        Check(Equals(latencyMethod.SelectedValue,"smooth"),"Restore the Wi-Fi preset.");
+        latencyMethod.SelectedValue="fast";Invoke("UpdateButtons");
+        Check(apply.Visibility==Visibility.Visible,"A preset change alone must enable Apply.");
+        latencyMethod.SelectedValue="smooth";
+        var ecoMode = Named<CheckBox>("EcoMode");
+        ecoMode.IsChecked=true;Invoke("UpdateButtons");
+        Check(apply.Visibility==Visibility.Visible,"Eco mode changes require Apply.");
+        ecoMode.IsChecked=false;
         adaptive.IsChecked=false;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Visible,"Changing only Wi-Fi adaptation must enable Apply");
         adaptive.IsChecked=true;Invoke("UpdateButtons");
@@ -340,6 +357,9 @@ internal static class Program {
         State("Streaming");
         Invoke("ProcessLine","Encoder: backend=NVENC slots=4 quality=auto bitrate_mbps=8",false,owner);
         Invoke("ProcessLine","Wi-Fi metrics: rendered_millifps=57700 bitrate_mbps=6",false,owner);
+        Invoke("ProcessLine","Presentation: p95_us=16700 p99_us=33000 drops=7 lead_us=27000 latency=1",false,owner);
+        Check(Named<TextBlock>("PresentationStats").Text.Contains("Ultra Low Latency") &&
+              Named<TextBlock>("PresentationStats").Text.Contains("Android drops 7"),"Show the active receiver preset and counters.");
         Check(Named<StackPanel>("AndroidFpsMetric").Visibility == Visibility.Visible &&
             Named<TextBlock>("ActualFps").FontSize < Named<TextBlock>("AndroidRenderFps").FontSize &&
             Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F0")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),
@@ -492,7 +512,7 @@ internal static class Program {
                 return 0;
             case ["-s", var serial, "shell", "dumpsys", "package", "dev.addidisplay"]:
                 Console.WriteLine(File.Exists(installed) && File.ReadAllText(installed) == serial
-                    ? $"versionName={InstallerFixtureVersion()}" : "Unable to find package: dev.addidisplay");
+                    ? $"versionCode=14 minSdk=31\nversionName={InstallerFixtureVersion()}" : "Unable to find package: dev.addidisplay");
                 return 0;
             case ["-s", "second", "install", "-r", var apk] when apk == Path.Combine(directory, "addiDisplay.apk"):
                 File.WriteAllText(installed, "second");

@@ -76,6 +76,11 @@ public:
         if(state_->closing)throw std::runtime_error("Monitor capture closed");
         Frame frame=state_->latest;state_->latest=nullptr;return frame;
     }
+    // An idle desktop may never deliver another frame after a busy encoder rejects one.
+    void retryUnlessSuperseded(Frame& frame){
+        std::lock_guard lock(state_->mutex);
+        if(!state_->closing&&!state_->latest)state_->latest=std::move(frame);
+    }
     static Microsoft::WRL::ComPtr<ID3D11Texture2D> texture(const Frame& frame){
         auto access=frame.Surface().as<Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
         Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;

@@ -4,6 +4,21 @@
 #include <stdexcept>
 
 namespace addi {
+// Keep polling capture at full rate. Thin only repeats after one second without a new image.
+class IdleCadence {
+    std::uint64_t lastFresh_=0,lastSent_=0;
+    bool idle_=false;
+public:
+    bool shouldSend(std::uint64_t pts,bool fresh){
+        if(fresh)lastFresh_=pts;
+        idle_=pts-lastFresh_>=1000000;
+        if(idle_&&pts-lastSent_<99999)return false;
+        lastSent_=pts;
+        return true;
+    }
+    bool idle() const{return idle_;}
+};
+
 // Presentation slots stay on one grid even when the capture/encode thread stalls.
 // Skip missed slots instead of sending a burst of old deadlines to the receiver.
 class FrameTimeline {

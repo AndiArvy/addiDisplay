@@ -8,6 +8,20 @@ public final class PresentationClockTest {
     }
     public static void main(String[] args) {
         for (int fps : new int[]{60,90,120}) {
+            for (boolean usb : new boolean[]{false,true}) {
+                PresentationClock balanced = new PresentationClock(fps,usb,0);
+                PresentationClock fast = new PresentationClock(fps,usb,1);
+                PresentationClock smooth = new PresentationClock(fps,usb,2);
+                check(balanced.leadNs==new PresentationClock(fps,usb).leadNs,"Preserve default timing");
+                check(fast.leadNs>fast.periodNs && fast.leadNs<balanced.leadNs && smooth.leadNs>balanced.leadNs,"Latency order");
+                for(PresentationClock preset : new PresentationClock[]{fast,smooth}){
+                    long first=preset.schedule(0,5_000_000_000L,0);
+                    for(int i=1;i<=120;i++){
+                        long pts=i*1_000_000L/fps;
+                        check(preset.schedule(pts,5_000_000_000L+i*preset.periodNs,pts)==first+i*preset.periodNs,"Preset cadence");
+                    }
+                }
+            }
             PresentationClock clock = new PresentationClock(fps);
             long start = 7_000_000_000_000L, firstPts = 53_000_000L;
             long first = clock.schedule(firstPts,start,firstPts);

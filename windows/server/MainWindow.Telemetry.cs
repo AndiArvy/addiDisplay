@@ -28,6 +28,9 @@ public partial class MainWindow
         CapturedFps.Text = DisplayMetric(captured, "F0");
         EncodeLatency.Text = DisplayMetric(encode, "F1");
         VideoMbps.Text = DisplayMetric(bandwidth, "F1");
+        string Metric(string key, string format = "F1") => DisplayMetric(ReadMetric(line, key), format);
+        PipelineStats.Text = $"Send {Metric("send_ms=")} ms   ·   Copy {Metric("copy_ms=")} ms\n" +
+            $"Repeated {Metric("repeated_fps=")} FPS   ·   Host drops {Metric("dropped_raw=", "F0")}";
         FpsGraph.Append(time, sent);
         LatencyGraph.Append(time, encode);
         BandwidthGraph.Append(time, bandwidth);
@@ -35,6 +38,16 @@ public partial class MainWindow
     }
 
     private static string DisplayMetric(double? value, string format) => value?.ToString(format, CultureInfo.CurrentCulture) ?? "—";
+
+    private void UpdatePresentationMetrics(string line)
+    {
+        int preset = (int)(ReadMetric(line, "latency=") ?? -1);
+        if (preset < 0 || preset >= LatencyOptions.Length) return;
+        string Milliseconds(string key) => ReadMetric(line, key) is double us && us > 0 ? (us / 1000).ToString("F1") : "—";
+        PresentationStats.Text = $"{LatencyOptions[preset].Label}   ·   Lead {Milliseconds("lead_us=")} ms\n" +
+            $"Frame p95 / p99   {Milliseconds("p95_us=")} / {Milliseconds("p99_us=")} ms\n" +
+            $"Android drops {DisplayMetric(ReadMetric(line, "drops="), "F0")}";
+    }
 
     private static double? ReadMetric(string line, string key)
     {
@@ -60,6 +73,7 @@ public partial class MainWindow
     private void ClearStreamMetrics()
     {
         ActualFps.Text = CapturedFps.Text = "—";
+        PipelineStats.Text = "";
         UpdateRenderedFps(null);
         TargetFps.Text = "Target — FPS";
         EncodeLatency.Text = VideoMbps.Text = "—";
@@ -76,6 +90,7 @@ public partial class MainWindow
     private void UpdateRenderedFps(double? fps)
     {
         lastRenderedSample = fps.HasValue ? Environment.TickCount64 : null;
+        if (!fps.HasValue) PresentationStats.Text = "";
         AndroidRenderFps.Text = DisplayMetric(fps, "F0");
         AndroidFpsMetric.Visibility = fps.HasValue ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         ActualFps.FontSize = fps.HasValue ? 26 : 36;

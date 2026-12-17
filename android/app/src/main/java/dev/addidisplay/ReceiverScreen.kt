@@ -49,7 +49,10 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     private var profile = initialProfile
     private var method = initialTransport
     private var phase = ConnectionPhase.WAITING
-    private var renderedFps: Double? = null
+    private var performance: DisplaySample? = null
+    private lateinit var latency: Spinner
+    private val latencyKey get() = "latency.${method.preference}"
+    val latencyOverride get() = Latency.entries.getOrNull(prefs.getInt(latencyKey, -1))
     private var lastStatus = ""
     private var technicalDetail: String? = null
     private var reconnectingNow = false
@@ -265,6 +268,10 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         frameRate = spinner(StreamProfile.rates.map { "$it FPS" }, StreamProfile.rates.indexOf(profile.fps), "Target frame rate")
             .apply { tag = "streamFps" }
         add(settingSelector("Target frame rate", "Higher targets can make motion smoother and increase power use.", frameRate))
+        addView(divider())
+        latency = spinner(listOf("Follow PC") + Latency.entries.map { it.label },
+            (latencyOverride?.ordinal ?: -1) + 1, "Latency preset").apply { tag = "latencyPreset" }
+        add(settingSelector("Latency preset", "Follow PC uses Balanced with older hosts. Ultra Low Latency responds faster but can skip late frames. Smooth allows more time for uneven delivery.", latency))
         displayFeedback = text("", 13f, secondary = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         add(displayFeedback)
         applyButton = button("Apply changes", DisplayUi.Action.PRIMARY).apply {
@@ -272,7 +279,9 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             setOnClickListener {
                 val divisor = StreamProfile.divisors.getOrNull(resolution.selectedItemPosition) ?: return@setOnClickListener
                 val fps = StreamProfile.rates.getOrNull(frameRate.selectedItemPosition) ?: return@setOnClickListener
-                activity.applyDisplaySelection(divisor, fps)
+                val timingChanged = latency.selectedItemPosition != (latencyOverride?.ordinal ?: -1) + 1
+                prefs.edit().putInt(latencyKey, latency.selectedItemPosition - 1).apply()
+                activity.applyDisplaySelection(divisor, fps, timingChanged)
             }
         }
         add(applyButton, top = 8)
@@ -291,6 +300,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         }
         resolution.onItemSelectedListener = selections
         frameRate.onItemSelectedListener = selections
+        latency.onItemSelectedListener = selections
     }
 
     private fun DisplayUi.appearanceSettings() = section("Appearance").apply {
@@ -641,6 +651,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
 
     fun setTransport(transport: Transport) {
         method = transport
+        if (::latency.isInitialized) latency.setSelection((latencyOverride?.ordinal ?: -1) + 1)
         if (methodChoices.checkedRadioButtonId != method.optionId) methodChoices.check(method.optionId)
         wifiPanel.visibility = if (method == Transport.WIFI) View.VISIBLE else View.GONE
         refreshHelp()
@@ -676,6 +687,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         findWifi.isEnabled = !searching && !busy
         resolution.isEnabled = !busy
         frameRate.isEnabled = !busy
+        latency.isEnabled = !busy
         quickSession.text = "Connected via ${method.label}\n${profile.width} × ${profile.height} · ${profile.fps} FPS target"
         updateApply()
         if (page == Page.HELP) refreshHelp()
@@ -705,7 +717,8 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     }
 
     fun followsProfile() = StreamProfile.divisors.getOrNull(resolution.selectedItemPosition) == profile.divisor &&
-        StreamProfile.rates.getOrNull(frameRate.selectedItemPosition) == profile.fps
+        StreamProfile.rates.getOrNull(frameRate.selectedItemPosition) == profile.fps &&
+        latency.selectedItemPosition == (latencyOverride?.ordinal ?: -1) + 1
 
     fun displayFeedback(message: String) {
         displayFeedback.text = message
@@ -808,8 +821,8 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         updateOverlay()
     }
 
-    fun sampleFps(sample: Double?) {
-        renderedFps = sample
+    fun sampleFps(sample: DisplaySample?) {
+        performance = sample
         if (fpsOverlay.visibility == View.VISIBLE) updateOverlayText()
     }
 
@@ -821,10 +834,26 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     }
 
     private fun updateOverlayText() {
-        val value = renderedFps?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "—"
+        val sample = performance
+        val value = sample?.let { String.format(Locale.getDefault(), "%.0f", it.timing.fps) } ?: "—"
         val text = "$value FPS"
-        val label = if (overlayMode == Overlay.DETAILS)
-            "$text\n${profile.fps} FPS target · ${profile.width} × ${profile.height} · HEVC · ${method.label}" else text
+        val label = if (overlayMode != Overlay.DETAILS) text else buildString {
+            append("$text\n${profile.fps} FPS target · ${profile.width} × ${profile.height} · HEVC · ${method.label}")
+            if (sample != null) {
+                fun ms(n: Double) = String.format(Locale.getDefault(), "%.1f", n)
+                val timing = sample.timing
+                append("\n${sample.preset.label} · Lead ${ms(sample.leadMs)} ms")
+                if (timing.p99Us > 0) append("\nFrame p95 / p99   ${ms(timing.p95Us/1000.0)} / ${ms(timing.p99Us/1000.0)} ms")
+                timing.decodeToRenderMs?.let { append("\nDecode to render   ${ms(it)} ms") }
+                append("\nAndroid drops   ${sample.drops}")
+                sample.host?.let { h ->
+                    append("\n${h.encoder} · ${ms(h.mbps)} Mbps")
+                    append("\nCapture / sent   ${ms(h.captured)} / ${ms(h.sent)} FPS")
+                    append("\nEncode / send   ${ms(h.encodeMs)} / ${ms(h.sendMs)} ms")
+                    append("\nHost drops   ${h.dropped}")
+                }
+            }
+        }
         if (fpsOverlay.text.toString() != label) fpsOverlay.text = label
     }
 }

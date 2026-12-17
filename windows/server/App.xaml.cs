@@ -7,7 +7,10 @@ public partial class App : Application {
     protected override void OnStartup(StartupEventArgs e){
         base.OnStartup(e);
         if(e.Args.Contains("--self-test")){
-            try {ModeChoice.Verify();File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test.json"),"{\"passed\":true,\"checks\":\"dynamic resolution, rounding, unlocked native120\"}");Shutdown(0);}
+            try {ModeChoice.Verify();File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test.json"),
+                JsonSerializer.Serialize(new {passed=true, checks="dynamic resolution, rounding, unlocked native120",
+                    androidVersion=AddiDisplay.Server.MainWindow.BundledAndroidVersion,
+                    androidVersionCode=AddiDisplay.Server.MainWindow.BundledAndroidVersionCode}));Shutdown(0);}
             catch(Exception error){File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"self-test.json"),JsonSerializer.Serialize(new {passed=false,error=error.Message}));Shutdown(1);}return;
         }
         singleInstance=new Mutex(true,"Local\\addiDisplayServerUI",out bool first);

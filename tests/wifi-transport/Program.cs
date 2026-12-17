@@ -139,6 +139,7 @@ internal static class Program {
         foreach(string argument in new[]{"--token",token,"--test-pattern","--port","0","--control","--encoder",backend,
                 "--image-quality",adaptive?"80":"15","--max-bandwidth",adaptive?"9":"17","--software-touch"})info.ArgumentList.Add(argument);
         if(adaptive){info.ArgumentList.Add("--quality");info.ArgumentList.Add("auto");}
+        info.ArgumentList.Add("--latency");info.ArgumentList.Add("smooth");
         using var host=new Process {StartInfo=info};
         host.OutputDataReceived+=(_,e)=>{
             if(e.Data?.StartsWith("Listening on loopback:")==true)ready.TrySetResult(int.Parse(e.Data.Split(':')[1].Split(';')[0]));
@@ -164,7 +165,8 @@ internal static class Program {
             await using var server=new WifiServer(identity,port,token,4,60,(_,_)=>{},IPAddress.Loopback,0,false);
             using var client=await Client(identity,server.ListeningPort);await Authenticate(client,identity.Key);
             byte[] hello=new byte[88];"ADI1"u8.CopyTo(hello);hello[4]=1;hello[6]=1;hello[8]=48;hello[24]=1;hello[28]=1;Encoding.ASCII.GetBytes(token).CopyTo(hello,40);
-            hello[32]=adaptive?(byte)3:(byte)1;
+            hello[32]=adaptive?(byte)7:(byte)1;
+            int reports=0;
             BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(72),2560);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(76),1600);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(80),4);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(84),60);
             await client.WriteAsync(hello);using var limit=new CancellationTokenSource(15000);
             int video=0,keyframes=0,feedbackCount=0;long previousPts=-1;var flowing=Stopwatch.StartNew();
@@ -182,8 +184,13 @@ internal static class Program {
                     Check(BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4))==640&&BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(8))==400,"Native negotiated dimensions over TLS");
                     int csd=BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(16));
                     Check(csd>0&&csd==payload.Length-(adaptive?24:20),"Legacy Android must keep the original config layout");
-                    if(adaptive)Check(BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(20+csd))==2,"Test-pattern Wi-Fi must negotiate feedback without enabling touch");
+                    if(adaptive)Check(BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(20+csd))==22,"Negotiate Smooth, feedback and metrics without touch");
                     session=BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(16));
+                }
+                if(type==9){
+                    Check(adaptive && size==28 && BinaryPrimitives.ReadUInt32LittleEndian(payload)>0 &&
+                        BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(24)) is >=1 and <=4,"Host sample framing and encoder identity");
+                    reports++;
                 }
                 if(type==7){
                     long pts=BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(32));
@@ -204,8 +211,9 @@ internal static class Program {
                 }
                 if(adaptive&&session!=0&&feedbackCount<8&&flowing.Elapsed>=TimeSpan.FromSeconds(feedbackCount+1)){
                     bool congested=feedbackCount<2;
-                    byte[] feedback=new byte[52];
-                    "ADI1"u8.CopyTo(feedback);feedback[4]=1;feedback[6]=9;feedback[8]=12;feedback[28]=1;
+                    byte[] feedback=new byte[72];
+                    "ADI1"u8.CopyTo(feedback);feedback[4]=1;feedback[6]=9;feedback[8]=32;feedback[28]=1;
+                    feedback[68]=2;
                     BinaryPrimitives.WriteUInt64LittleEndian(feedback.AsSpan(16),session);
                     BinaryPrimitives.WriteInt32LittleEndian(feedback.AsSpan(24),++feedbackCount);
                     BinaryPrimitives.WriteUInt32LittleEndian(feedback.AsSpan(40),congested?39000u:58000u);
@@ -215,6 +223,7 @@ internal static class Program {
                 }
             }
             string encoder=await selected.Task.WaitAsync(limit.Token);
+            Check(adaptive ? reports>=2 : reports==0,"Only negotiated clients receive periodic host reports.");
             string actualBackend=encoder.Split(' ')[0];
             string requestedBackend=backend is "nvenc-p1" or "nvenc-p3" ? "nvenc" : backend;
             Check(backend=="auto"||actualBackend.Equals(requestedBackend,StringComparison.OrdinalIgnoreCase),"Requested hardware encoder must be used");

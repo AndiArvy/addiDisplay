@@ -16,12 +16,22 @@ public final class PresentationClock {
     }
 
     public PresentationClock(int fps, boolean usbAccessory) {
+        this(fps, usbAccessory, 0);
+    }
+
+    public PresentationClock(int fps, boolean usbAccessory, int preset) {
         if (fps != 60 && fps != 90 && fps != 120) throw new IllegalArgumentException("Unsupported FPS");
         periodNs = 1_000_000_000L / fps;
-        // These shorter leads were measured over USB accessory at native resolution.
-        if (usbAccessory && fps == 60) leadNs = 27_000_000L;
-        else if (usbAccessory && fps == 120) leadNs = 20_833_000L;
-        else leadNs = (fps == 120 ? 3 : 2) * periodNs;
+        long balanced = (fps == 120 ? 3 : 2) * periodNs;
+        if (usbAccessory && fps == 60) balanced = 27_000_000L;
+        if (usbAccessory && fps == 120) balanced = 20_833_000L;
+        // Keep the measured USB defaults. Change the jitter allowance, never the PTS grid.
+        switch (preset) {
+            case 0: leadNs = balanced; break;
+            case 1: leadNs = balanced - periodNs / 3; break;
+            case 2: leadNs = balanced + periodNs; break;
+            default: throw new IllegalArgumentException("Unsupported latency preset");
+        }
     }
 
     // Only differences from the best observed arrival are meaningful: PC and

@@ -12,8 +12,8 @@ dotnet @arguments
 if($LASTEXITCODE -ne 0){throw 'Wi-Fi TLS transport checks failed'}
 $output=Join-Path $root 'out\tests\java'
 New-Item -ItemType Directory -Force $output | Out-Null
-$sources=@('WifiPairing','UsbProfileSelection','UsbPacketInputStream','PresentationClock','TouchContacts') | ForEach-Object {Join-Path $root "android\app\src\main\java\dev\addidisplay\$_.java"}
-$tests=@('WifiPairingTest','UsbProfileSelectionTest','UsbPacketInputStreamTest','PresentationClockTest','TouchContactsTest')
+$sources=@('WifiPairing','UsbProfileSelection','UsbPacketInputStream','PresentationClock','TouchContacts','VideoBuffer') | ForEach-Object {Join-Path $root "android\app\src\main\java\dev\addidisplay\$_.java"}
+$tests=@('WifiPairingTest','UsbProfileSelectionTest','UsbPacketInputStreamTest','PresentationClockTest','TouchContactsTest','VideoBufferTest')
 $sources+=$tests | ForEach-Object {Join-Path $root "tests\$_.java"}
 & (Join-Path $JavaHome 'bin\javac.exe') -d $output @sources
 if($LASTEXITCODE -ne 0){throw 'Standalone Java checks did not compile'}

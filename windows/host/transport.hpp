@@ -12,6 +12,7 @@
 
 struct Channel {
     SOCKET socket=INVALID_SOCKET;
+    std::vector<unsigned char> sendBuffer;
     std::shared_ptr<addi::usb::Device> usb;
     explicit Channel(SOCKET value):socket(value){}
     explicit Channel(std::shared_ptr<addi::usb::Device> value):usb(std::move(value)){usb->resumeRead();}
@@ -136,8 +137,8 @@ private:
     std::optional<addi::WifiFeedback> feedback_;
     std::thread worker_;
 public:
-    SessionControl(Channel& channel,std::uint64_t session,std::unique_ptr<addi::TouchOutput> touch,bool feedback=false):
-        channel_(channel),worker_([this,session,feedback,device=std::move(touch)]() mutable {
+    SessionControl(Channel& channel,std::uint64_t session,std::unique_ptr<addi::TouchOutput> touch,bool feedback,bool extended):
+        channel_(channel),worker_([this,session,feedback,extended,device=std::move(touch)]() mutable {
         addi::TouchInput input(session,1);
         const bool touchNegotiated=bool(device);
         std::uint32_t previousFeedback=0;
@@ -148,10 +149,12 @@ public:
                 channel_.receive(wire);
                 const auto header=addi::decode(wire);
                 if(header.type==addi::Type::stop&&!header.payload_size)break;
-                if(feedback&&header.type==addi::Type::stats&&header.payload_size==addi::WifiFeedback::size){
-                    std::array<unsigned char,addi::WifiFeedback::size> bytes{};
+                if(feedback&&header.type==addi::Type::stats){
+                    std::array<unsigned char,addi::WifiFeedback::extendedSize> storage{};
+                    auto bytes=std::span(storage).first(extended?storage.size():addi::WifiFeedback::size);
+                    if(header.payload_size!=bytes.size())throw std::invalid_argument("Invalid feedback size");
                     channel_.receive(bytes);
-                    auto sample=addi::readWifiFeedback(header,bytes,session,previousFeedback);
+                    auto sample=addi::readWifiFeedback(header,bytes,session,previousFeedback,extended);
                     previousFeedback=header.sequence;
                     auto now=std::chrono::steady_clock::now();
                     if(now-lastFeedback>=std::chrono::milliseconds(750)){

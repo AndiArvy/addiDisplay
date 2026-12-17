@@ -289,6 +289,13 @@
           <StackPanel>
            <CheckBox x:Name="AdaptiveQuality" Content="Adjust bitrate automatically on Wi-Fi"
                      Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Visibility="Collapsed" Margin="0,0,0,8"/>
+           <Label Content="_Latency preset" Target="{Binding ElementName=LatencyMethod}" Style="{StaticResource FieldLabel}"/>
+           <ComboBox x:Name="LatencyMethod" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Latency preset"
+                     DisplayMemberPath="Label" SelectedValuePath="Key"/>
+           <TextBlock Style="{StaticResource Description}" TextWrapping="Wrap"
+                      Text="Ultra Low Latency allows less time for late frames. Smooth absorbs more jitter. Select Follow PC on Android 0.8 or later."/>
+           <CheckBox x:Name="EcoMode" Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Margin="0,10,0,6"
+                     Content="Eco mode for static desktops" ToolTip="After a second without new capture frames, send repeats at 10 FPS. New frames resume full speed."/>
            <Label Content="HEVC _encoder" Target="{Binding ElementName=EncoderMethod}" Style="{StaticResource FieldLabel}"/>
            <ComboBox x:Name="EncoderMethod" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="HEVC encoder"
                      DisplayMemberPath="Label" SelectedValuePath="Key"
@@ -363,6 +370,9 @@
             <TextBlock x:Name="CapturedFps" Text="—" Style="{StaticResource MetricValue}"/>
            </StackPanel>
            <TextBlock x:Name="ActiveTarget" Text="No active stream" Style="{StaticResource Description}"/>
+           <TextBlock x:Name="PipelineStats" Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+           <TextBlock x:Name="PresentationStats" Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,8,0,0"
+                      ToolTip="Frame intervals from Android render callbacks. Lead is the scheduling target. Drops are session totals."/>
           </StackPanel>
          </Expander>
         </StackPanel>

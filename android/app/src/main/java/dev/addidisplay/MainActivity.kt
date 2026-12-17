@@ -44,6 +44,9 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private var connected = false
     private var connecting = false
     private var displayRequest: StreamProfile? = null
+    private var recoveringMode = false
+    private var awaitingRender = false
+    private val workingModeKey get() = "renderedMode.${transport.preference}"
     private var autoUsb = true
     private var autoWifi = true
     private var retryNeeded = false
@@ -126,8 +129,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         wifiPairing = WifiCredentials.load(this)
         prefs.edit().putString("resolution", profile.resolution).putInt("fps", profile.fps).putString("token", token)
             .putString("transport", transport.preference).apply()
-        File(filesDir, "device.json").writeText(JSONObject().put("model", Build.MODEL).put("nativeWidth", profile.nativeWidth)
-            .put("nativeHeight", profile.nativeHeight).put("resolution", profile.resolution).put("fps", profile.fps).toString())
+        try {
+            File(filesDir, "device.json").writeText(JSONObject().put("model", Build.MODEL).put("nativeWidth", profile.nativeWidth)
+                .put("nativeHeight", profile.nativeHeight).put("resolution", profile.resolution).put("fps", profile.fps).toString())
+        } catch (e: java.io.IOException) { android.util.Log.w("addiDisplay", "Device report unavailable", e) }
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         surfaceView = createDisplaySurface()
@@ -191,14 +196,15 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     internal fun cancelRemoteTouch() { client?.cancelTouch() }
 
-    internal fun applyDisplaySelection(divisor: Int, fps: Int) {
-        if (connecting || (profile.divisor == divisor && profile.fps == fps)) return
+    internal fun applyDisplaySelection(divisor: Int, fps: Int, timingChanged: Boolean) {
+        if (connecting || (!timingChanged && profile.divisor == divisor && profile.fps == fps)) return
+        recoveringMode = false
         val wasConnected = connected
         profile = profile.copy(divisor = divisor, fps = fps)
         if (nativeUsb || wifiMode) {
             if (wasConnected) usbSelection.selectLocal(divisor, fps) else usbSelection.selectForNextHost(divisor, fps)
         }
-        prefs.edit().putString("resolution", profile.resolution).putInt("fps", profile.fps).apply()
+        if (!wasConnected) prefs.edit().putString("resolution", profile.resolution).putInt("fps", profile.fps).apply()
         logConnection("Android requested ${profile.id}")
         screen.updateProfile(profile, follow = true)
         if (wasConnected) {
@@ -229,13 +235,13 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
-    private fun logConnection(message: String) {
+    private fun logConnection(message: String) = try {
         synchronized(filesDir) {
             val log = File(filesDir, "connection-events.log")
             if (log.length() > 65536) log.writeText(log.readText().takeLast(32768))
             log.appendText("${System.currentTimeMillis()} $message\n")
         }
-    }
+    } catch (e: java.io.IOException) { android.util.Log.w("addiDisplay", "Connection log unavailable", e) }
 
     private fun closeUsbLink() = synchronized(usbLinkLock) { usbLink?.close(); usbLink = null }
 
@@ -288,6 +294,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         retryNeeded = false
         val request = generation.get()
         val selected = profile
+        val latencyOverride = screen.latencyOverride
         val surface = surfaceView.holder.surface
         val reconnectCount = wifiFailures
         val requestedToken = token
@@ -344,14 +351,22 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 logConnection("Connecting ${chosen.id} via ${link?.name ?: "adb"}")
                 val connection = VideoClient(surface, chosen, sessionToken, filesDir,
                     { message, active -> onRequest(request) { sessionStatus(message, active) } },
-                    { fps -> onRequest(request) { screen.sampleFps(fps) } }, link,
+                    { sample -> onRequest(request) {
+                        screen.sampleFps(sample)
+                        if (awaitingRender && sample.timing.fps > 0) {
+                            awaitingRender = false
+                            recoveringMode = false
+                            prefs.edit().putString(workingModeKey, chosen.id)
+                                .putString("resolution", chosen.resolution).putInt("fps", chosen.fps).apply()
+                        }
+                    } }, latencyOverride, link,
                     onDecoderPreparing = { onRequest(request) {
                         if (displayRequest == null) present(ConnectionPhase.INITIALIZING, "Starting the hardware HEVC decoder.")
-                    } })
+                    } }, onModeFailure = { reason, retry -> onRequest(request) { modeFailure(reason, retry) } })
                 runOnUiThread {
                     if (!isDestroyed && generation.get() == request) {
                         updateNegotiatedProfile(chosen)
-                        prefs.edit().putString("resolution", chosen.resolution).putInt("fps", chosen.fps).apply()
+                        awaitingRender = true
                         client = connection
                         connection.start()
                     } else connection.stop()
@@ -365,6 +380,30 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     private fun onRequest(request: Int, action: () -> Unit) {
         runOnUiThread { if (!isDestroyed && generation.get() == request) action() }
+    }
+
+    private fun modeFailure(reason: String, canRecover: Boolean) {
+        logConnection(reason)
+        technicalDetail = reason
+        connecting = false
+        connected = false
+        displayRequest = null
+        retryNeeded = false
+        val previous = prefs.getString(workingModeKey, null)
+        val fallback = StreamProfile.presets(this).firstOrNull { it.id == previous && it.id != profile.id }
+        if (canRecover && !recoveringMode && fallback != null) {
+            recoveringMode = true
+            if (nativeUsb || wifiMode) usbSelection.selectForNextHost(fallback.divisor, fallback.fps)
+            profile = fallback
+            screen.updateProfile(fallback, follow = true)
+            applyProfile()
+            Toast.makeText(this, "Decoder could not start. Restoring ${fallback.label}.", Toast.LENGTH_LONG).show()
+            connect()
+            return
+        }
+        if (wifiMode) autoWifi = false else autoUsb = false
+        present(ConnectionPhase.FAILED, if (canRecover) "Decoder could not start. Choose a lower mode and retry."
+            else "This device needs a hardware HEVC decoder.")
     }
 
     private fun sessionStatus(message: String, active: Boolean) {
@@ -422,6 +461,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
 
     internal fun selectTransport(newTransport: Transport) {
+        recoveringMode = false
         stopClient()
         closeUsbLink()
         connected = false
@@ -439,6 +479,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
 
     internal fun resumeConnection() {
+        recoveringMode = false
         autoUsb = true
         autoWifi = true
         retryNeeded = false

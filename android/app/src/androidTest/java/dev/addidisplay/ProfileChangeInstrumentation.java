@@ -25,15 +25,21 @@ import java.nio.file.Files;
 public final class ProfileChangeInstrumentation extends Instrumentation {
     private MainActivity activity;
     private boolean uiOnly;
+    private String adbToken;
     private final JSONArray results = new JSONArray();
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         uiOnly = arguments != null && "true".equals(arguments.getString("uiOnly"));
+        adbToken = arguments == null ? null : arguments.getString("adbToken");
         start();
     }
     @Override public void onStart() {
         Bundle result = new Bundle();
+        if (adbToken != null) {
+            verifyAdbPresets(result);
+            return;
+        }
         try {
             Intent launch = new Intent(getTargetContext(), MainActivity.class)
                 .setAction("android.hardware.usb.action.USB_ACCESSORY_ATTACHED")
@@ -68,6 +74,65 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
             try { results.put(new JSONObject().put("error", error.toString())); save(); } catch (Exception ignored) { }
             finish(1, result);
         }
+    }
+
+    private void verifyAdbPresets(Bundle result) {
+        var prefs = getTargetContext().getSharedPreferences("settings", 0);
+        var original = prefs.getAll();
+        boolean passed = false;
+        try {
+            prefs.edit().remove("latency.adb").putString("overlayMode","details").commit();
+            Intent launch = new Intent(getTargetContext(), MainActivity.class)
+                .putExtra("token",adbToken).putExtra("resolution","half").putExtra("fps",60)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity = (MainActivity) startActivitySync(launch);
+            waitConnected();
+            String[] expected = {"Smooth","Ultra Low Latency","Balanced","Smooth"};
+            int[] choices = {0,2,1,3};
+            for (int i=0; i<expected.length; i++) {
+                int choice = choices[i];
+                if (i>0) {
+                    openSettings("quickDisplaySettings");
+                    runOnMainSync(() -> ((Spinner)control("latencyPreset")).setSelection(choice));
+                    waitForIdleSync();
+                    runOnMainSync(() -> {
+                        Button apply=(Button)control("connectDisplay");
+                        if(!apply.isEnabled() || !apply.isShown()) throw new AssertionError("Apply unavailable");
+                        apply.performClick();
+                    });
+                }
+                long deadline=SystemClock.elapsedRealtime()+13000;
+                String[] label={""};
+                do {
+                    SystemClock.sleep(250);
+                    runOnMainSync(() -> {
+                        TextView overlay=(TextView)control("displayFpsOverlay");
+                        label[0]=overlay.isShown()?overlay.getText().toString():"";
+                    });
+                    if(label[0].contains(expected[i]) && label[0].contains("Frame p95 / p99") &&
+                       label[0].contains("Decode to render") && label[0].contains("Capture / sent")) break;
+                } while(SystemClock.elapsedRealtime()<deadline);
+                if (!label[0].contains(expected[i]) || !label[0].contains("Capture / sent") ||
+                    !label[0].contains("Frame p95 / p99") || !label[0].contains("Decode to render"))
+                    throw new AssertionError("Missing preset or metrics for "+expected[i]+" in "+label[0]);
+                result.putString("sample"+i,label[0]);
+            }
+            passed=true;
+        } catch(Throwable error) {
+            result.putString("error",error.toString());
+        } finally {
+            if(activity!=null)runOnMainSync(() -> activity.finish());
+            waitForIdleSync();
+            var edit=prefs.edit();
+            for(String key:new String[]{"transport","resolution","fps","token","overlayMode","latency.adb","renderedMode.adb"}){
+                Object value=original.get(key);
+                if(value instanceof Integer)edit.putInt(key,(Integer)value);
+                else if(value instanceof String)edit.putString(key,(String)value);
+                else edit.remove(key);
+            }
+            edit.commit();
+        }
+        finish(passed?0:1,result);
     }
 
     private View control(String tag) { return activity.getWindow().getDecorView().findViewWithTag(tag); }

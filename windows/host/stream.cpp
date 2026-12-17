@@ -38,7 +38,8 @@ void sendPacket(Channel& channel,addi::Type type,std::span<const unsigned char> 
     else{
         // Submit one TCP frame instead of splitting each header into a tiny TLS
         // record/packet at the relay. USB retains its existing transfer framing.
-        std::vector<unsigned char> packet;packet.reserve(header.size()+payload.size());
+        auto& packet=channel.sendBuffer;
+        packet.clear();packet.reserve(header.size()+payload.size());
         packet.insert(packet.end(),header.begin(),header.end());packet.insert(packet.end(),payload.begin(),payload.end());
         channel.send(packet);
     }
@@ -110,7 +111,8 @@ int main(int argc,char** argv){
         std::string token,usbPath,resolution="native",quality="balanced",preferredEncoder="auto";
         bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false,pointerTouch=false,softwareTouch=false,touchStatus=false,encoderCheck=false,displayStatus=false;
         int seconds=0,targetFps=120,port=27183;
-        unsigned qualityPercent=0,maxBandwidth=0;
+        unsigned qualityPercent=0,maxBandwidth=0,latency=0;
+        bool eco=false;
         for(int i=1;i<argc;++i){std::string a=argv[i];
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
@@ -123,6 +125,13 @@ int main(int argc,char** argv){
             else if(a=="--resolution"&&i+1<argc)resolution=argv[++i];
             else if(a=="--fps"&&i+1<argc)targetFps=std::stoi(argv[++i]);
             else if(a=="--quality"&&i+1<argc)quality=argv[++i];
+            else if(a=="--eco")eco=true;
+            else if(a=="--latency"&&i+1<argc){
+                std::string mode=argv[++i];
+                if(mode=="fast")latency=addi::latency_fast;
+                else if(mode=="smooth")latency=addi::latency_smooth;
+                else if(mode!="balanced")throw std::invalid_argument("Expected fast, balanced or smooth");
+            }
             else if(a=="--image-quality"&&i+1<argc)qualityPercent=parseQualityOption(argv[++i],1,100,a);
             else if(a=="--max-bandwidth"&&i+1<argc)maxBandwidth=parseQualityOption(argv[++i],addi::StreamQuality::minBandwidth,addi::StreamQuality::maxBandwidth,a);
             else if(a=="--port"&&i+1<argc)port=std::stoi(argv[++i]);
@@ -265,7 +274,8 @@ int main(int argc,char** argv){
                 if(directUsb)client.usb->handshakeRead(false);
                 auto requested=addi::requestedMode(std::span(body).subspan(32));
                 const bool touchRequested=!pattern&&(pointerTouch||softwareTouch);
-                if(controlledTcp||(!directUsb&&touchRequested&&(hello.timestamp_us&addi::native_touch))){
+                const bool metrics=(hello.timestamp_us&addi::stream_metrics)!=0;
+                if(controlledTcp||(!directUsb&&(metrics||(touchRequested&&(hello.timestamp_us&addi::native_touch))))){
                     // The bounded hello read is over. A healthy control channel
                     // is normally idle; shutdown(SD_RECEIVE) cancels it on stop.
                     DWORD idleTimeout=0;
@@ -301,15 +311,16 @@ int main(int argc,char** argv){
                 }
                 const bool touchEnabled=bool(touch);
                 const bool feedbackEnabled=controlledTcp&&!directUsb&&(hello.timestamp_us&addi::wifi_feedback);
-                const auto features=(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0);
+                const auto features=(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0)|
+                    (metrics?(addi::stream_metrics|latency):0);
                 auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(features?4:0));
                 addi::put(config,0,1,4);addi::put(config,4,width,4);addi::put(config,8,height,4);addi::put(config,12,fps,4);addi::put(config,16,csd.size(),4);
                 std::copy(csd.begin(),csd.end(),config.begin()+20);
                 if(features)addi::put(config,20+csd.size(),features,4);
                 UINT64 session=GetTickCount64();UINT sequence=1;
                 std::unique_ptr<SessionControl> control;
-                if(directUsb||controlledTcp||touchEnabled)
-                    control=std::make_unique<SessionControl>(client,session,std::move(touch),feedbackEnabled);
+                if(directUsb||controlledTcp||touchEnabled||metrics)
+                    control=std::make_unique<SessionControl>(client,session,std::move(touch),feedbackEnabled||metrics,metrics);
                 sendPacket(client,addi::Type::config,config,session,sequence++,0);
                 if(touchEnabled)std::cout<<"Touch: "<<(softwareTouch?"Windows Touch is active.":"Pointer is active.")<<std::endl;
                 std::cout<<"Connected: "<<width<<'x'<<height<<" @ "<<fps<<" HEVC"<<std::endl;
@@ -325,7 +336,8 @@ int main(int argc,char** argv){
                 };
                 auto stats=std::make_shared<Statistics>();
                 // The encoder owns this callback until its output thread is joined.
-                encoder.startOutput([stats,session,sequence,channel=&client](addi::Encoder::Output&& output) mutable {
+                const unsigned encoderId=encoder.backend=="NVENC"?(encoder.preset=="P1"?1u:2u):encoder.backend=="Intel"?3u:4u;
+                encoder.startOutput([stats,session,sequence,channel=&client,metrics,encoderId](addi::Encoder::Output&& output) mutable {
                     auto sendStart=Clock::now();sendPacket(*channel,addi::Type::video,output.bytes,session,sequence++,output.timestamp);
                     stats->sendMs+=std::chrono::duration<double,std::milli>(Clock::now()-sendStart).count();
                     ++stats->frames;stats->bytes+=output.bytes.size();if(output.fresh)++stats->captured;
@@ -342,6 +354,17 @@ int main(int argc,char** argv){
                             <<" submit_ms="<<stats->submitMs/sent<<" copy_ms="<<stats->copyMs/sent<<" send_ms="<<stats->sendMs/sent
                             <<" dropped_raw="<<stats->dropped.load()<<" keyframes="<<stats->keyframes<<" Mbps="<<stats->bytes*8/elapsed/1e6
                             <<" sample_s="<<elapsed<<" recent_mbps="<<(stats->bytes-stats->previousBytes)*8/interval/1e6<<std::endl;
+                        if(metrics){
+                            std::array<unsigned char,28> data{};
+                            auto field=[&](size_t offset,double value){
+                                addi::put(data,offset,static_cast<UINT>(std::clamp(value+0.5,0.0,2147483647.0)),4);
+                            };
+                            field(0,sent*1000.0/interval);field(4,fresh*1000.0/interval);
+                            field(8,stats->encodeMs*1000/sent);field(12,stats->sendMs*1000/sent);
+                            field(16,(stats->bytes-stats->previousBytes)*8.0/interval/1000);
+                            field(20,static_cast<double>(stats->dropped.load()));field(24,encoderId);
+                            sendPacket(*channel,addi::Type::stats,data,session,sequence++,0);
+                        }
                         stats->previousFrames=stats->frames;stats->previousCaptured=stats->captured;
                         stats->previousBytes=stats->bytes;
                         stats->encodeMs=stats->submitMs=stats->copyMs=stats->sendMs=0;stats->lastReport=now;
@@ -349,21 +372,24 @@ int main(int argc,char** argv){
                 });
                 UINT64 submitted=0;auto start=Clock::now();
                 addi::FrameTimeline timeline(fps);FramePacer pacer;
+                addi::IdleCadence idleCadence;
                 addi::WifiQuality adaptive(width,targetMbps);
                 bool adjusting=feedbackEnabled&&quality=="auto";
                 if(quality=="auto"&&!feedbackEnabled)std::cout<<"Wi-Fi quality: feedback unavailable"<<std::endl;
                 while(!stopping&&(!control||!control->stopped)){
                     encoder.check();
                     if(seconds>0&&Clock::now()-hostStart>std::chrono::seconds(seconds))break;
-                    if(feedbackEnabled)if(auto feedback=control->takeFeedback()){
+                    if(feedbackEnabled||metrics)if(auto feedback=control->takeFeedback()){
                         unsigned current=encoder.bitrate()/1000000;
-                        auto next=adjusting?adaptive.update(current,fps,feedback->renderedMilliFps,feedback->arrivalDelayMs,feedback->renderGapMs):current;
+                        auto next=adjusting&&!idleCadence.idle()?adaptive.update(current,fps,feedback->renderedMilliFps,feedback->arrivalDelayMs,feedback->renderGapMs):current;
                         if(next!=current&&!encoder.setBitrate(next*1000000)){
                             adjusting=false;
                             std::cout<<"Wi-Fi quality: encoder could not change bitrate"<<std::endl;
                         }
-                        std::cout<<"Wi-Fi metrics: rendered_millifps="<<feedback->renderedMilliFps
+                        std::cout<<(controlledTcp?"Wi-Fi metrics: ":"Display metrics: ")<<"rendered_millifps="<<feedback->renderedMilliFps
                             <<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
+                        if(metrics)std::cout<<"Presentation: p95_us="<<feedback->p95Us<<" p99_us="<<feedback->p99Us
+                            <<" drops="<<feedback->drops<<" lead_us="<<feedback->leadUs<<" latency="<<feedback->preset<<std::endl;
                     }
                     pacer.waitUntil(start+std::chrono::nanoseconds(timeline.deadlineNs()));
                     auto elapsedNs=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
@@ -381,10 +407,14 @@ int main(int argc,char** argv){
                         if(frame)texture=MonitorCapture::texture(frame);
                         else if(!submitted){if(Clock::now()-start>std::chrono::seconds(10))throw std::runtime_error("No desktop frames captured");continue;}
                     }
-                    // On backpressure, discard this obsolete raw frame before encoding.
-                    // Compressed frames are always delivered in submission order.
+                    if(eco&&!idleCadence.shouldSend(pts,pattern||bool(frame)))continue;
+                    // Retain the last desktop change until accepted or superseded.
+                    // Never drop encoded HEVC references.
                     if(encoder.submit(texture.Get(),pts,submitted==0,pattern||bool(frame)))++submitted;
-                    else ++stats->dropped;
+                    else {
+                        if(frame)capture->retryUnlessSuperseded(frame);
+                        if(frame||!texture)++stats->dropped;
+                    }
                     if(frame)frame.Close();
                 }
                 encoder.finish();

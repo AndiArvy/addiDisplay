@@ -15,6 +15,13 @@ int main() {
     try {
         rejects([]{addi::FrameTimeline invalid(30);});
         for(unsigned fps:{60u,90u,120u}){
+            addi::IdleCadence cadence;
+            for(unsigned i=0;i<fps;i++)check(cadence.shouldSend(i*1000000ull/fps,i==0));
+            unsigned repeats=0;
+            for(unsigned i=fps;i<fps*2;i++)if(cadence.shouldSend(i*1000000ull/fps,false))++repeats;
+            check(cadence.idle()&&repeats==10);
+            check(cadence.shouldSend(2000000,true)&&!cadence.idle());
+            check(cadence.shouldSend(2000000+1000000/fps,false));
             addi::FrameTimeline timeline(fps);
             for(std::uint64_t slot=0;slot<600;++slot){
                 auto deadline=timeline.deadlineNs();
@@ -69,6 +76,19 @@ int main() {
         addi::Header feedbackHeader{addi::Type::stats,12,53,2,1,0};
         auto metrics=addi::readWifiFeedback(feedbackHeader,feedback,53,1);
         check(metrics.renderedMilliFps==59940&&metrics.arrivalDelayMs==120&&metrics.renderGapMs==200);
+        std::array<unsigned char,32> extended{};
+        std::copy(feedback.begin(),feedback.end(),extended.begin());
+        addi::put(extended,12,16666,4);addi::put(extended,16,33333,4);
+        addi::put(extended,20,17,4);addi::put(extended,24,27000,4);addi::put(extended,28,1,4);
+        auto extendedHeader=feedbackHeader;extendedHeader.payload_size=32;
+        auto full=addi::readWifiFeedback(extendedHeader,extended,53,1,true);
+        check(full.p95Us==16666&&full.p99Us==33333&&full.drops==17&&full.leadUs==27000&&full.preset==1);
+        rejects([&]{addi::readWifiFeedback(extendedHeader,extended,53,1);});
+        rejects([&]{addi::readWifiFeedback(feedbackHeader,feedback,53,1,true);});
+        addi::put(extended,28,3,4);
+        rejects([&]{addi::readWifiFeedback(extendedHeader,extended,53,1,true);});
+        addi::put(extended,28,0,4);addi::put(extended,16,10000,4);
+        rejects([&]{addi::readWifiFeedback(extendedHeader,extended,53,1,true);});
         rejects([&]{addi::readWifiFeedback(feedbackHeader,feedback,53,2);});
         rejects([&]{addi::readWifiFeedback(feedbackHeader,feedback,54,1);});
         rejects([&]{addi::readWifiFeedback(feedbackHeader,std::span(feedback).first(8),53,1);});

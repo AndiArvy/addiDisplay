@@ -12,27 +12,36 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 
-data class StreamPacket(val type:Int,val session:Long,val sequence:Long,val generation:Int,val pts:Long,val payload:ByteArray)
+data class StreamPacket(val type:Int,val session:Long,val sequence:Long,val generation:Int,val pts:Long,val payload:ByteArray,
+                        val length:Int=payload.size)
 object StreamWire {
     const val NATIVE_TOUCH = 1
     const val WIFI_FEEDBACK = 2
+    const val METRICS = 4
+    const val FAST = 8
+    const val SMOOTH = 16
     fun encode(type:Int,session:Long,sequence:Int,generation:Int,payload:ByteArray,helloFeatures:Long=0) =
         ByteBuffer.allocate(40+payload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
             putInt(0x31494441);putShort(1);putShort(type.toShort());putInt(payload.size);putInt(0)
             putLong(session);putInt(sequence);putInt(generation);putLong(helloFeatures);put(payload)
         }.array()
-    fun read(input:DataInputStream):StreamPacket {
-        val header=ByteArray(40);input.readFully(header)
-        return parse(input,header)
+    // Only video borrows storage. Its bytes are copied into MediaCodec before the next read.
+    class Reader(private val input:DataInputStream) {
+        private val header=ByteArray(40)
+        private val video=VideoBuffer()
+        fun read():StreamPacket {
+            input.readFully(header)
+            return parse(input,header,video)
+        }
     }
-    private fun parse(input:DataInputStream,header:ByteArray):StreamPacket {
+    private fun parse(input:DataInputStream,header:ByteArray,video:VideoBuffer?=null):StreamPacket {
         val b=ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
         require(b.int==0x31494441&&b.short.toInt()==1){"Invalid stream header"}
         val type=b.short.toInt();val size=b.int;val reserved=b.int
         val session=b.long;val sequence=b.int.toLong() and 0xffffffffL;val generation=b.int;val pts=b.long
         require(type in 1..11&&size in 0..(16*1024*1024)&&reserved==0){"Invalid stream length/type"}
-        val payload=ByteArray(size);input.readFully(payload)
-        return StreamPacket(type,session,sequence,generation,pts,payload)
+        val payload=if(type==7 && video!=null)video.read(input,size) else ByteArray(size).also { input.readFully(it) }
+        return StreamPacket(type,session,sequence,generation,pts,payload,size)
     }
     fun readUsbBoundary(input:DataInputStream):StreamPacket {
         var marker=0
@@ -47,11 +56,15 @@ object StreamWire {
         error("USB session boundary not found. Reconnect the cable.")
     }
     fun stop()=encode(11,0,2,1,byteArrayOf())
-    fun wifiFeedback(session:Long,sequence:Int,generation:Int,renderedFps:Double,arrivalDelayNs:Long,renderGapNs:Long):ByteArray {
-        val data=ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
-            .putInt((renderedFps*1000).toInt().coerceIn(0,240000))
+    internal fun feedback(session:Long,sequence:Int,generation:Int,sample:RenderTiming.Sample,arrivalDelayNs:Long,
+                          detailed:Boolean,clock:PresentationClock,preset:Int):ByteArray {
+        val data=ByteBuffer.allocate(if(detailed)32 else 12).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt((sample.fps*1000).toInt().coerceIn(0,240000))
             .putInt((arrivalDelayNs/1_000_000L).coerceIn(0L,10000L).toInt())
-            .putInt((renderGapNs/1_000_000L).coerceIn(0L,10000L).toInt())
+            .putInt((sample.gapNs/1_000_000L).coerceIn(0L,10000L).toInt())
+        if(detailed)data.putInt(sample.p95Us).putInt(sample.p99Us)
+            .putInt((clock.lateDrops+clock.backlogDrops+clock.duplicateDrops).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            .putInt((clock.leadNs/1000).toInt()).putInt(preset)
         return encode(9,session,sequence,generation,data.array())
     }
 }
