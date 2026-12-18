@@ -126,7 +126,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             else -> Transport.entries.firstOrNull { it.preference == prefs.getString("transport", "usb") } ?: Transport.USB
         }
         wifiPairing = WifiCredentials.load(this)
-        prefs.edit().putString("resolution", profile.resolution).putInt("fps", profile.fps).putString("token", token)
+        if (!temporaryAdbMode()) prefs.edit().putString("resolution", profile.resolution).putInt("fps", profile.fps).putString("token", token)
             .putString("transport", transport.preference).apply()
         try {
             File(filesDir, "device.json").writeText(JSONObject().put("model", Build.MODEL).put("nativeWidth", profile.nativeWidth)
@@ -214,6 +214,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             screen.displayFeedback("Display settings saved.")
         }
     }
+
+    private fun temporaryAdbMode() = transport == Transport.ADB && intent.getBooleanExtra("temporaryMode", false)
 
     private fun updateNegotiatedProfile(chosen: StreamProfile) {
         val follow = screen.followsProfile()
@@ -352,7 +354,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                     { message, active -> onRequest(request) { sessionStatus(message, active) } },
                     { sample -> onRequest(request) {
                         screen.sampleFps(sample)
-                        if (sample.timing.firstNs > 0 && decoderRecovery.confirmRender()) {
+                        if (sample.timing.firstNs > 0 && decoderRecovery.confirmRender() && !sample.temporary && !temporaryAdbMode()) {
                             prefs.edit().putString(workingModeKey, chosen.id)
                                 .putString("resolution", chosen.resolution).putInt("fps", chosen.fps).apply()
                         }

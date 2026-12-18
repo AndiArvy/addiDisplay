@@ -145,6 +145,7 @@ public partial class MainWindow {
         WifiFirewallButton.IsEnabled = !busy;
         WifiCard.Visibility = IsWifi ? Visibility.Visible : Visibility.Collapsed;
         WiredCard.Visibility = IsWifi ? Visibility.Collapsed : Visibility.Visible;
+        UpdateProfileTools();
         UpdateSettingsControls();
         UpdateGuideControls();
         UpdateConnectionHealth();
@@ -199,9 +200,21 @@ public partial class MainWindow {
         UpdateButtons();
     }
 
-    private void SaveSettings(){
-        try{Directory.CreateDirectory(SessionLog.DirectoryPath);File.WriteAllText(settingsPath,JsonSerializer.Serialize(settings));}
-        catch(Exception error){SessionLog.Write("Settings: "+error.Message);}
+    private bool SaveSettings()
+    {
+        try
+        {
+            Directory.CreateDirectory(SessionLog.DirectoryPath);
+            var temporary = settingsPath + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(settings));
+            File.Move(temporary, settingsPath, overwrite: true);
+            return true;
+        }
+        catch (Exception error)
+        {
+            SessionLog.Write("Settings: " + error.Message);
+            return false;
+        }
     }
     private void UpdateQualityHint()
     {

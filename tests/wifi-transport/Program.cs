@@ -117,6 +117,7 @@ internal static class Program {
                 string backend=args.Length>2?args[2]:"auto";
                 await NativeIntegration(identity,executable,backend,adaptive:false);
                 await NativeIntegration(identity,executable,backend,adaptive:true);
+                await NativeIntegration(identity,executable,backend,adaptive:true,pipeline:true);
             }
             var report=new {passed=true,checks,transport="TLS 1.2/1.3 on loopback",nativeIntegration=args.Length>1,note="Automated fake-peer and optional synthetic native encoder checks; no phone, LAN firewall change, or optical measurement."};
             File.WriteAllText(Path.Combine(directory,"result.json"),JsonSerializer.Serialize(report,new JsonSerializerOptions {WriteIndented=true}));
@@ -128,7 +129,7 @@ internal static class Program {
         return field!=null&&double.TryParse(field.AsSpan(key.Length),NumberStyles.Float,CultureInfo.InvariantCulture,out double value)
             ? value : double.NaN;
     }
-    private static async Task NativeIntegration(WifiIdentity identity,string executable,string backend,bool adaptive){
+    private static async Task NativeIntegration(WifiIdentity identity,string executable,string backend,bool adaptive,bool pipeline=false){
         string token=new('b',32);var ready=new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var selected=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var quality=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -152,7 +153,8 @@ internal static class Program {
             if(e.Data=="Wi-Fi metrics: rendered_millifps=59000 bitrate_mbps=6")jitterReduced.TrySetResult();
             if(e.Data=="Wi-Fi quality: encoder could not change bitrate")quality.TrySetResult("fixed by driver");
             if(e.Data?.StartsWith("Presentation: ")==true && e.Data.Contains("latency=3 ") &&
-                Statistic(e.Data.Split(' '),"render_roundtrip_us=")>0) acknowledged.TrySetResult();
+                Statistic(e.Data.Split(' '),"render_roundtrip_us=")>0 &&
+                (!pipeline || e.Data.Contains("window_us=1000000 "))) acknowledged.TrySetResult();
             if(e.Data?.StartsWith("frames=")==true){
                 var fields=e.Data.Split(' ');
                 double time=Statistic(fields,"sample_s=");
@@ -170,7 +172,7 @@ internal static class Program {
             await using var server=new WifiServer(identity,port,token,4,60,(_,_)=>{},IPAddress.Loopback,0,false);
             using var client=await Client(identity,server.ListeningPort);await Authenticate(client,identity.Key);
             byte[] hello=new byte[88];"ADI1"u8.CopyTo(hello);hello[4]=1;hello[6]=1;hello[8]=48;hello[24]=1;hello[28]=1;Encoding.ASCII.GetBytes(token).CopyTo(hello,40);
-            hello[32]=adaptive?(byte)39:(byte)1;
+            BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(32),pipeline?39u|128u|256u:adaptive?39u:1u);
             int reports=0;
             BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(72),2560);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(76),1600);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(80),4);BinaryPrimitives.WriteUInt32LittleEndian(hello.AsSpan(84),60);
             await client.WriteAsync(hello);using var limit=new CancellationTokenSource(20000);
@@ -189,8 +191,14 @@ internal static class Program {
                     Check(BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4))==640&&BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(8))==400,"Native negotiated dimensions over TLS");
                     int csd=BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(16));
                     Check(csd>0&&csd==payload.Length-(adaptive?24:20),"Legacy Android must keep the original config layout");
-                    if(adaptive)Check(BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(20+csd))==102,"Negotiate Adaptive, render acknowledgements and metrics without touch");
+                    if(adaptive)Check(BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(20+csd))==(pipeline?486u:102u),"Negotiate Adaptive, render acknowledgements and optional temporary pipeline without touch");
                     session=BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(16));
+                    if(pipeline){
+                        byte[] started=new byte[40];
+                        "ADI1"u8.CopyTo(started);started[4]=1;started[6]=2;started[24]=1;started[28]=1;
+                        BinaryPrimitives.WriteUInt64LittleEndian(started.AsSpan(16),session);
+                        await client.WriteAsync(started,limit.Token);
+                    }
                 }
                 if(type==9){
                     Check(adaptive && size==28 && BinaryPrimitives.ReadUInt32LittleEndian(payload)>0 &&
@@ -217,8 +225,9 @@ internal static class Program {
                 if(adaptive&&session!=0&&feedbackCount<11&&flowing.Elapsed>=TimeSpan.FromSeconds(feedbackCount+1)){
                     bool congested=feedbackCount<2;
                     bool jitter=feedbackCount>=8;
-                    byte[] feedback=new byte[84];
-                    "ADI1"u8.CopyTo(feedback);feedback[4]=1;feedback[6]=9;feedback[8]=44;feedback[28]=1;
+                    byte[] feedback=new byte[pipeline?144:84];
+                    if(pipeline)BinaryPrimitives.WriteInt32LittleEndian(feedback.AsSpan(124),1000000);
+                    "ADI1"u8.CopyTo(feedback);feedback[4]=1;feedback[6]=9;feedback[8]=(byte)(feedback.Length-40);feedback[28]=1;
                     feedback[68]=3;
                     BinaryPrimitives.WriteInt64LittleEndian(feedback.AsSpan(72),Math.Max(0,previousPts-40000));
                     BinaryPrimitives.WriteInt32LittleEndian(feedback.AsSpan(80),5000);

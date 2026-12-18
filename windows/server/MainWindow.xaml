@@ -247,6 +247,33 @@
         <Button x:Name="RecoveryButton" Content="Open diagnostics" Click="Diagnostics_Click" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
        </StackPanel>
       </Border>
+      <Border Style="{StaticResource CardStyle}" Margin="0,0,0,16">
+       <Expander x:Name="ProfilePanel" Header="Automatic benchmark and device profiles">
+        <StackPanel Margin="0,10,0,0">
+         <TextBlock Text="Run a 30–60 second motion test on a connected display. Select Follow PC on Android. The desktop disconnects during testing and returns with your previous settings." Style="{StaticResource Description}" TextWrapping="Wrap"/>
+         <WrapPanel Margin="0,10,0,0">
+          <Button x:Name="BenchmarkButton" Content="Run benchmark" Click="Benchmark_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6"/>
+          <Button x:Name="CancelBenchmark" Content="Cancel test" Click="CancelBenchmark_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
+          <Button x:Name="ApplyBenchmark" Content="Apply recommendation" Click="ApplyBenchmark_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
+          <Button x:Name="UndoProfile" Content="Revert settings" Click="UndoProfile_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
+         </WrapPanel>
+         <ProgressBar x:Name="BenchmarkProgress" Maximum="8" Visibility="Collapsed" Height="4" Margin="0,0,0,6" AutomationProperties.Name="Current mode feedback windows"/>
+         <TextBlock x:Name="BenchmarkHelp" TextWrapping="Wrap" Style="{StaticResource Description}"/>
+         <TextBlock x:Name="BenchmarkStatus" TextWrapping="Wrap" Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite"/>
+         <TextBlock x:Name="BenchmarkSummary" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Margin="0,6,0,0"/>
+         <TextBlock x:Name="BenchmarkDetails" TextWrapping="Wrap" Style="{StaticResource Description}"/>
+         <Border Height="1" Background="{DynamicResource Line}" Margin="0,12,0,12"/>
+         <TextBlock Text="Device profiles" FontWeight="SemiBold"/>
+         <TextBlock x:Name="ProfileHint" Style="{StaticResource Description}" TextWrapping="Wrap"/>
+         <WrapPanel Margin="0,8,0,0">
+          <ComboBox x:Name="ProfileName" IsEditable="True" Width="198" AutomationProperties.Name="Profile name" Margin="0,0,8,6"/>
+          <Button x:Name="SaveNamed" Content="Save profile" Click="SaveNamed_Click" Margin="0,0,8,6"/>
+          <Button x:Name="LoadNamed" Content="Load profile" Click="LoadNamed_Click" Margin="0,0,8,6"/>
+          <Button x:Name="RemoveNamed" Content="Delete profile" Click="RemoveNamed_Click" Margin="0,0,8,6"/>
+         </WrapPanel>
+        </StackPanel>
+       </Expander>
+      </Border>
       <Grid x:Name="DashboardColumns">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="DashboardGap" Width="16"/><ColumnDefinition x:Name="PerformanceColumn" Width="*"/></Grid.ColumnDefinitions>
        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -363,6 +390,10 @@
         </StackPanel>
         <StackPanel Grid.Row="1">
          <Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,8"/>
+         <TextBlock x:Name="StreamAdvice" Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+         <Expander x:Name="SessionSummary" Header="Session report" Visibility="Collapsed" Margin="0,0,0,6">
+          <TextBlock x:Name="SessionSummaryText" TextWrapping="Wrap" Style="{StaticResource Description}"/>
+         </Expander>
          <Expander x:Name="AdvancedStatistics" Header="Advanced statistics">
           <StackPanel>
            <StackPanel ToolTip="New Windows capture frames per second, before repeats.">

@@ -102,6 +102,8 @@ public partial class MainWindow {
             if(wifi==null||host!=owner||stoppingHost)return;
             if(state=="connected"){
                 HidePairing();
+                if (trial == null && wifiReportDevice != null && wifiReportDevice != name)
+                    ResetProfileTools();
                 wifiDeviceName=name;
                 WifiStatus.Text="";
             }else if(state=="disconnected"){

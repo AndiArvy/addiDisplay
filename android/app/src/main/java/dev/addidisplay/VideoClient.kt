@@ -23,7 +23,7 @@ import java.util.concurrent.locks.LockSupport
 
 internal enum class Latency(val label:String) { BALANCED("Balanced"), FAST("Ultra Low Latency"), SMOOTH("Smooth"), ADAPTIVE("Adaptive") }
 internal data class DisplaySample(val timing:RenderTiming.Sample,val preset:Latency,val leadMs:Double,
-                                  val drops:Long,val host:HostSample?)
+                                  val drops:Long,val host:HostSample?,val temporary:Boolean=false)
 internal data class HostSample(val sent:Double,val captured:Double,val encodeMs:Double,val sendMs:Double,
                                val mbps:Double,val dropped:Int,val encoder:String) {
     companion object {
@@ -74,7 +74,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
         val b = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN)
         b.put(token.toByteArray(Charsets.US_ASCII)).putInt(profile.nativeWidth).putInt(profile.nativeHeight).putInt(profile.divisor).putInt(profile.fps)
         val features=StreamWire.NATIVE_TOUCH or StreamWire.METRICS or StreamWire.RENDER_FEEDBACK or
-            (if(usbConnection?.name=="usb-accessory") StreamWire.USB_PIPELINE else 0) or
+            StreamWire.PIPELINE or StreamWire.TEMPORARY_MODE or
             (if(usbConnection?.name=="wifi-tls") StreamWire.WIFI_FEEDBACK else 0)
         return StreamWire.encode(1,0,1,1,b.array(),features.toLong())
     }
@@ -140,7 +140,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
             val detailed=features and StreamWire.METRICS != 0
             val renderFeedback=detailed && features and StreamWire.RENDER_FEEDBACK != 0
             val usb=connection.name=="usb-accessory"
-            val pipeline=usb && renderFeedback && features and StreamWire.USB_PIPELINE != 0
+            val pipeline=renderFeedback && features and StreamWire.PIPELINE != 0
             val feedbackEnabled=detailed || (connection.name=="wifi-tls" && features and StreamWire.WIFI_FEEDBACK != 0)
             val preset=overrideLatency ?: when {
                 renderFeedback && features and StreamWire.ADAPTIVE != 0 -> Latency.ADAPTIVE
@@ -204,7 +204,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                                 val ready=System.nanoTime()
                                 val age=maxOf(0L,latestQueuedPts.get()-info.presentationTimeUs)
                                 decoderQueueMax.accumulateAndGet(age,::maxOf)
-                                if(usb){
+                                if(usb || pipeline){
                                     inFlight.decrementAndGet()
                                     recentAge.accumulateAndGet(age,::maxOf)
                                 }
@@ -273,7 +273,8 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                     if(running){
                         val sample=rendered.sample(System.nanoTime())
                         onSample(DisplaySample(sample,preset,presentation.leadNs/1e6,
-                            presentation.lateDrops+presentation.backlogDrops+presentation.duplicateDrops,host.get()))
+                            presentation.lateDrops+presentation.backlogDrops+presentation.duplicateDrops,host.get(),
+                            features and StreamWire.TEMPORARY_MODE != 0))
                         if(feedbackEnabled)try {
                             val stages=if(pipeline)StreamWire.Pipeline(
                                 helloNs,configNs,decoderStartNs,firstVideo.get(),recentQueue.getAndSet(inFlight.get()),
@@ -328,7 +329,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                     val buffer = decoder.getInputBuffer(index) ?: error("No decoder input buffer")
                     require(buffer.capacity() >= packet.length) { "Frame larger than decoder input buffer" }
                     buffer.clear(); buffer.put(packet.payload,0,packet.length)
-                    if(usb){
+                    if(usb || pipeline){
                         val depth=inFlight.incrementAndGet()
                         decoderInputMax.accumulateAndGet(depth,::maxOf)
                         recentQueue.accumulateAndGet(depth,::maxOf)

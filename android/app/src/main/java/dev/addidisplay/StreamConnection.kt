@@ -22,7 +22,8 @@ object StreamWire {
     const val SMOOTH = 16
     const val RENDER_FEEDBACK = 32
     const val ADAPTIVE = 64
-    const val USB_PIPELINE = 128
+    const val PIPELINE = 128
+    const val TEMPORARY_MODE = 256
     fun encode(type:Int,session:Long,sequence:Int,generation:Int,payload:ByteArray,helloFeatures:Long=0) =
         ByteBuffer.allocate(40+payload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
             putInt(0x31494441);putShort(1);putShort(type.toShort());putInt(payload.size);putInt(0)

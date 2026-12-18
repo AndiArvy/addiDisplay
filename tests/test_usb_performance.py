@@ -144,6 +144,17 @@ class UsbTest(unittest.TestCase):
         self.assertEqual(a["delta_from_baseline"]["startup"]["max_render_roundtrip_us"], -17000)
         self.assertEqual(b["delta_from_baseline"]["matching_trials"], 0)
 
+    def test_preview4_transports_and_capability(self):
+        adb = synthetic().replace("native USB accessory", "loopback:27183")
+        wifi = adb.replace("Display metrics:", "Wi-Fi metrics:")
+        log = self.log(synthetic() + adb + wifi)
+        for transport in ("adb", "wifi"):
+            trial, = usb.report([log], transport=transport)["trials"]
+            self.assertEqual(trial["settings"]["transport"], transport)
+            self.assertTrue(trial["render_observed"])
+        new = self.log(synthetic().replace("Device: ", "Device: temporary_modes=1 "), "new.log")
+        self.assertEqual(usb.report([new], [log])["trials"][0]["delta_from_baseline"]["matching_trials"], 1)
+
     def test_non_usb_logs_do_not_mix(self):
         different_listener = synthetic().replace("native USB accessory", "loopback:10000")
         with self.assertRaisesRegex(ValueError, "no USB Accessory"):

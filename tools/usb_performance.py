@@ -29,7 +29,7 @@ def fields(line):
     return result
 
 
-def read_sessions(path):
+def read_sessions(path, transport="usb"):
     data = path.read_bytes()
     encoding = "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
     source = session = metrics = None
@@ -39,7 +39,8 @@ def read_sessions(path):
     for raw in data.decode(encoding, errors="replace").splitlines():
         line = re.sub(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ", "", raw)
         if line.startswith("Listening on "):
-            source = line.partition("source=")[2] if line.startswith("Listening on native USB accessory;") else None
+            listener = "Listening on native USB accessory;" if transport == "usb" else "Listening on loopback:"
+            source = line.partition("source=")[2] if line.startswith(listener) else None
             session = metrics = None
             native = {}
         if not source:
@@ -48,6 +49,8 @@ def read_sessions(path):
             waiting = True
         if line.startswith("Device: "):
             native = fields(line)
+            # Receiver capabilities are not benchmark settings.
+            native.pop("temporary_modes", None)
         connected = re.match(r"Connected: (\d+)x(\d+) @ (\d+) HEVC", line)
         if connected:
             width, height, fps = map(int, connected.groups())
@@ -61,7 +64,9 @@ def read_sessions(path):
             mode.update(fields(line))
         elif line.startswith("frames="):
             session["host"].append(fields(line))
-        elif line.startswith("Display metrics: "):
+        elif line.startswith(("Display metrics: ", "Wi-Fi metrics: ")):
+            if transport != "usb":
+                mode["transport"] = "wifi" if line.startswith("Wi-Fi") else "adb"
             metrics = fields(line)
         elif line.startswith("Presentation: "):
             row = {**(metrics or {}), **fields(line)}
@@ -78,6 +83,10 @@ def read_sessions(path):
             if "elapsed_us" in row and (not rows or "elapsed_us" in rows[-1]):
                 row["interval_us"] = row["elapsed_us"] - (rows[-1]["elapsed_us"] if rows else 0)
             rows.append(row)
+    if transport != "usb":
+        sessions = [s for s in sessions if s["settings"].get("transport") == transport]
+        if not sessions:
+            raise ValueError(f"{path}: no {transport} session with receiver feedback")
     if not sessions:
         if waiting:
             raise ValueError(f"{path}: Android did not connect. Unlock the tablet, open addiDisplay "
@@ -193,11 +202,11 @@ def compare(current, baseline):
     return result
 
 
-def report(paths, baseline=None):
-    trials = [summarize_session(s) for path in paths for s in read_sessions(path)]
+def report(paths, baseline=None, transport="usb"):
+    trials = [summarize_session(s) for path in paths for s in read_sessions(path, transport)]
     result = {"trials": trials}
     if baseline:
-        result["baseline"] = [summarize_session(s) for path in baseline for s in read_sessions(path)]
+        result["baseline"] = [summarize_session(s) for path in baseline for s in read_sessions(path, transport)]
         for trial in trials:
             trial["delta_from_baseline"] = compare(trial, result["baseline"])
     return result
@@ -259,7 +268,8 @@ def main():
     run.add_argument("--fps", type=int, choices=(60, 90, 120), default=60)
     run.add_argument("--encoder", choices=("auto", "nvenc-p1", "nvenc-p3", "intel", "amd"), default="nvenc-p3")
     run.add_argument("--latency", choices=PRESETS, default="adaptive")
-    saved = commands.add_parser("report", help="Analyze existing USB logs without a device")
+    saved = commands.add_parser("report", help="Analyze existing Windows logs without a device")
+    saved.add_argument("--transport", choices=("usb", "adb", "wifi"), default="usb")
     saved.add_argument("logs", nargs="+", type=Path)
     saved.add_argument("--output", type=Path)
     for command in (run, saved):
@@ -271,7 +281,7 @@ def main():
                 parser.error("Use at least 10 seconds per trial and at least one trial")
             args.logs = run_trials(args)
             args.output = args.out / "summary.json"
-        data = report(args.logs, args.baseline)
+        data = report(args.logs, args.baseline, getattr(args, "transport", "usb"))
         result = json.dumps(data, indent=2)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)

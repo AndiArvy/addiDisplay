@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -16,11 +17,12 @@ namespace AddiDisplay.Server;
 public record AndroidDevice(string Serial, string State, string Model)
 {
     public bool Available => State is "device" or "usb";
+    internal string? UsbSerial { get; init; }
     internal string? SelectionLabel { get; init; }
     public override string ToString() => SelectionLabel ?? Model;
 }
 
-public record UsbDevice(string Path, string Name);
+public record UsbDevice(string Path, string Name, bool Accessory = false, string? Serial = null);
 public record DisplayPreferences(string? Serial, string Resolution, int Fps,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quality = null,
     StreamQuality? ImageSettings = null,
@@ -30,7 +32,7 @@ public record SavedSettings(string? Serial = null, string Resolution = "native",
     string Transport = "usb", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quality = null,
     bool AllowPublicWifi = false,
     Dictionary<string, DisplayPreferences>? Profiles = null, bool NativeTouch = false, string? TouchMethod = null,
-    string Theme = "dark")
+    string Theme = "dark", Dictionary<string, BenchmarkReport>? Benchmarks = null)
 {
     internal bool UsesPointer => TouchMethod is "pointer" or "hid" || (TouchMethod == null && NativeTouch);
 }
@@ -39,8 +41,8 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Methods = ["usb", "adb", "wifi"];
     private const int MinimumAndroidVersionCode = 9;
-    internal const int BundledAndroidVersionCode = 16;
-    internal const string BundledAndroidVersion = "0.8.0-preview.3";
+    internal const int BundledAndroidVersionCode = 17;
+    internal const string BundledAndroidVersion = "0.8.0-preview.4";
     private static readonly int[] FrameRates = [60, 90, 120];
     private static readonly ModeChoice[] AutoModes = [
         new("native", "Native", 1, 0, 0), new("half", "Half", 2, 0, 0), new("quarter", "Quarter", 4, 0, 0)
@@ -68,7 +70,9 @@ public partial class MainWindow : Window
         MaxBandwidth.Maximum = StreamQuality.MaxBandwidthLimit;
         string? appVersion = typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
         VersionLabel.Text = $"v{appVersion}";
-        AboutVersion.Text = $"Personal preview · Version {appVersion}";
+        var build = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion.Split('+')[0];
+        AboutVersion.Text = $"Personal preview · Version {build ?? appVersion}";
         adb = FindAdb();
         DashboardNav.IsChecked = true;
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
@@ -104,18 +108,21 @@ public partial class MainWindow : Window
         EncoderMethod.ItemsSource = EncoderOptions;
         LatencyMethod.ItemsSource = LatencyOptions;
         RestoreProfile(method);
-        var imageSettings = Option("--quality") is string quality && (IsWifi || quality != "auto")
-            ? StreamQuality.FromPreset(quality, IsWifi) : SelectedQuality;
-        if (int.TryParse(Option("--image-quality"), out int percent)) imageSettings = imageSettings with { Percent = percent };
-        if (int.TryParse(Option("--max-bandwidth"), out int bandwidth)) imageSettings = imageSettings with { MaxBandwidth = bandwidth };
-        SelectQuality(imageSettings.Normalize(IsWifi));
-        if (args.Contains("--auto-start"))
+        void ApplyOptions()
         {
+            var imageSettings = Option("--quality") is string quality && (IsWifi || quality != "auto")
+                ? StreamQuality.FromPreset(quality, IsWifi) : SelectedQuality;
+            if (int.TryParse(Option("--image-quality"), out int percent)) imageSettings = imageSettings with { Percent = percent };
+            if (int.TryParse(Option("--max-bandwidth"), out int bandwidth)) imageSettings = imageSettings with { MaxBandwidth = bandwidth };
+            SelectQuality(imageSettings.Normalize(IsWifi));
+            if (!args.Contains("--auto-start")) return;
             if (Option("--resolution") is string resolution) SelectResolution(AutoModes, resolution);
             if (int.TryParse(Option("--fps"), out int fps) && FrameRates.Contains(fps))
                 FrameRate.SelectedIndex = Array.IndexOf(FrameRates, fps);
         }
         SaveProfile();
+        ApplyOptions();
+        if (!IsWifi && args.Length > 0) firstDeviceOptions = ApplyOptions;
         SyncDeviceCard();
         SetConnection(ConnectionState.Waiting);
 
@@ -213,10 +220,20 @@ public partial class MainWindow : Window
     private void RestoreProfile(string method)
     {
         bool wifi = method == "wifi";
-        var profile = profiles.GetValueOrDefault(method) ?? new(null, "native", 60, wifi ? "auto" : null);
+        var profile = TransportDefault(method);
         refreshing = true;
         Devices.ItemsSource = null;
-        SelectResolution(AutoModes, profile.Resolution);
+        refreshing = false;
+        automaticKey = null;
+        firstDeviceOptions = null;
+        ResetProfileTools();
+        ShowPreferences(profile, wifi, true);
+    }
+
+    private void ShowPreferences(DisplayPreferences profile, bool wifi, bool resetModes = false)
+    {
+        refreshing = true;
+        SelectResolution(resetModes ? AutoModes : Resolution.Items.Cast<ModeChoice>().ToArray(), profile.Resolution);
         FrameRate.SelectedIndex = Math.Max(0, Array.IndexOf(FrameRates, profile.Fps));
         SelectQuality((profile.ImageSettings ?? StreamQuality.FromPreset(profile.Quality, wifi)).Normalize(wifi));
         EncoderMethod.SelectedValue = GetEncoderOption(profile.Encoder).Key;
@@ -236,8 +253,13 @@ public partial class MainWindow : Window
     {
         string method = SelectedMethod;
         string? serial = SelectedDevice?.Serial ?? profiles.GetValueOrDefault(method)?.Serial;
-        profiles[method] = new(serial, SelectedMode.Key, SelectedFps, ImageSettings: SelectedQuality,
-            Encoder: SelectedEncoder == "auto" ? null : SelectedEncoder, Latency: SelectedLatency, Eco: EcoMode.IsChecked == true);
+        var selection = Preferences() with { Serial = serial };
+        if (automaticKey != null)
+        {
+            profiles[automaticKey] = selection;
+            profiles[method] = TransportDefault(method) with { Serial = serial };
+        }
+        else profiles[method] = selection;
         settings = settings with { Serial = serial, Resolution = SelectedMode.Key, Fps = SelectedFps,
             Transport = method, Quality = null, Profiles = profiles };
     }
@@ -256,7 +278,11 @@ public partial class MainWindow : Window
 
     private async Task WatchConnectionAsync()
     {
-        if (lastRenderedSample is long sample && Environment.TickCount64 - sample > 6000) UpdateRenderedFps(null);
+        if (lastRenderedSample is long sample && Environment.TickCount64 - sample > 6000)
+        {
+            UpdateRenderedFps(null);
+            UpdateProfileTools();
+        }
         if (closeRequested)
         {
             if (!busy) Close();
@@ -320,11 +346,15 @@ public partial class MainWindow : Window
             : await RunAsync(adb, ["devices", "-l"]);
         if (result.Code != 0) throw new InvalidOperationException(result.Output.Trim());
         List<AndroidDevice> devices = usb
-            ? (JsonSerializer.Deserialize<List<UsbDevice>>(result.Output.Trim()) ?? []).Select(device => new AndroidDevice(device.Path, "usb", device.Name)).ToList()
+            ? (JsonSerializer.Deserialize<List<UsbDevice>>(result.Output.Trim()) ?? []).Select(device => new AndroidDevice(device.Path, "usb", device.Name) { UsbSerial = device.Serial }).ToList()
             : ParseAdbDevices(result.Output);
         if (usb && devices.Count > 1)
-            devices = devices.OrderBy(device => device.Serial, StringComparer.OrdinalIgnoreCase)
+        {
+            var duplicate = devices.GroupBy(d => d.UsbSerial, StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            devices = devices.Select(d => duplicate.Contains(d.UsbSerial) ? d with { UsbSerial = null } : d).OrderBy(device => device.Serial, StringComparer.OrdinalIgnoreCase)
                 .Select((device, index) => device with { SelectionLabel = $"{device.Model} · USB {index + 1}" }).ToList();
+        }
         return devices;
     }
 
@@ -346,6 +376,7 @@ public partial class MainWindow : Window
         if (listChanged) Devices.ItemsSource = devices;
         Devices.SelectedItem = selected;
         refreshing = false;
+        SelectDeviceProfile();
         SyncDeviceCard();
     }
 
@@ -386,6 +417,7 @@ public partial class MainWindow : Window
     {
         if (!IsLoaded || refreshing || busy) return;
         requestedSerial = null;
+        SelectDeviceProfile();
         refreshing = true;
         SelectResolution(AutoModes, SelectedMode.Key);
         refreshing = false;
@@ -403,6 +435,9 @@ public partial class MainWindow : Window
 
     private async void Start_Click(object sender, RoutedEventArgs e)
     {
+        if (sender == ApplyButton && IsHostRunning && activeResolution != null)
+            undo = new(null, activeResolution, activeFps, ImageSettings: activeImageSettings,
+                Encoder: activeEncoder, Latency: activeLatency, Eco: activeEco);
         paused = false;
         await RunConnectionAsync(replace: true);
     }
@@ -497,12 +532,14 @@ public partial class MainWindow : Window
     private async Task StartHostAsync(AndroidDevice? device)
     {
         string hostPath = HostExecutable();
-        var mode = SelectedMode;
-        int fps = SelectedFps;
-        var quality = SelectedQuality;
-        string encoder = SelectedEncoder;
-        string latency = SelectedLatency;
-        bool eco = EcoMode.IsChecked == true;
+        var config = trial?.Mode ?? Preferences();
+        temporaryModesSupported = false;
+        var mode = AutoModes.FirstOrDefault(m => m.Key == config.Resolution) ?? SelectedMode;
+        int fps = config.Fps;
+        var quality = config.ImageSettings!;
+        string encoder = config.Encoder ?? "auto";
+        string latency = config.Latency;
+        bool eco = config.Eco && trial == null;
         string? serial = SelectedMethod == "adb" ? device?.Serial : null;
         SetConnection(ConnectionState.Connecting);
         TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "Off";
@@ -529,6 +566,7 @@ public partial class MainWindow : Window
             "--max-bandwidth", quality.MaxBandwidth.ToString(CultureInfo.InvariantCulture), "--encoder", encoder, "--latency", latency];
         if (quality.Adaptive) args.AddRange(["--quality", "auto"]);
         if (eco) args.Add("--eco");
+        if (trial != null) args.Add("--test-pattern");
         if (IsUsb) args.AddRange(["--usb", "--usb-path", device!.Serial, "--resolution", mode.Key, "--fps", fps.ToString(), "--usb-auto"]);
         if (IsWifi) args.AddRange(["--port", "0", "--control"]);
         if (settings.NativeTouch) args.Add(settings.UsesPointer ? "--pointer-touch" : "--software-touch");
@@ -553,13 +591,22 @@ public partial class MainWindow : Window
             SessionLog.Write(e.Data);
             Dispatcher.BeginInvoke(() => ProcessLine(e.Data, true, running));
         };
-        running.Exited += (_, _) => ready.TrySetException(new InvalidOperationException("The Windows host exited during startup. See the session log."));
+        running.Exited += (_, _) =>
+        {
+            ready.TrySetException(new InvalidOperationException("The Windows host exited during startup. See the session log."));
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (host == running && !stoppingHost) trial?.Fail("The test host exited.");
+            });
+        };
         try { if (!running.Start()) throw new InvalidOperationException("Could not start the Windows host."); }
         catch { running.Dispose(); throw; }
         host = running;
         activeResolution = mode.Key;
         activeFps = fps;
-        activeDevice = device?.Serial;
+        // Android can re-enumerate under a new USB path while the picker still
+        // represents the same physical device.
+        activeDevice = SelectedDevice?.Serial;
         activeImageSettings = quality;
         activeEncoder = encoder;
         activeLatency = latency;
@@ -584,7 +631,8 @@ public partial class MainWindow : Window
             await Adb(serial, ["shell", "input", "keyevent", "KEYCODE_WAKEUP"]);
             await Adb(serial, ["shell", "am", "force-stop", "dev.addidisplay"]);
             await Adb(serial, ["shell", "am", "start", "-n", "dev.addidisplay/.MainActivity",
-                "--es", "token", token, "--es", "resolution", mode.Key, "--ei", "fps", fps.ToString()]);
+                "--es", "token", token, "--es", "resolution", mode.Key, "--ei", "fps", fps.ToString(),
+                "--ez", "temporaryMode", trial != null ? "true" : "false"]);
             if (connectionState == ConnectionState.Connecting) Status.Text = "Unlock your Android device to show the display.";
         }
         else if (connectionState == ConnectionState.Connecting)
@@ -596,6 +644,17 @@ public partial class MainWindow : Window
     private void ProcessLine(string line, bool error, Process owner)
     {
         if (host != owner || stoppingHost) return;
+        if (trial != null)
+        {
+            if (error) trial.Fail(line);
+            else
+            {
+                trial.Read(line);
+                if (line.StartsWith("Presentation: "))
+                    BenchmarkProgress.Value = trial.Windows;
+            }
+            return;
+        }
         if (line.StartsWith("Touch: "))
         {
             TouchState.Text = line[7..];
@@ -651,6 +710,7 @@ public partial class MainWindow : Window
         var dimensions = Regex.Match(line, @"Device: native_width=(\d+) native_height=(\d+)");
         if (dimensions.Success)
         {
+            temporaryModesSupported = ReadMetric(line, "temporary_modes=") == 1;
             refreshing = true;
             SelectResolution(ModeChoice.ForSize(int.Parse(dimensions.Groups[1].Value), int.Parse(dimensions.Groups[2].Value)), SelectedMode.Key);
             refreshing = false;
@@ -874,6 +934,7 @@ public partial class MainWindow : Window
         e.Cancel = true;
         if (!closeRequested && IsVisible && connectionState == ConnectionState.Streaming && !ConfirmStreamingClose()) return;
         closeRequested = true;
+        benchmarkCancellation?.Cancel();
         if (busy) return;
         busy = true;
         UpdateButtons();

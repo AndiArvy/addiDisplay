@@ -287,7 +287,8 @@ int main(int argc,char** argv){
                     if(setsockopt(client.socket,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<const char*>(&idleTimeout),sizeof(idleTimeout)))
                         throw std::runtime_error("Cannot clear authenticated TCP control idle timeout");
                 }
-                std::cout<<"Device: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight<<std::endl;
+                std::cout<<"Device: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight
+                    <<" temporary_modes="<<((hello.timestamp_us&addi::temporary_mode)?1:0)<<std::endl;
                 UINT width=requested.width,height=requested.height,fps=requested.fps;
                 if(!pattern)addi::configureDriver(requested.nativeWidth,requested.nativeHeight);
                 const auto targetMbps=imageSettings.targetMbps(width);
@@ -317,8 +318,8 @@ int main(int argc,char** argv){
                 const bool touchEnabled=bool(touch);
                 const bool feedbackEnabled=controlledTcp&&!directUsb&&(hello.timestamp_us&addi::wifi_feedback);
                 const auto features=(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0)|
-                    addi::timingFeatures(directUsb ? hello.timestamp_us :
-                        hello.timestamp_us & ~std::uint64_t(addi::pipeline_feedback),latency);
+                    (pattern && (hello.timestamp_us&addi::temporary_mode)?addi::temporary_mode:0)|
+                    addi::timingFeatures(hello.timestamp_us,latency);
                 const bool pipeline=(features&addi::pipeline_feedback)!=0;
                 auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(features?4:0));
                 addi::put(config,0,1,4);addi::put(config,4,width,4);addi::put(config,8,height,4);addi::put(config,12,fps,4);addi::put(config,16,csd.size(),4);
@@ -331,7 +332,7 @@ int main(int argc,char** argv){
                         (features&addi::render_feedback)!=0,pipeline);
                 sendPacket(client,addi::Type::config,config,session,sequence++,0);
                 const auto configured=Clock::now();
-                // Older receivers start immediately. A new USB receiver signals
+                // Older receivers start immediately. A pipeline-capable receiver signals
                 // after MediaCodec.start so HEVC data cannot pile up during setup.
                 if(pipeline){
                     while(!control->ready&&!control->stopped&&!stopping&&Clock::now()-configured<std::chrono::seconds(1))

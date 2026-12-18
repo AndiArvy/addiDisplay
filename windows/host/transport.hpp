@@ -47,7 +47,7 @@ inline std::string usbJson(const std::wstring& value){
     }
     return result+'\"';
 }
-inline std::wstring usbModel(const std::wstring& path){
+inline std::wstring usbModel(const std::wstring& path,std::wstring& serial){
     DEVPROPTYPE type=0;
     wchar_t instance[MAX_DEVICE_ID_LEN]{};
     ULONG size=sizeof(instance);
@@ -73,9 +73,20 @@ inline std::wstring usbModel(const std::wstring& path){
     auto model=product(node);
     // Composite interfaces may expose a generic function name while the USB device reports its product.
     std::wstring id=instance;
-    if(model.empty()&&(id.find(L"&MI_")!=std::wstring::npos||id.find(L"&mi_")!=std::wstring::npos)){
+    if(id.find(L"&MI_")!=std::wstring::npos||id.find(L"&mi_")!=std::wstring::npos){
         DEVINST parent=0;
-        if(CM_Get_Parent(&parent,node,0)==CR_SUCCESS)model=product(parent);
+        if(CM_Get_Parent(&parent,node,0)!=CR_SUCCESS)return model.empty()?L"Android device":model;
+        node=parent;
+        if(model.empty())model=product(node);
+    }
+    // Composite interface instance IDs usually encode the hub port. Only
+    // trust a physical USB device that Windows describes as uniquely identified.
+    ULONG flags=0,bytes=sizeof(flags);
+    if(CM_Get_DevNode_Registry_PropertyW(node,CM_DRP_CAPABILITIES,nullptr,&flags,&bytes,0)==CR_SUCCESS&&
+        (flags&CM_DEVCAP_UNIQUEID)&&CM_Get_Device_IDW(node,instance,MAX_DEVICE_ID_LEN,0)==CR_SUCCESS){
+        id=instance;
+        const auto slash=id.rfind(L'\\');
+        if(slash!=std::wstring::npos&&id.find(L'&',slash)==std::wstring::npos)serial=id.substr(slash+1);
     }
     return model.empty()?L"Android device":model;
 }
@@ -83,7 +94,9 @@ inline void listNativeUsb(){
     std::cout<<'[';bool first=true;
     for(const auto& path:addi::usb::paths(addi::usb::accessoryInterface)){
         if(!first)std::cout<<',';first=false;
-        std::cout<<"{\"Path\":"<<usbJson(path)<<",\"Name\":"<<usbJson(usbModel(path))
+        std::wstring serial;
+        auto model=usbModel(path,serial);
+        std::cout<<"{\"Path\":"<<usbJson(path)<<",\"Name\":"<<usbJson(model)<<",\"Serial\":"<<usbJson(serial)
             <<",\"Accessory\":"<<(addi::usb::accessoryPath(path)?"true":"false")<<'}';
     }
     std::cout<<']'<<std::endl;

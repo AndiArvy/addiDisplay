@@ -30,6 +30,7 @@ internal static class Program {
 
     [STAThread]
     private static int Main(string[] args){
+        if (BenchmarkFixture.IsChild) return BenchmarkFixture.Host(args);
         if (Environment.GetEnvironmentVariable("ADDIDISPLAY_SMOKE_ANDROID_INSTALL") is string installFixture && args.Length != 0)
             return RunAndroidInstallFixture(installFixture, args);
         if (args is ["version"] && Environment.GetEnvironmentVariable("ADDIDISPLAY_SMOKE_ADB") != null)
@@ -363,7 +364,10 @@ internal static class Program {
         Invoke("ProcessLine","Presentation: p95_us=16667 p99_us=16667 drops=0 lead_us=27777 latency=3 render_roundtrip_us=45200",false,owner);
         Check(Named<TextBlock>("PresentationStats").Text.Contains("Adaptive") &&
               Named<TextBlock>("PresentationStats").Text.Contains("Render round trip "+45.2.ToString("F1")+" ms"),"Show the acknowledged frame duration.");
-        Invoke("ProcessLine","Presentation: latency=3 window_us=1000000 cause=decoding queue_frames=6 host_drops=1 android_drops=5",false,owner);
+        Invoke("ProcessLine","Wi-Fi metrics: rendered_millifps=57700 bitrate_mbps=6",false,owner);
+        Invoke("ProcessLine","Presentation: latency=3 window_us=1000000 cause=decoding fresh_millifps=48200 queue_frames=6 host_drops=1 android_drops=5",false,owner);
+        Check(Named<TextBlock>("SessionSummaryText").Text.Contains("6 drops") &&
+              Named<TextBlock>("SessionSummaryText").Text.Contains(48.2.ToString("F1")), "Session report must separate fresh FPS and count both kinds of drops.");
         string usbStats = Named<TextBlock>("PresentationStats").Text;
         Check(usbStats.Contains("Likely decoder delay") && usbStats.Contains("6 frames") && usbStats.Contains("Android 5"),
               "Show the USB finding with queue and window drop evidence.");
@@ -373,6 +377,9 @@ internal static class Program {
         Invoke("ProcessLine","Presentation: latency=3 window_us=1001000 cause=copy copy_us=14760 peak_copy_us=16370",false,owner);
         Check(Named<TextBlock>("PresentationStats").Text.Contains("Likely GPU copy delay") &&
               Named<TextBlock>("PresentationStats").Text.Contains(14.76.ToString("F1")),"Show GPU copy timing.");
+        Check(Named<TextBlock>("StreamAdvice").Text.Contains("GPU copy"), "Show actionable copy advice.");
+        Invoke("ProcessLine","Presentation: latency=0 window_us=1001000 cause=ok thermal=3",false,owner);
+        Check(Named<TextBlock>("StreamAdvice").Text.Contains("temperature"), "Show thermal warnings even with steady delivery.");
         Invoke("ProcessLine","Presentation: latency=0 window_us=1001000 cause=idle",false,owner);
         Check(Named<TextBlock>("PresentationStats").Text.Contains("Eco idle") &&
               !Named<TextBlock>("PresentationStats").Text.Contains("Likely"),"Clear the previous finding on idle.");
@@ -383,6 +390,7 @@ internal static class Program {
             Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F0")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),
             "The Wi-Fi dashboard must display Android callback FPS and the updated target");
         Invoke("ResetMetrics");
+        Check(Equals(Named<Expander>("SessionSummary").Header,"Previous session report"), "Keep the report after disconnect.");
         Check(Named<TextBlock>("AndroidRenderFps").Text=="—" && Named<StackPanel>("AndroidFpsMetric").Visibility == Visibility.Collapsed,
             "Reconnect must clear Android callback FPS");
         Invoke("ShowWifiWaiting",false);Invoke("UpdateButtons");
@@ -394,6 +402,10 @@ internal static class Program {
         Check(Named<StackPanel>("WifiCard").Visibility==Visibility.Collapsed,"Wi-Fi controls must hide in USB modes");
         Invoke("RestoreProfile","adb");
         Check(adaptive.Visibility==Visibility.Collapsed && adaptive.IsChecked==false,"Adaptive bitrate must be limited to Wi-Fi");
+        BenchmarkFixture.Verify(window, output, Capture);
+        Named<ListBox>("Transport").SelectedIndex=1;
+        Invoke("RestoreProfile","adb");
+        State("Waiting");
         VerifyIdleDiscovery(window, output);
         VerifyAndroidInstaller(window, output);
         VerifyStreamingClose(output);

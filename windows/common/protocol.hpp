@@ -17,6 +17,7 @@ constexpr std::uint32_t stream_metrics = 4;
 constexpr std::uint32_t latency_fast = 8, latency_smooth = 16;
 constexpr std::uint32_t render_feedback = 32, latency_adaptive = 64;
 constexpr std::uint32_t pipeline_feedback = 128;
+constexpr std::uint32_t temporary_mode = 256;
 inline std::uint32_t timingFeatures(std::uint64_t hello, std::uint32_t preset) {
     if (!(hello & stream_metrics)) return 0;
     if (hello & render_feedback) return stream_metrics | render_feedback | preset |

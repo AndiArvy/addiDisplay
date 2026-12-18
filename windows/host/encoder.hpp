@@ -46,6 +46,7 @@ private:
         bool eventRegistered=false,occupied=false;
         UINT64 timestamp=0;
         bool fresh=false;
+        UINT64 imageVersion=0;
         Clock::time_point submitted;
         Timings timings;
     };
@@ -57,7 +58,7 @@ private:
     bool initialized_=false,asynchronous_=false,closing_=false;
     HANDLE eosEvent_=nullptr;
     bool eosRegistered_=false;
-    UINT64 submittedCount_=0;
+    UINT64 submittedCount_=0,imageVersion_=0;
     std::array<Slot,4> slots_;
     UINT slotCount_=1;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> latest_;
@@ -80,16 +81,23 @@ private:
                 throw std::runtime_error("Capture dimensions/format changed; reconnect required");
             context_->CopyResource(latest_.Get(),source);
         }
-        context_->CopyResource(slot.texture.Get(),latest_.Get());
-        context_->End(slot.copied.Get());context_->Flush();
-        // Complete the GPU copy before the caller releases a WGC pool frame.
-        // Only this submission thread uses the application's immediate context.
-        while(true){
-            auto hr=context_->GetData(slot.copied.Get(),nullptr,0,D3D11_ASYNC_GETDATA_DONOTFLUSH);
-            if(hr==S_OK)break;
-            if(FAILED(hr))throw std::runtime_error("Capture GPU copy failed");
-            if(Clock::now()-slot.submitted>std::chrono::seconds(2))throw std::runtime_error("Capture GPU copy timed out");
-            SwitchToThread();
+        // A free slot is already unmapped. Reuse its pixels only for an
+        // unchanged desktop. Pattern draws and serial probes can write latest_
+        // directly, without supplying a capture texture.
+        if(source||fresh||first||!worker_.joinable())++imageVersion_;
+        if(!imageVersion_||slot.imageVersion!=imageVersion_){
+            context_->CopyResource(slot.texture.Get(),latest_.Get());
+            context_->End(slot.copied.Get());context_->Flush();
+            // Complete the GPU copy before the caller releases a WGC pool frame.
+            // Only this submission thread uses the application's immediate context.
+            while(true){
+                auto hr=context_->GetData(slot.copied.Get(),nullptr,0,D3D11_ASYNC_GETDATA_DONOTFLUSH);
+                if(hr==S_OK)break;
+                if(FAILED(hr))throw std::runtime_error("Capture GPU copy failed");
+                if(Clock::now()-slot.submitted>std::chrono::seconds(2))throw std::runtime_error("Capture GPU copy timed out");
+                SwitchToThread();
+            }
+            slot.imageVersion=imageVersion_;
         }
         slot.timings.copyMs=lap();
         NV_ENC_MAP_INPUT_RESOURCE map{};map.version=NV_ENC_MAP_INPUT_RESOURCE_VER;map.registeredResource=slot.registered;

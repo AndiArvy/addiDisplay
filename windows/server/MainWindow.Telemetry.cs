@@ -10,6 +10,9 @@ public partial class MainWindow
     private long telemetryStart = Stopwatch.GetTimestamp();
     private double? telemetryClockOffset;
     private long? lastRenderedSample;
+    private double? lastRenderRate;
+    private double activeSeconds, renderedFrames, freshFrames, peakGap, longIntervals, totalDrops;
+    private int activeWindows;
 
     private void UpdateStreamMetrics(string line)
     {
@@ -48,7 +51,12 @@ public partial class MainWindow
             $"Frame p95 / p99   {Milliseconds("p95_us=")} / {Milliseconds("p99_us=")} ms\n" +
             $"Android drops {DisplayMetric(ReadMetric(line, "drops="), "F0")}\n" +
             $"Render round trip {Milliseconds("render_roundtrip_us=")} ms";
-        if (ReadMetric(line, "window_us=") is not > 0) return;
+        if (ReadMetric(line, "window_us=") is not > 0)
+        {
+            StreamAdvice.Text = "Update the receiver for stage diagnostics and benchmarking.";
+            return;
+        }
+        pipelineAvailable = true;
 
         var cause = line.Split(' ').FirstOrDefault(field => field.StartsWith("cause=", StringComparison.Ordinal));
         string finding = cause switch
@@ -62,16 +70,19 @@ public partial class MainWindow
             "cause=capture" => "Likely capture delay",
             "cause=copy" => "Likely GPU copy delay",
             "cause=encoding" => "Likely encoder delay",
-            "cause=transport" => "Likely USB delay",
+            "cause=transport" => $"Likely {ConnectionMethodLabel} delay",
             "cause=decoding" => "Likely decoder delay",
             "cause=presentation" => "Likely presentation delay",
             _ => "Cause unknown"
         };
+        StreamAdvice.Text = Advice(cause, finding, line);
+        UpdateSessionReport(line, cause);
+        lastRenderRate = null;
         string Number(string key) => DisplayMetric(ReadMetric(line, key), "F0");
         string Scaled(string key) => DisplayMetric(ReadMetric(line, key) / 1000, "F1");
         PresentationStats.Text +=
             $"\nFirst render {Milliseconds("first_render_us=")} ms   ·   Decoder setup {Milliseconds("decoder_start_us=")} ms\n" +
-            $"\nUSB Accessory   ·   {finding}\n" +
+            $"\n{ConnectionMethodLabel}   ·   {finding}\n" +
             $"Fresh / sent {Scaled("fresh_millifps=")} / {Scaled("sent_millifps=")} FPS\n" +
             $"GPU copy mean / peak {Scaled("copy_us=")} / {Scaled("peak_copy_us=")} ms\n" +
             $"Peak encode / send {Scaled("peak_encode_us=")} / {Scaled("peak_send_us=")} ms\n" +
@@ -81,7 +92,29 @@ public partial class MainWindow
             $"New drops   PC {Number("host_drops=")}   ·   Android {Number("android_drops=")}";
     }
 
-    private static double? ReadMetric(string line, string key)
+    private void UpdateSessionReport(string line, string? cause)
+    {
+        // Weight rates by their observation periods. Exclude idle and startup
+        // windows rather than treating desktop repeats as captured motion.
+        if (cause is null or "cause=idle" or "cause=static" or "cause=startup" ||
+            ReadMetric(line, "window_us=") / 1_000_000 is not double seconds ||
+            ReadMetric(line, "fresh_millifps=") is not double fresh || lastRenderRate is not double rendered)
+            return;
+        activeSeconds += seconds;
+        renderedFrames += rendered * seconds;
+        freshFrames += fresh / 1000 * seconds;
+        peakGap = Math.Max(peakGap, ReadMetric(line, "max_gap_us=").GetValueOrDefault() / 1000);
+        longIntervals += ReadMetric(line, "new_missed=").GetValueOrDefault();
+        totalDrops += ReadMetric(line, "host_drops=").GetValueOrDefault() + ReadMetric(line, "android_drops=").GetValueOrDefault();
+        SessionSummary.Visibility = System.Windows.Visibility.Visible;
+        SessionSummary.Header = "Session report";
+        SessionSummaryText.Text = $"{ConnectionMethodLabel} · {streamingSize} · target {activeFps} FPS\n" +
+            $"{++activeWindows} active reports · {activeSeconds:F1} s sampled\n" +
+            $"Average fresh / rendered · {freshFrames / activeSeconds:F1} / {renderedFrames / activeSeconds:F1} FPS\n" +
+            $"Longest gap {peakGap:F1} ms · {longIntervals:F0} long intervals · {totalDrops:F0} drops";
+    }
+
+    internal static double? ReadMetric(string line, string key)
     {
         int marker = line.IndexOf(" " + key, StringComparison.Ordinal);
         if (marker < 0) return null;
@@ -109,6 +142,9 @@ public partial class MainWindow
         UpdateRenderedFps(null);
         TargetFps.Text = "Target — FPS";
         EncodeLatency.Text = VideoMbps.Text = "—";
+        if (activeWindows > 0) SessionSummary.Header = "Previous session report";
+        activeWindows = 0;
+        activeSeconds = renderedFrames = freshFrames = peakGap = longIntervals = totalDrops = 0;
         telemetryStart = Stopwatch.GetTimestamp();
         telemetryClockOffset = null;
         FpsGraph.Clear();
@@ -121,8 +157,13 @@ public partial class MainWindow
 
     private void UpdateRenderedFps(double? fps)
     {
+        lastRenderRate = fps;
         lastRenderedSample = fps.HasValue ? Environment.TickCount64 : null;
-        if (!fps.HasValue) PresentationStats.Text = "";
+        if (!fps.HasValue)
+        {
+            pipelineAvailable = false;
+            PresentationStats.Text = StreamAdvice.Text = "";
+        }
         AndroidRenderFps.Text = DisplayMetric(fps, "F0");
         AndroidFpsMetric.Visibility = fps.HasValue ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         ActualFps.FontSize = fps.HasValue ? 26 : 36;
