@@ -90,6 +90,19 @@ internal static class Program {
         var apply = Named<StackPanel>("PendingChanges");
         Color ColorOf(Brush brush) => ((SolidColorBrush)brush).Color;
         Color Palette(string name) => ColorOf((Brush)window.FindResource(name));
+        void VerifyContrast()
+        {
+            double Luminance(Color c) => .2126 * c.ScR + .7152 * c.ScG + .0722 * c.ScB;
+            foreach (var (text, fill) in new[] {
+                ("Ink","Background"), ("Ink","Card"), ("Muted","Sidebar"), ("Muted","ControlBg"),
+                ("Muted","SelectedBg"), ("Accent","SelectedBg"), ("Success","Card"), ("Warning","Card"),
+                ("Error","Card"), ("Error","DangerFill"), ("OnAccent","PrimaryFill"), ("OnAccent","PrimaryHover") })
+            {
+                var a = Luminance(Palette(text));
+                var b = Luminance(Palette(fill));
+                Check((Math.Max(a,b)+.05)/(Math.Min(a,b)+.05) >= 4.5, $"Low text contrast for {text} on {fill}");
+            }
+        }
         var themeChoices = theme.ContextMenu.Items.Cast<MenuItem>().ToDictionary(item=>(string)item.Tag);
         void ChooseTheme(string preference) => themeChoices[preference].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Invoke("SetTheme", "dark", false);
@@ -252,9 +265,23 @@ internal static class Program {
         Check(Grid.GetColumn(Named<Border>("PerformanceCard"))==0 && Grid.GetRow(Named<Border>("PerformanceCard"))==1 &&
             Named<TextBlock>("ThemeLabel").Visibility==Visibility.Collapsed && theme.ActualWidth>30 && Named<Button>("ArrangeDisplaysButton").ActualWidth>100,
             "Compact layouts must stack the cards and keep the theme button available");
-        Named<RadioButton>("SettingsNav").IsChecked = true;
+        Invoke("NavigateShortcut", System.Windows.Input.Key.D2);
         Capture("settings-light", 1060, 830);
-        Named<RadioButton>("DashboardNav").IsChecked = true;
+        VerifyContrast();
+        var options = Named<ListBox>("ThemeOptions");
+        Check(Named<RadioButton>("SettingsNav").IsChecked == true && Equals(options.SelectedValue, "light"),
+            "Ctrl+2 must lead to Settings with the sidebar's current theme.");
+        options.SelectedIndex = 1;
+        VerifyContrast();
+        Check(themeChoices["dark"].IsChecked && ColorOf(window.Background)==Palette("Background") &&
+            ColorOf(theme.ContextMenu.Background)==Palette("Card") &&
+            ColorOf(Named<CheckBox>("Startup").Foreground)==Palette("Ink") &&
+            File.ReadAllText(Path.Combine(output,"fixture-settings.json")).Contains("\"Theme\":\"dark\""),
+            "Settings must save the theme and recolor controls and menus immediately.");
+        options.SelectedIndex = 0;
+        Check(themeChoices["light"].IsChecked, "Switching back to light must update the sidebar.");
+        Invoke("NavigateShortcut", System.Windows.Input.Key.D1);
+        Check(Named<RadioButton>("DashboardNav").IsChecked == true, "Ctrl+1 must return to Dashboard.");
         ChooseTheme("system");
         var windowsLight = (bool)typeof(MainWindow).GetMethod("SystemPrefersLight", BindingFlags.NonPublic|BindingFlags.Static)!.Invoke(null, null)!;
         Check(themeChoices["system"].IsChecked && !themeChoices["light"].IsChecked && File.ReadAllText(Path.Combine(output,"fixture-settings.json")).Contains("\"Theme\":\"system\"") &&
@@ -307,7 +334,17 @@ internal static class Program {
             "The dashboard must show the active fallback encoder and the reason for fallback.");
         foreach(var scale in new[]{1.0,1.25,1.5,2.0})Capture($"dashboard-scale-{scale:0.00}",1060,830,scale);
         Capture("dashboard-compact",640,600);Capture("dashboard-minimum",640,520);Capture("dashboard-wide",1600,900);
-        foreach(var page in new[]{"Settings","Diagnostics","About"}){Named<RadioButton>(page+"Nav").IsChecked=true;Check(Named<StackPanel>(page+"Page").Visibility==Visibility.Visible,"Navigation must show "+page);Capture(page.ToLowerInvariant(),1060,830);Capture(page.ToLowerInvariant()+"-compact",640,600);}
+        foreach (var (page, key) in new[] { ("Settings", System.Windows.Input.Key.D2),
+            ("Diagnostics", System.Windows.Input.Key.D3), ("About", System.Windows.Input.Key.D4) })
+        {
+            Invoke("NavigateShortcut", key);
+            Check(Named<StackPanel>(page+"Page").Visibility==Visibility.Visible,"Navigation must show "+page);
+            Capture(page.ToLowerInvariant(),1060,830);
+            Capture(page.ToLowerInvariant()+"-compact",640,600);
+            ChooseTheme("light");
+            Capture(page.ToLowerInvariant()+"-light-compact",640,520,2);
+            ChooseTheme("dark");
+        }
         var developer = Named<Button>("DeveloperProfileButton");
         var sponsor = Named<Button>("SponsorButton");
         Check(developer.Visibility == Visibility.Visible && developer.ActualWidth > 0 &&

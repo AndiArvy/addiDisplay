@@ -32,6 +32,12 @@ public partial class MainWindow
 
     private void ThemeChoice_Click(object sender, RoutedEventArgs e) => SetTheme((string)((MenuItem)sender).Tag, persist: true);
 
+    private void ThemeOptions_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (ThemeOptions.SelectedValue is string value && value != themePreference)
+            SetTheme(value, persist: true);
+    }
+
     private void SetTheme(string? preference, bool persist = false)
     {
         themePreference = preference is "light" or "system" ? preference : "dark";
@@ -39,7 +45,7 @@ public partial class MainWindow
         if (persist && settings.Theme != themePreference)
         {
             settings = settings with { Theme = themePreference };
-            SaveSettings();
+            if (!SaveSettings()) ShowToast("Could not save the theme for next time.", error: true);
         }
     }
 
@@ -60,7 +66,14 @@ public partial class MainWindow
         var menuResources = ThemeButton.ContextMenu.Resources.MergedDictionaries;
         if (menuResources.Count == 0) menuResources.Add(dictionaries[0]);
         else if (menuResources[0] != dictionaries[0]) menuResources[0] = dictionaries[0];
+        foreach (Window dialog in OwnedWindows)
+        {
+            if (dialog.Resources.MergedDictionaries.Count == 0) continue;
+            dialog.Resources.MergedDictionaries[0] = dictionaries[0];
+            ApplyCaption(dialog);
+        }
 
+        ThemeOptions.SelectedValue = themePreference;
         ThemeLabel.Text = themePreference switch { "light" => "Light", "system" => "System", _ => "Dark" };
         string icon = themePreference switch { "light" => "SunIcon", "system" => "SystemThemeIcon", _ => "MoonIcon" };
         ThemeIcon.Data = (Geometry)FindResource(icon);

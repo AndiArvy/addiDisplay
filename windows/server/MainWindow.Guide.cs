@@ -19,6 +19,8 @@ public partial class MainWindow
             "Success" => "\uE73E", "Warning" => "\uE7BA", "Error" => "\uEA39", _ => "\uE946"
         };
 
+        public bool ShowInstructions => Tone is "Error" or "Warning";
+
         public string Tone => State switch
         {
             "ready" => "Success",
@@ -90,6 +92,18 @@ public partial class MainWindow
             case "displayDriver":
             case "usbDriver":
                 SettingsNav.IsChecked = true;
+                FrameworkElement target = key switch
+                {
+                    "client" => ShowApkButton,
+                    "displayDriver" => InstallDriverButton,
+                    _ => UsbServerToggle
+                };
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (SettingsPage.Visibility != Visibility.Visible) return;
+                    target.BringIntoView();
+                    target.Focus();
+                }, System.Windows.Threading.DispatcherPriority.Loaded);
                 break;
             case "adbAvailability":
                 OpenLink("https://developer.android.com/tools/releases/platform-tools");
@@ -417,7 +431,7 @@ public partial class MainWindow
         var preview = CreateConfirmationWindow("Preview support report", 530);
         var body = new StackPanel { Margin = new Thickness(20) };
         body.Children.Add(new TextBox { Text = json, IsReadOnly = true, Height = 320, AcceptsReturn = true,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto });
+            TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var save = new Button { Content = "Save locally…", Margin = new Thickness(0, 12, 0, 0) };
         save.Click += (_, _) => preview.DialogResult = true;
         body.Children.Add(save);

@@ -115,18 +115,18 @@
       </Border>
       <TextBlock x:Name="BrandName" Text="addiDisplay" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="9,0,0,0"/>
      </StackPanel>
-     <RadioButton x:Name="DashboardNav" GroupName="Page" Tag="Dashboard" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="Dashboard" AutomationProperties.Name="Dashboard">
+     <RadioButton x:Name="DashboardNav" GroupName="Page" Tag="Dashboard" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="Dashboard (Ctrl+1)" AutomationProperties.AcceleratorKey="Ctrl+1" AutomationProperties.Name="Dashboard">
       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" Style="{StaticResource NavGlyph}"/><TextBlock x:Name="DashboardLabel" Text="Dashboard" Style="{StaticResource NavLabel}"/></StackPanel>
      </RadioButton>
-     <RadioButton x:Name="SettingsNav" GroupName="Page" Tag="Settings" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="Settings" AutomationProperties.Name="Settings">
+     <RadioButton x:Name="SettingsNav" GroupName="Page" Tag="Settings" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="Settings (Ctrl+2)" AutomationProperties.AcceleratorKey="Ctrl+2" AutomationProperties.Name="Settings">
       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" Style="{StaticResource NavGlyph}"/><TextBlock x:Name="SettingsLabel" Text="Settings" Style="{StaticResource NavLabel}"/></StackPanel>
      </RadioButton>
-     <RadioButton x:Name="DiagnosticsNav" GroupName="Page" Tag="Diagnostics" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="Diagnostics" AutomationProperties.Name="Diagnostics">
+     <RadioButton x:Name="DiagnosticsNav" GroupName="Page" Tag="Diagnostics" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="Diagnostics (Ctrl+3)" AutomationProperties.AcceleratorKey="Ctrl+3" AutomationProperties.Name="Diagnostics">
       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" Style="{StaticResource NavGlyph}"/><TextBlock x:Name="DiagnosticsLabel" Text="Diagnostics" Style="{StaticResource NavLabel}"/></StackPanel>
      </RadioButton>
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom">
-     <RadioButton x:Name="AboutNav" GroupName="Page" Tag="About" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="About addiDisplay" AutomationProperties.Name="About addiDisplay">
+     <RadioButton x:Name="AboutNav" GroupName="Page" Tag="About" Style="{StaticResource Navigation}" Checked="Navigation_Checked" ToolTip="About addiDisplay (Ctrl+4)" AutomationProperties.AcceleratorKey="Ctrl+4" AutomationProperties.Name="About addiDisplay">
       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE946;" Style="{StaticResource NavGlyph}"/><TextBlock x:Name="AboutLabel" Text="About" Style="{StaticResource NavLabel}"/></StackPanel>
      </RadioButton>
      <Button x:Name="ThemeButton" Click="ThemeButton_Click" Style="{StaticResource SideButton}" AutomationProperties.Name="Choose theme">
@@ -261,7 +261,7 @@
          <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <StackPanel>
          <TextBlock Text="Display settings" Style="{StaticResource SectionTitle}"/>
-         <Label Content="_Quick Preset" Target="{Binding ElementName=QuickPreset}" Style="{StaticResource FieldLabel}"/>
+         <Label Content="Quick _Preset" Target="{Binding ElementName=QuickPreset}" Style="{StaticResource FieldLabel}"/>
          <ComboBox x:Name="QuickPreset" SelectionChanged="PresetChanged" AutomationProperties.Name="Quick Preset"/>
          <TextBlock x:Name="PresetHint" Style="{StaticResource Description}" Margin="0,4,0,8" AutomationProperties.LiveSetting="Polite"/>
          <Grid>
@@ -450,14 +450,41 @@
       <TextBlock x:Name="SettingsFeedback" Style="{StaticResource Description}" Visibility="Collapsed" Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
       <Border Style="{StaticResource CardStyle}">
        <StackPanel>
-        <TextBlock Text="Connection" Style="{StaticResource SectionTitle}"/>
+        <TextBlock Text="Appearance and startup" Style="{StaticResource SectionTitle}"/>
+        <Label Content="_Theme" Target="{Binding ElementName=ThemeOptions}" Style="{StaticResource FieldLabel}"/>
+        <ListBox x:Name="ThemeOptions" SelectionChanged="ThemeOptions_Changed" AutomationProperties.Name="Theme"
+                 Style="{StaticResource TransportSelector}" Width="360" HorizontalAlignment="Left" Margin="0,0,0,14"
+                 ItemContainerStyle="{StaticResource ConnectionOption}" SelectedValuePath="Tag" ItemTemplate="{x:Null}">
+         <ListBoxItem Content="Light" Tag="light"/>
+         <ListBoxItem Content="Dark" Tag="dark"/>
+         <ListBoxItem Content="System" Tag="system" ToolTip="Follow Windows app colors"/>
+        </ListBox>
         <CheckBox x:Name="Startup" Content="Start addiDisplay when I sign in" Click="Startup_Click" Margin="0,0,0,8"/>
         <CheckBox x:Name="AutoTray" Content="Minimize to tray after the first rendered frame" Click="AutoTray_Click" Margin="0,0,0,8"/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource CardStyle}" x:Name="AndroidSetupCard">
+       <StackPanel>
+        <TextBlock Text="Android setup" Style="{StaticResource SectionTitle}"/>
         <WrapPanel>
          <Button Content="Recheck compatibility" Click="Compatibility_Click" Margin="0,0,8,6"/>
-         <Button Content="Show Android APK" Click="ShowApk_Click" Margin="0,0,0,6"/>
+         <Button x:Name="ShowApkButton" Content="Show Android APK" Click="ShowApk_Click" Margin="0,0,0,6"/>
         </WrapPanel>
         <TextBlock Text="Copy the APK to Android 12 or later and open it on the device. USB Accessory works without USB debugging. ADB installation is optional." Style="{StaticResource Description}" Margin="0,0,0,12"/>
+        <HeaderedContentControl Style="{StaticResource SettingRow}">
+         <HeaderedContentControl.Header>
+          <StackPanel>
+           <TextBlock Text="Install or update Android app" FontWeight="SemiBold"/>
+           <TextBlock Text="Install the bundled APK using an Android device with authorized USB debugging." Style="{StaticResource Description}" Margin="0,4,0,0"/>
+          </StackPanel>
+         </HeaderedContentControl.Header>
+         <Button x:Name="InstallAndroidButton" Content="Install via ADB" Click="InstallAndroid_Click" ToolTipService.ShowOnDisabled="True"/>
+        </HeaderedContentControl>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource CardStyle}">
+       <StackPanel>
+        <TextBlock Text="USB connection" Style="{StaticResource SectionTitle}"/>
         <HeaderedContentControl Style="{StaticResource SettingRow}">
          <HeaderedContentControl.Header>
           <StackPanel>
@@ -484,15 +511,11 @@
         <Expander Header="USB compatibility and file transfer" Margin="0,0,0,12">
          <TextBlock Text="The package includes startup bindings for supported POCO/Xiaomi and Vivo T1 Pro 5G devices. If prompted on Android, choose File transfer before repairing. To restore normal file transfer, disable the service and reconnect the cable." Style="{StaticResource Description}" Margin="0"/>
         </Expander>
-        <HeaderedContentControl Style="{StaticResource SettingRow}">
-         <HeaderedContentControl.Header>
-          <StackPanel>
-           <TextBlock Text="Install or update Android app" FontWeight="SemiBold"/>
-           <TextBlock Text="Install the bundled APK using an Android device with authorized USB debugging." Style="{StaticResource Description}" Margin="0,4,0,0"/>
-          </StackPanel>
-         </HeaderedContentControl.Header>
-         <Button x:Name="InstallAndroidButton" Content="Install via ADB" Click="InstallAndroid_Click" ToolTipService.ShowOnDisabled="True"/>
-        </HeaderedContentControl>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource CardStyle}">
+       <StackPanel>
+        <TextBlock Text="Wi-Fi · Experimental" Style="{StaticResource SectionTitle}"/>
         <HeaderedContentControl Style="{StaticResource SettingRow}">
          <HeaderedContentControl.Header>
           <StackPanel>
@@ -585,30 +608,29 @@
                  AutomationProperties.Name="Diagnostic connection method" Style="{StaticResource TransportSelector}"/>
         <WrapPanel Margin="0,12,0,0">
          <Button x:Name="RunGuide" Content="Run checks" Click="RunGuide_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
-         <Button x:Name="GuideSetup" Content="Go to connection setup" Click="OpenGuideConnection_Click" ToolTipService.ShowOnDisabled="True" Margin="0,0,0,8"/>
+         <Button x:Name="GuideSetup" Content="Open Dashboard" Click="OpenGuideConnection_Click" ToolTipService.ShowOnDisabled="True" Margin="0,0,0,8"/>
         </WrapPanel>
         <TextBlock x:Name="GuideSummary" Text="Run checks to see the status of Windows components and the selected connection." Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock x:Name="GuideTime" Style="{StaticResource Description}" Margin="0,4,0,0" Visibility="Collapsed"/>
         <ItemsControl x:Name="GuideResults" Margin="0,8,0,0">
          <ItemsControl.ItemTemplate><DataTemplate>
-          <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,4">
-           <Expander>
+          <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,8">
+           <Expander IsExpanded="{Binding ShowInstructions, Mode=OneTime}" AutomationProperties.Name="{Binding Title}">
             <Expander.Header>
              <DockPanel>
-              <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" Width="20" VerticalAlignment="Center">
-               <TextBlock.Style>
-                <Style TargetType="TextBlock">
-                 <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-                 <Style.Triggers>
-                  <DataTrigger Binding="{Binding Tone}" Value="Success"><Setter Property="Foreground" Value="{DynamicResource Success}"/></DataTrigger>
-                  <DataTrigger Binding="{Binding Tone}" Value="Warning"><Setter Property="Foreground" Value="{DynamicResource Warning}"/></DataTrigger>
-                  <DataTrigger Binding="{Binding Tone}" Value="Error"><Setter Property="Foreground" Value="{DynamicResource Error}"/></DataTrigger>
-                 </Style.Triggers>
-                </Style>
-               </TextBlock.Style>
-              </TextBlock>
+              <DockPanel.Resources>
+               <Style x:Key="CheckTone" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+                <Style.Triggers>
+                 <DataTrigger Binding="{Binding Tone}" Value="Success"><Setter Property="Foreground" Value="{DynamicResource Success}"/></DataTrigger>
+                 <DataTrigger Binding="{Binding Tone}" Value="Warning"><Setter Property="Foreground" Value="{DynamicResource Warning}"/></DataTrigger>
+                 <DataTrigger Binding="{Binding Tone}" Value="Error"><Setter Property="Foreground" Value="{DynamicResource Error}"/></DataTrigger>
+                </Style.Triggers>
+               </Style>
+              </DockPanel.Resources>
+              <TextBlock DockPanel.Dock="Left" Style="{StaticResource CheckTone}" Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" Width="20" VerticalAlignment="Center"/>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Style="{StaticResource CheckTone}"/>
               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,8,0"/>
-              <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Muted}"/>
              </DockPanel>
             </Expander.Header>
             <StackPanel Margin="20,0,0,4">
@@ -650,7 +672,8 @@
        <TextBlock x:Name="AboutVersion" Style="{StaticResource Description}"/>
        <TextBlock Text="addiDisplay by AndiArvy" TextWrapping="Wrap"/>
        <TextBlock Text="Extend your Windows desktop to Android over USB or encrypted local Wi-Fi." Margin="0,20,0,0"/>
-       <TextBlock Text="Enable touch input in Windows Settings. The FPS overlay can be enabled in Android Settings." Style="{StaticResource Description}"/>
+       <TextBlock Text="Enable touch input on the Dashboard. Turn on the FPS overlay in Android Settings." Style="{StaticResource Description}"/>
+       <TextBlock Text="Use Ctrl+1 for Dashboard, Ctrl+2 for Settings, Ctrl+3 for Diagnostics and Ctrl+4 for About." Style="{StaticResource Description}" Margin="0,16,0,0"/>
        <TextBlock Text="Minimize to the system tray to keep streaming. Closing during a stream asks what to do." Style="{StaticResource Description}" Margin="0,16,0,0"/>
       </StackPanel></Border>
       <Border Style="{StaticResource CardStyle}"><StackPanel>

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media.Animation;
 using Shape = System.Windows.Shapes.Shape;
 
@@ -360,6 +361,26 @@ public partial class MainWindow {
         SetEncoderFallback("");
         adaptiveEncoding=false;
     }
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (!e.Handled && Keyboard.Modifiers == ModifierKeys.Control)
+            e.Handled = NavigateShortcut(e.Key);
+    }
+
+    private bool NavigateShortcut(Key key)
+    {
+        var page = key switch
+        {
+            Key.D1 => DashboardNav, Key.D2 => SettingsNav,
+            Key.D3 => DiagnosticsNav, Key.D4 => AboutNav, _ => null
+        };
+        if (page == null) return false;
+        page.IsChecked = true;
+        page.Focus();
+        return true;
+    }
+
     private void Navigation_Checked(object sender, RoutedEventArgs e)
     {
         if (Status == null) return;
