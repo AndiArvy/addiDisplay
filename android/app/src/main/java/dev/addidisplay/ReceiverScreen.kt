@@ -83,6 +83,10 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     private var decoderChecked = false
 
     private lateinit var homePanel: LinearLayout
+    private lateinit var homeOptions: LinearLayout
+    private lateinit var homeConnection: LinearLayout
+    private lateinit var methodHint: TextView
+    private lateinit var homeProfile: Button
     private lateinit var homePage: ScrollView
     private lateinit var settingsPage: LinearLayout
     private lateinit var settingsStatus: TextView
@@ -94,7 +98,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     private lateinit var railScroll: ScrollView
     private lateinit var helpPage: ScrollView
     private lateinit var helpPanel: LinearLayout
-    private lateinit var helpSummary: TextView
+    private lateinit var helpSteps: List<TextView>
     private lateinit var helpDecoder: TextView
     private lateinit var technical: TextView
     private lateinit var controlsLayer: FrameLayout
@@ -116,7 +120,9 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     private lateinit var resolution: Spinner
     private lateinit var frameRate: Spinner
     private lateinit var applyButton: Button
+    private lateinit var discardButton: Button
     private lateinit var displayFeedback: TextView
+    private var savedMessage = ""
     private lateinit var fpsOverlay: TextView
     private lateinit var overlayChoices: RadioGroup
     private lateinit var controlPreview: ImageButton
@@ -176,10 +182,11 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         brand.addView(iconButton(R.drawable.ic_settings, "Open settings").apply {
             setOnClickListener { openSettings(Category.DISPLAY) }
         }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        homePanel.add(brand)
-        homePanel.add(heading("Extend your workspace", 24f), top = 16)
-        homePanel.add(text("Use this device as a second display for your PC.", 14f, secondary = true), top = 4)
-        val connection = card(12, elevated = true)
+        homeOptions = column()
+        homePanel.add(homeOptions)
+        homeOptions.add(brand)
+        homeOptions.add(heading("Connect to your PC", 21f), top = 20, bottom = 10)
+        homeConnection = card(16, elevated = true)
         val connectionHeading = row()
         linkTitle = heading(phase.label, 16f).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         linkTitle.themed { paintLinkTitle() }
@@ -189,11 +196,10 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             visibility = View.GONE
         }.themed { indeterminateTintList = ColorStateList.valueOf(palette.accent) }
         connectionHeading.addView(inProgress, LinearLayout.LayoutParams(dp(20), dp(20)))
-        connection.add(connectionHeading)
+        homeConnection.add(connectionHeading)
         status = text("", 14f, secondary = true).apply { tag = "connectionStatus" }
-        connection.add(status, top = 4)
-        homePanel.add(connection, top = 16)
-        homePanel.add(heading("Connection method", 14f), top = 16, bottom = 8)
+        homeConnection.add(status, top = 4)
+        homePanel.add(homeConnection, top = 16)
         methodChoices = segments("Connection method", Transport.entries.map { Triple(it.optionId, it.label, it.icon) }).apply {
             tag = "connectionMethods"
             check(method.optionId)
@@ -201,17 +207,25 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
                 Transport.entries.firstOrNull { it.optionId == id && it != method }?.let(activity::selectTransport)
             }
         }
-        homePanel.add(methodChoices)
-        homePanel.add(makeWifi())
+        homeOptions.add(methodChoices)
+        methodHint = text("", 13f, secondary = true).apply { tag = "connectionHint" }
+        homeOptions.add(methodHint, top = 8)
         resumeButton = button("Retry connection", DisplayUi.Action.PRIMARY).apply { setOnClickListener { activity.resumeConnection() } }
         pauseButton = button("Cancel connection").apply {
             setOnClickListener {
                 if (phase == ConnectionPhase.DISCOVERING) activity.cancelWifiSearch() else activity.pauseConnection()
             }
         }
-        homePanel.add(resumeButton, top = 8)
-        homePanel.add(pauseButton, top = 8)
-        homePanel.add(button("Need help?", DisplayUi.Action.QUIET).apply { setOnClickListener { openHelp() } }, top = 4)
+        homeConnection.add(resumeButton, top = 12)
+        homeConnection.add(pauseButton, top = 8)
+        homeConnection.add(makeWifi())
+        homeConnection.add(button("Connection guide", DisplayUi.Action.QUIET).apply {
+            setOnClickListener { openHelp() }
+        }, top = 4)
+        homeProfile = button(activity.getString(R.string.display_profile, profile.label)).apply {
+            setOnClickListener { openSettings(Category.DISPLAY) }
+        }
+        homePanel.add(homeProfile, top = 12)
         return centeredScroll(homePanel)
     }
 
@@ -308,6 +322,15 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             }
         }
         add(applyButton, top = 8)
+        discardButton = button("Discard changes", DisplayUi.Action.QUIET).apply {
+            tag = "discardDisplay"
+            setOnClickListener {
+                latency.setSelection((latencyOverride?.ordinal ?: -1) + 1)
+                updateProfile(profile, follow = true)
+                displayFeedback("")
+            }
+        }
+        add(discardButton, top = 4)
         addView(divider())
         add(settingSwitch("Keep screen awake", keepScreenAwake) { checked ->
             keepScreenAwake = checked
@@ -390,7 +413,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
                                         unit: String, onChanged: (Int) -> Unit) = column().apply {
         val labels = row()
         labels.addView(heading(label, 15f), LinearLayout.LayoutParams(0, -2, 1f))
-        val value = text("$initial$unit", 14f, secondary = true)
+        val value = text(activity.getString(R.string.slider_value, initial, unit), 14f, secondary = true)
         labels.addView(value)
         add(labels)
         addView(SeekBar(activity).apply {
@@ -400,7 +423,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             contentDescription = label
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                    value.text = "$progress$unit"
+                    value.text = activity.getString(R.string.slider_value, progress, unit)
                     onChanged(progress)
                 }
                 override fun onStartTrackingTouch(bar: SeekBar) {}
@@ -435,8 +458,20 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     private fun DisplayUi.makeHelp(): ScrollView {
         helpPanel = card()
         helpPanel.add(toolbar("Connection help"))
-        helpSummary = text("", 14f)
-        helpPanel.add(helpSummary, top = 16)
+        helpSteps = (1..3).map { index ->
+            val step = row().apply { gravity = Gravity.TOP }
+            val number = text(index.toString(), 14f, bold = true).apply {
+                gravity = Gravity.CENTER
+            }.themed {
+                background = shape(palette.selected, 16)
+                setTextColor(palette.accent)
+            }
+            step.addView(number, LinearLayout.LayoutParams(dp(32), dp(32)))
+            val detail = text("", 15f)
+            step.addView(detail, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+            helpPanel.add(step, top = 16)
+            detail
+        }
         helpPanel.addView(divider())
         helpPanel.add(heading("Device diagnostics", 16f))
         helpDecoder = text("", 14f, secondary = true)
@@ -687,7 +722,18 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             railScroll.visibility = if (wide) View.VISIBLE else View.GONE
             tabsScroll.visibility = if (wide) View.GONE else View.VISIBLE
         }
-        setWidth(homePanel, minOf(dp(500), (width - dp(32)).coerceAtLeast(1)))
+        val split = wide && activity.resources.configuration.fontScale <= 1.3f
+        val orientation = if (split) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        if (homePanel.orientation != orientation) {
+            homePanel.orientation = orientation
+            homePanel.gravity = if (split) Gravity.CENTER_VERTICAL else Gravity.TOP
+            homeOptions.layoutParams = if (split) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2)
+            homeConnection.layoutParams = if (split) LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(24) }
+                else LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) }
+            (homeProfile.parent as LinearLayout).removeView(homeProfile)
+            if (split) homeOptions.add(homeProfile, top = 16) else homePanel.add(homeProfile, top = 12)
+        }
+        setWidth(homePanel, minOf(dp(if (split) 944 else 500), (width - dp(32)).coerceAtLeast(1)))
         setWidth(helpPanel, minOf(dp(640), (width - dp(32)).coerceAtLeast(1)))
         setWidth(settingsPage, minOf(dp(if (wide) 944 else 672), (width - dp(32)).coerceAtLeast(1)))
         val settingsHeight = (layers.height - layers.paddingTop - layers.paddingBottom - dp(32)).coerceAtLeast(1)
@@ -717,6 +763,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             ConnectionPhase.PAUSED -> palette.muted
             else -> palette.accent
         }
+        linkTitle.setTextColor(color)
         val indicator = ui.shape(color, 4).apply { setBounds(0, 0, ui.dp(8), ui.dp(8)) }
         linkTitle.setCompoundDrawablesRelative(indicator, null, null, null)
         linkTitle.compoundDrawablePadding = ui.dp(8)
@@ -724,6 +771,11 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
 
     fun setTransport(transport: Transport) {
         method = transport
+        methodHint.text = when (method) {
+            Transport.USB -> "Recommended for a second screen. No USB debugging needed."
+            Transport.WIFI -> "Experimental · Use a trusted local network."
+            Transport.ADB -> "For developers · Requires USB debugging and an authorized PC."
+        }
         if (::latency.isInitialized) latency.setSelection((latencyOverride?.ordinal ?: -1) + 1)
         if (methodChoices.checkedRadioButtonId != method.optionId) methodChoices.check(method.optionId)
         wifiPanel.visibility = if (method == Transport.WIFI) View.VISIBLE else View.GONE
@@ -757,12 +809,12 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             ConnectionPhase.RECONNECTING, ConnectionPhase.FAILED -> "Pause reconnecting"
             else -> "Cancel connection"
         }
-        settingsStatus.text = "${phase.label} · ${method.label}"
+        settingsStatus.text = activity.getString(R.string.display_status, phase.label, method.label)
         findWifi.isEnabled = !searching && !busy
         resolution.isEnabled = !busy
         frameRate.isEnabled = !busy
         latency.isEnabled = !busy
-        quickSession.text = "Connected via ${method.label}\n${profile.width} × ${profile.height} · ${profile.fps} FPS target"
+        quickSession.text = activity.getString(R.string.display_session, method.label, profile.width, profile.height, profile.fps)
         updateApply()
         if (page == Page.HELP) refreshHelp()
     }
@@ -774,14 +826,20 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         val changed = !followsProfile()
         applyButton.visibility = if (changed) View.VISIBLE else View.GONE
         applyButton.isEnabled = !isBusy()
-        if (clearFeedback) displayFeedback.text = ""
-        if (changed && phase == ConnectionPhase.CONNECTED && displayFeedback.text.isEmpty())
-            displayFeedback.text = "Applying changes briefly restarts the display."
+        if (clearFeedback) savedMessage = ""
+        discardButton.visibility = applyButton.visibility
+        discardButton.isEnabled = applyButton.isEnabled
+        displayFeedback.text = when {
+            !changed -> savedMessage
+            phase == ConnectionPhase.CONNECTED -> "Applying changes briefly restarts the display."
+            else -> "These settings will be used on the next connection."
+        }
         displayFeedback.visibility = if (displayFeedback.text.isEmpty()) View.GONE else View.VISIBLE
     }
 
     fun updateProfile(updated: StreamProfile, follow: Boolean) {
         profile = updated
+        homeProfile.text = activity.getString(R.string.display_profile, profile.label)
         if (follow) {
             resolution.setSelection(StreamProfile.divisors.indexOf(updated.divisor))
             frameRate.setSelection(StreamProfile.rates.indexOf(updated.fps))
@@ -795,7 +853,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         latency.selectedItemPosition == (latencyOverride?.ordinal ?: -1) + 1
 
     fun displayFeedback(message: String) {
-        displayFeedback.text = message
+        savedMessage = message
         updateApply()
     }
 
@@ -812,17 +870,30 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     }
 
     private fun refreshHelp() {
-        helpSummary.text = when (method) {
-            Transport.USB -> "Select USB Accessory in addiDisplay on your PC. Use a USB data cable, unlock Android, and allow the accessory prompt."
-            Transport.WIFI -> "Put both devices on the same local network. Select Wi-Fi on the PC and scan its pairing QR. The QR works when discovery doesn’t find the PC."
-            Transport.ADB -> "Enable USB debugging on Android, approve the authorization prompt, and select ADB in addiDisplay on your PC."
+        val instructions = when (method) {
+            Transport.USB -> listOf(
+                "Open addiDisplay on the PC and select USB accessory.",
+                "Unlock this device and plug in a USB data cable. A charge-only cable won’t work.",
+                "Allow the accessory prompt. If it never appears, run Connection checks in Diagnostics on the PC."
+            )
+            Transport.WIFI -> listOf(
+                "Connect both devices to the same trusted network.",
+                "On the PC, select Wi-Fi and choose Pair an Android device.",
+                "Select Scan pairing QR here. If the camera is unavailable, open Wi-Fi options and paste the pairing code."
+            )
+            Transport.ADB -> listOf(
+                "Enable USB debugging in Android Developer options.",
+                "Connect a USB data cable. Approve the debugging request only for a PC you trust.",
+                "Choose ADB on the PC and select Connect. For regular use, USB accessory works without debugging."
+            )
         }
+        helpSteps.forEachIndexed { index, label -> label.text = instructions[index] }
         helpDecoder.text = when (decoderAvailability) {
             true -> "Hardware HEVC decoder available."
             false -> "Android did not report a hardware HEVC decoder."
             null -> if (decoderChecked) "Android could not check HEVC support." else "Checking HEVC support…"
         }
-        technical.text = "Connection method · ${method.label}\n${phase.label}\n${technicalDetail ?: lastStatus}"
+        technical.text = activity.getString(R.string.display_details, method.label, phase.label, technicalDetail ?: lastStatus)
     }
 
     fun showPairEntry() = ui.dialog("Pair with your PC", "Paste the pairing code copied from addiDisplay on Windows.") { box, dialog ->

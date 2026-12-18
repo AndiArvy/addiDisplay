@@ -65,6 +65,7 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
             activity = (MainActivity) startActivitySync(launch);
             waitConnected();
             verifyAppearanceAndBack();
+            verifyDiscard();
             verifyFloatingDrag();
             verifyPerformanceOverlay();
             if (uiOnly) {
@@ -159,6 +160,32 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
             edit.commit();
         }
         finish(passed?0:1,result);
+    }
+
+    private void verifyDiscard() {
+        openSettings("quickDisplaySettings");
+        int[] original = new int[1];
+        runOnMainSync(() -> {
+            Spinner rate = (Spinner)control("streamFps");
+            original[0] = rate.getSelectedItemPosition();
+            rate.setSelection((original[0] + 1) % rate.getCount());
+        });
+        waitForIdleSync();
+        runOnMainSync(() -> {
+            View discard = control("discardDisplay");
+            if (!discard.isShown() || !discard.isEnabled()) throw new AssertionError("Missing discard action");
+            discard.performClick();
+        });
+        waitForIdleSync();
+        runOnMainSync(() -> {
+            if (((Spinner)control("streamFps")).getSelectedItemPosition() != original[0] ||
+                control("connectDisplay").isShown() || control("discardDisplay").isShown())
+                throw new AssertionError("Discard must restore the current session without applying edits");
+        });
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        waitForIdleSync();
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        waitForIdleSync();
     }
 
     private View control(String tag) { return activity.getWindow().getDecorView().findViewWithTag(tag); }
