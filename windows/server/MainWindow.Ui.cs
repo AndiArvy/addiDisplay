@@ -106,6 +106,7 @@ public partial class MainWindow {
         };
         StatusDot.SetResourceReference(Shape.FillProperty, brush);
         Badge.SetResourceReference(TextBlock.ForegroundProperty, brush);
+        Status.SetResourceReference(TextBlock.ForegroundProperty, state == ConnectionState.Error ? "Error" : "Muted");
         if (changed) FadeIn(ConnectionStatus, 0.62, 150);
         if (state == ConnectionState.Streaming) streamStartedAt ??= DateTimeOffset.Now;
         else streamStartedAt = null;
@@ -149,6 +150,7 @@ public partial class MainWindow {
         AdaptiveQuality.IsEnabled = !busy;
         AdaptiveQuality.Visibility = IsWifi ? Visibility.Visible : Visibility.Collapsed;
         UpdateQualityHint();
+        UpdateConnectionSteps();
         UpdateDevicePresentation();
         RefreshButton.IsEnabled = !busy && !paused && !running;
         UsbSetupButton.Visibility = setupNeeded ? Visibility.Visible : Visibility.Collapsed;
@@ -166,6 +168,34 @@ public partial class MainWindow {
         OperationProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         OperationProgress.IsIndeterminate = SystemParameters.ClientAreaAnimation;
         OperationProgress.Value = 50;
+    }
+
+    private sealed record SetupStep(int Number, string Title, string Detail);
+
+    private void UpdateConnectionSteps()
+    {
+        if (SetupSteps.ItemsSource != null && Equals(SetupSteps.Tag, SelectedMethod)) return;
+        SetupSteps.Tag = SelectedMethod;
+        StepsTitle.Text = IsWifi ? "Wi-Fi setup · Experimental" : IsUsb ? "Connect with USB" : "Connect with ADB";
+        SetupStep[] steps = SelectedMethod switch
+        {
+            "wifi" => [
+                new(1, "Join the same network", "Connect both devices to a trusted local network."),
+                new(2, "Pair your Android device", "Select Pair an Android device on this PC. In the Android app, choose Wi-Fi and scan the private QR code."),
+                new(3, "Start the display", "Choose this PC on Android and connect.")
+            ],
+            "adb" => [
+                new(1, "Enable USB debugging", "ADB is for developers. For everyday use, choose USB accessory instead."),
+                new(2, "Authorize this PC", "Use a data cable. Unlock Android and allow debugging only on a PC you trust."),
+                new(3, "Start the display", "Install the Android app from Settings, then select Connect.")
+            ],
+            _ => [
+                new(1, "Install the Android app", "In Settings, select Show Android APK. Copy the file to Android and open it to install."),
+                new(2, "Plug in a data cable", "Unlock Android and connect it to this PC. USB debugging can stay off."),
+                new(3, "Allow the accessory", "If Android asks, open addiDisplay. Once connected, drag a window to your new screen.")
+            ]
+        };
+        SetupSteps.ItemsSource = steps;
     }
 
     private void SyncDeviceCard()
@@ -255,7 +285,15 @@ public partial class MainWindow {
             "Balanced" when SelectedFps < 90 => " · fallback from 90 FPS",
             _ => ""
         };
-        PresetHint.Text = $"{mode.Label} · {SelectedFps} FPS{fallback}";
+        string purpose = QuickPreset.SelectedItem switch
+        {
+            "Gaming" => "Low latency",
+            "Office" => "Eco mode",
+            "Creative" => "High quality",
+            "Balanced" => "Everyday use",
+            _ => "Manual settings"
+        };
+        PresetHint.Text = $"{purpose} · {mode.Label} · {SelectedFps} FPS{fallback}";
         if (mode.Width == 0 && !custom && quality.Mode != "legacy")
         {
             QualityHint.Text = $"Target calculated on connection · up to {quality.MaxBandwidth} Mbps.";
@@ -300,6 +338,7 @@ public partial class MainWindow {
     private void ShowEncodingDetail(int bitrate)
     {
         string target = adaptiveEncoding ? $"Adaptive Wi-Fi · {bitrate} Mbps target" : $"{bitrate} Mbps target";
+        LiveEncoder.Visibility = Visibility.Visible;
         EncodingDetail.Text = encoderStatus is null
             ? target
             : $"{encoderStatus.Label} · {target}";
@@ -315,6 +354,7 @@ public partial class MainWindow {
         streamingSize=null;
         WifiQualityStatus.Text="";
         ActiveTarget.Text="No active stream";
+        LiveEncoder.Visibility = Visibility.Collapsed;
         EncodingDetail.Text="No active encoder";
         encoderStatus=null;
         SetEncoderFallback("");

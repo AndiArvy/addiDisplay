@@ -156,9 +156,16 @@
   </Border>
   <Grid Grid.Column="1" Margin="24,24,24,12" MaxWidth="1240">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <StackPanel Margin="0,0,0,16">
+   <DockPanel Margin="0,0,0,16">
+    <Button DockPanel.Dock="Right" Click="ConnectionGuide_Click" Visibility="{Binding Visibility, ElementName=DashboardPage}"
+            AutomationProperties.Name="Connection guide" VerticalAlignment="Center">
+     <StackPanel Orientation="Horizontal">
+      <TextBlock Text="&#xE897;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <TextBlock Text="Connection guide"/>
+     </StackPanel>
+    </Button>
     <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="30" FontWeight="SemiBold"/>
-   </StackPanel>
+   </DockPanel>
    <ScrollViewer x:Name="ContentScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,5,0">
     <StackPanel>
      <StackPanel x:Name="DashboardPage">
@@ -166,12 +173,12 @@
        <StackPanel>
         <Grid>
          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-         <Border Width="76" Height="70" CornerRadius="12" Background="{DynamicResource ControlBg}" Margin="0,0,16,0" VerticalAlignment="Center">
+         <Border Width="76" Height="70" CornerRadius="14" Background="{DynamicResource SelectedBg}" Margin="0,0,16,0" VerticalAlignment="Center">
           <Viewbox Width="54" Height="46" IsHitTestVisible="False">
            <Canvas Width="56" Height="46">
-            <Rectangle Canvas.Left="2" Canvas.Top="6" Width="43" Height="28" RadiusX="4" RadiusY="4" Stroke="{DynamicResource Muted}" StrokeThickness="1.5"/>
+            <Rectangle Canvas.Left="2" Canvas.Top="6" Width="43" Height="28" RadiusX="4" RadiusY="4" Stroke="{DynamicResource Accent}" StrokeThickness="1.8"/>
             <Path Data="M 20,34 L 20,40 M 12,40 L 28,40 M 7,12 L 37,12" Stroke="{DynamicResource Muted}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-            <Rectangle Canvas.Left="36" Canvas.Top="17" Width="17" Height="25" RadiusX="3.5" RadiusY="3.5" Stroke="{DynamicResource Accent}" Fill="{DynamicResource ControlBg}" StrokeThickness="1.5"/>
+            <Rectangle Canvas.Left="36" Canvas.Top="17" Width="17" Height="25" RadiusX="3.5" RadiusY="3.5" Stroke="{DynamicResource Accent}" Fill="{DynamicResource Card}" StrokeThickness="1.8"/>
             <Path Data="M 42,37 L 47,37" Stroke="{DynamicResource Accent}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
            </Canvas>
           </Viewbox>
@@ -205,8 +212,7 @@
           <Button x:Name="UsbSetupButton" Content="Enable USB accessory" Click="UsbEnable_Click" Visibility="Collapsed" Margin="0,0,7,0"
                   Style="{StaticResource PrimaryButton}"/>
           <Button x:Name="StartButton" Content="Connect" Click="Start_Click" Margin="0,0,7,0" Style="{StaticResource PrimaryButton}"/>
-          <Button x:Name="StopButton" Content="Pause auto-connect" Click="Stop_Click" Margin="0,0,7,0" Style="{StaticResource ConnectionStopButton}"/>
-          <Button Content="Connection guide" Click="ConnectionGuide_Click" Style="{StaticResource QuietButton}"/>
+          <Button x:Name="StopButton" Content="Pause auto-connect" Click="Stop_Click" Style="{StaticResource ConnectionStopButton}"/>
          </WrapPanel>
         </Grid>
         <StackPanel x:Name="WiredCard">
@@ -247,33 +253,6 @@
         <Button x:Name="RecoveryButton" Content="Open diagnostics" Click="Diagnostics_Click" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
        </StackPanel>
       </Border>
-      <Border Style="{StaticResource CardStyle}" Margin="0,0,0,16">
-       <Expander x:Name="ProfilePanel" Header="Automatic benchmark and device profiles">
-        <StackPanel Margin="0,10,0,0">
-         <TextBlock Text="Run a 30–60 second motion test on a connected display. Select Follow PC on Android. The desktop disconnects during testing and returns with your previous settings." Style="{StaticResource Description}" TextWrapping="Wrap"/>
-         <WrapPanel Margin="0,10,0,0">
-          <Button x:Name="BenchmarkButton" Content="Run benchmark" Click="Benchmark_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6"/>
-          <Button x:Name="CancelBenchmark" Content="Cancel test" Click="CancelBenchmark_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
-          <Button x:Name="ApplyBenchmark" Content="Apply recommendation" Click="ApplyBenchmark_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
-          <Button x:Name="UndoProfile" Content="Revert settings" Click="UndoProfile_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
-         </WrapPanel>
-         <ProgressBar x:Name="BenchmarkProgress" Maximum="8" Visibility="Collapsed" Height="4" Margin="0,0,0,6" AutomationProperties.Name="Current mode feedback windows"/>
-         <TextBlock x:Name="BenchmarkHelp" TextWrapping="Wrap" Style="{StaticResource Description}"/>
-         <TextBlock x:Name="BenchmarkStatus" TextWrapping="Wrap" Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite"/>
-         <TextBlock x:Name="BenchmarkSummary" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Margin="0,6,0,0"/>
-         <TextBlock x:Name="BenchmarkDetails" TextWrapping="Wrap" Style="{StaticResource Description}"/>
-         <Border Height="1" Background="{DynamicResource Line}" Margin="0,12,0,12"/>
-         <TextBlock Text="Device profiles" FontWeight="SemiBold"/>
-         <TextBlock x:Name="ProfileHint" Style="{StaticResource Description}" TextWrapping="Wrap"/>
-         <WrapPanel Margin="0,8,0,0">
-          <ComboBox x:Name="ProfileName" IsEditable="True" Width="198" AutomationProperties.Name="Profile name" Margin="0,0,8,6"/>
-          <Button x:Name="SaveNamed" Content="Save profile" Click="SaveNamed_Click" Margin="0,0,8,6"/>
-          <Button x:Name="LoadNamed" Content="Load profile" Click="LoadNamed_Click" Margin="0,0,8,6"/>
-          <Button x:Name="RemoveNamed" Content="Delete profile" Click="RemoveNamed_Click" Margin="0,0,8,6"/>
-         </WrapPanel>
-        </StackPanel>
-       </Expander>
-      </Border>
       <Grid x:Name="DashboardColumns">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="DashboardGap" Width="16"/><ColumnDefinition x:Name="PerformanceColumn" Width="*"/></Grid.ColumnDefinitions>
        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -313,11 +292,6 @@
            <Button Content="Windows Display Settings" Click="DisplaySettings_Click" HorizontalAlignment="Left" Margin="0,6,0,0"/>
           </StackPanel>
          </Expander>
-         <StackPanel x:Name="PendingChanges" Margin="0,12,0,0" Visibility="Collapsed">
-          <WrapPanel><Button x:Name="ApplyButton" Content="Apply changes" Click="Start_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"/>
-           <Button x:Name="CancelEdits" Content="Cancel" Click="CancelEdits_Click" Margin="6,0,0,0"/></WrapPanel>
-          <TextBlock Text="Applying display settings briefly restarts the connection." Style="{StaticResource Description}"/>
-         </StackPanel>
         </StackPanel>
         <StackPanel Grid.Row="1">
          <Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,8"/>
@@ -326,7 +300,7 @@
            <TextBlock x:Name="BandwidthValue" FontWeight="SemiBold" Margin="0,8,0,0"/>
            <Slider x:Name="MaxBandwidth" Minimum="3" Maximum="120" Value="120" AutomationProperties.Name="Maximum encoder target in Mbps" ValueChanged="ConfigurationChanged"/>
            <Slider x:Name="ManualTarget" Minimum="3" Maximum="120" Value="40" AutomationProperties.Name="Custom encoder target in Mbps" ValueChanged="ConfigurationChanged"/>
-           <TextBlock Text="CBR controls the encoder target. Measured video throughput can be lower on sharp, static screens or briefly exceed the target." Style="{StaticResource Description}" Margin="0,4,0,10"/>
+           <TextBlock Text="The encoder aims for a constant bitrate. Still images need fewer bits to stay sharp. Video throughput measures actual data and can briefly exceed the target." Style="{StaticResource Description}" Margin="0,4,0,10"/>
            <CheckBox x:Name="AdaptiveQuality" Content="Adjust bitrate automatically on Wi-Fi"
                      Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Visibility="Collapsed" Margin="0,0,0,8"/>
            <Label Content="_Latency preset" Target="{Binding ElementName=LatencyMethod}" Style="{StaticResource FieldLabel}"/>
@@ -352,49 +326,79 @@
         <Grid>
          <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <StackPanel>
-         <DockPanel Margin="0,0,0,14">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-           <Ellipse x:Name="PerformanceDot" Width="6" Height="6" Fill="{DynamicResource Muted}" Margin="0,0,6,0"/>
-           <TextBlock x:Name="PerformanceStatus" Text="No active stream" Style="{StaticResource MetricLabel}" TextWrapping="NoWrap"/>
-          </StackPanel>
-          <TextBlock Text="Performance" Style="{StaticResource SectionTitle}" Margin="0"/>
-         </DockPanel>
-         <StackPanel x:Name="AndroidFpsMetric" Visibility="Collapsed" Margin="0,0,0,8">
-          <TextBlock Text="Android rendered FPS" Style="{StaticResource MetricLabel}" ToolTip="Reported by the Android client from its renderer callbacks."/>
-          <TextBlock x:Name="AndroidRenderFps" Text="—" Style="{StaticResource MetricValue}" FontSize="36"/>
+         <StackPanel x:Name="ConnectionSteps">
+          <TextBlock x:Name="StepsTitle" Style="{StaticResource SectionTitle}"/>
+          <ItemsControl x:Name="SetupSteps">
+           <ItemsControl.ItemTemplate><DataTemplate>
+            <DockPanel Margin="0,0,0,16">
+             <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" VerticalAlignment="Top"
+                     Background="{DynamicResource SelectedBg}" Margin="0,0,12,0">
+              <TextBlock Text="{Binding Number}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+             </Border>
+             <StackPanel>
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+              <TextBlock Text="{Binding Detail}" Style="{StaticResource Description}" Margin="0,3,0,0"/>
+             </StackPanel>
+            </DockPanel>
+           </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="Check compatibility" Click="Compatibility_Click" HorizontalAlignment="Left"/>
          </StackPanel>
-         <DockPanel>
-          <TextBlock x:Name="TargetFps" DockPanel.Dock="Right" Text="Target — FPS" Style="{StaticResource MetricLabel}"
-                     ToolTip="The dashed line shows the negotiated frame rate."/>
-          <TextBlock Text="Sent FPS" Style="{StaticResource MetricLabel}" ToolTip="Video frames sent per second, including repeated frames."/>
-         </DockPanel>
-         <TextBlock x:Name="ActualFps" Text="—" Style="{StaticResource MetricValue}" FontSize="36" Margin="0,-3,0,0"/>
-         <ContentControl Style="{StaticResource ChartScale}">
-          <local:Sparkline x:Name="FpsGraph" Maximum="144" Height="44" MetricUnit="FPS"/>
-         </ContentControl>
-         <Grid Margin="0,15,0,0">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <StackPanel>
-           <TextBlock Text="Encode latency" Style="{StaticResource MetricLabel}"/>
-           <StackPanel Orientation="Horizontal">
-            <TextBlock x:Name="EncodeLatency" Text="—" Style="{StaticResource MetricValue}"/>
-            <TextBlock Text="ms" Style="{StaticResource MetricLabel}" Margin="5,0,0,4" VerticalAlignment="Bottom"/>
+         <StackPanel x:Name="LiveMetrics" Visibility="Collapsed">
+          <DockPanel Margin="0,0,0,14">
+           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Ellipse x:Name="PerformanceDot" Width="6" Height="6" Fill="{DynamicResource Muted}" Margin="0,0,6,0"/>
+            <TextBlock x:Name="PerformanceStatus" Text="No active stream" Style="{StaticResource MetricLabel}" TextWrapping="NoWrap"/>
            </StackPanel>
-           <ContentControl Style="{StaticResource ChartScale}">
-            <local:Sparkline x:Name="LatencyGraph" Maximum="40" MetricUnit="ms"/>
-           </ContentControl>
-          </StackPanel>
-          <StackPanel Grid.Column="2">
-           <TextBlock Text="Video throughput" Style="{StaticResource MetricLabel}"/>
-           <StackPanel Orientation="Horizontal">
-            <TextBlock x:Name="VideoMbps" Text="—" Style="{StaticResource MetricValue}"/>
-            <TextBlock Text="Mbps" Style="{StaticResource MetricLabel}" Margin="5,0,0,4" VerticalAlignment="Bottom"/>
+           <TextBlock Text="Performance" Style="{StaticResource SectionTitle}" Margin="0"/>
+          </DockPanel>
+          <DockPanel Margin="0,0,0,8">
+           <TextBlock x:Name="TargetFps" DockPanel.Dock="Right" Text="Target — FPS" Style="{StaticResource MetricLabel}"/>
+           <TextBlock Text="Frames per second" Style="{StaticResource MetricLabel}"/>
+          </DockPanel>
+          <UniformGrid Rows="1" VerticalAlignment="Bottom">
+           <StackPanel ToolTip="New frames captured from Windows each second.">
+            <TextBlock Text="Fresh" Style="{StaticResource MetricLabel}"/>
+            <TextBlock x:Name="CapturedFps" Text="—" Style="{StaticResource MetricValue}"/>
            </StackPanel>
-           <ContentControl Style="{StaticResource ChartScale}">
-            <local:Sparkline x:Name="BandwidthGraph" Maximum="144" MetricUnit="Mbps"/>
-           </ContentControl>
-          </StackPanel>
-         </Grid>
+           <StackPanel ToolTip="Frames sent to Android, including repeats. The graph shows this rate.">
+            <TextBlock Text="Sent" Foreground="{DynamicResource Accent}" Style="{StaticResource MetricLabel}"/>
+            <TextBlock x:Name="ActualFps" Text="—" Style="{StaticResource MetricValue}" Foreground="{DynamicResource Accent}"/>
+           </StackPanel>
+           <StackPanel x:Name="AndroidFpsMetric" Visibility="Collapsed" ToolTip="Frames rendered by Android each second.">
+            <TextBlock Text="Rendered" Foreground="{DynamicResource Success}" Style="{StaticResource MetricLabel}"/>
+            <TextBlock x:Name="AndroidRenderFps" Text="—" FontSize="30" Foreground="{DynamicResource Success}" Style="{StaticResource MetricValue}"/>
+           </StackPanel>
+          </UniformGrid>
+          <ContentControl Style="{StaticResource ChartScale}">
+           <local:Sparkline x:Name="FpsGraph" Maximum="144" Height="44" MetricUnit="FPS"/>
+          </ContentControl>
+          <Grid Margin="0,15,0,0">
+           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+           <StackPanel>
+            <TextBlock Text="Encode latency" Style="{StaticResource MetricLabel}"/>
+            <StackPanel Orientation="Horizontal">
+             <TextBlock x:Name="EncodeLatency" Text="—" Style="{StaticResource MetricValue}"/>
+             <TextBlock Text="ms" Style="{StaticResource MetricLabel}" Margin="5,0,0,4" VerticalAlignment="Bottom"/>
+            </StackPanel>
+            <ContentControl Style="{StaticResource ChartScale}">
+             <local:Sparkline x:Name="LatencyGraph" Maximum="40" MetricUnit="ms"/>
+            </ContentControl>
+           </StackPanel>
+           <StackPanel Grid.Column="2">
+            <TextBlock Text="Video throughput" Style="{StaticResource MetricLabel}"/>
+            <StackPanel Orientation="Horizontal">
+             <TextBlock x:Name="VideoMbps" Text="—" Style="{StaticResource MetricValue}"/>
+             <TextBlock Text="Mbps" Style="{StaticResource MetricLabel}" Margin="5,0,0,4" VerticalAlignment="Bottom"/>
+            </StackPanel>
+            <ContentControl Style="{StaticResource ChartScale}">
+             <local:Sparkline x:Name="BandwidthGraph" Maximum="144" MetricUnit="Mbps"/>
+            </ContentControl>
+           </StackPanel>
+          </Grid>
+          <TextBlock x:Name="LiveEncoder" Text="{Binding Text, ElementName=EncodingDetail}" Visibility="Collapsed"
+                     Style="{StaticResource Description}" Margin="0,12,0,0"/>
+         </StackPanel>
         </StackPanel>
         <StackPanel Grid.Row="1">
          <Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,8"/>
@@ -402,12 +406,8 @@
          <Expander x:Name="SessionSummary" Header="Session report" Visibility="Collapsed" Margin="0,0,0,6">
           <TextBlock x:Name="SessionSummaryText" TextWrapping="Wrap" Style="{StaticResource Description}"/>
          </Expander>
-         <Expander x:Name="AdvancedStatistics" Header="Advanced statistics">
+         <Expander x:Name="AdvancedStatistics" Header="Advanced statistics" Visibility="{Binding Visibility, ElementName=LiveMetrics}">
           <StackPanel>
-           <StackPanel ToolTip="New Windows capture frames per second, before repeats.">
-            <TextBlock Text="Unique capture FPS" Style="{StaticResource MetricLabel}"/>
-            <TextBlock x:Name="CapturedFps" Text="—" Style="{StaticResource MetricValue}"/>
-           </StackPanel>
            <TextBlock x:Name="ActiveTarget" Text="No active stream" Style="{StaticResource Description}"/>
            <TextBlock x:Name="PipelineStats" Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,8,0,0"/>
            <TextBlock x:Name="PresentationStats" Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,8,0,0"
@@ -418,6 +418,33 @@
         </Grid>
        </Border>
       </Grid>
+      <Border Style="{StaticResource CardStyle}" Margin="0,0,0,16">
+       <Expander x:Name="ProfilePanel" Header="Automatic benchmark and device profiles">
+        <StackPanel Margin="0,10,0,0">
+         <TextBlock Text="Run a 30–60 second motion test on a connected display. Select Follow PC on Android. The desktop disconnects during testing and returns with your previous settings." Style="{StaticResource Description}" TextWrapping="Wrap"/>
+         <WrapPanel Margin="0,10,0,0">
+          <Button x:Name="BenchmarkButton" Content="Run benchmark" Click="Benchmark_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6"/>
+          <Button x:Name="CancelBenchmark" Content="Cancel test" Click="CancelBenchmark_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
+          <Button x:Name="ApplyBenchmark" Content="Apply recommendation" Click="ApplyBenchmark_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
+          <Button x:Name="UndoProfile" Content="Revert settings" Click="UndoProfile_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
+         </WrapPanel>
+         <ProgressBar x:Name="BenchmarkProgress" Maximum="8" Visibility="Collapsed" Height="4" Margin="0,0,0,6" AutomationProperties.Name="Current mode feedback windows"/>
+         <TextBlock x:Name="BenchmarkHelp" TextWrapping="Wrap" Style="{StaticResource Description}"/>
+         <TextBlock x:Name="BenchmarkStatus" TextWrapping="Wrap" Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite"/>
+         <TextBlock x:Name="BenchmarkSummary" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Margin="0,6,0,0"/>
+         <TextBlock x:Name="BenchmarkDetails" TextWrapping="Wrap" Style="{StaticResource Description}"/>
+         <Border Height="1" Background="{DynamicResource Line}" Margin="0,12,0,12"/>
+         <TextBlock Text="Device profiles" FontWeight="SemiBold"/>
+         <TextBlock x:Name="ProfileHint" Style="{StaticResource Description}" TextWrapping="Wrap"/>
+         <WrapPanel Margin="0,8,0,0">
+          <ComboBox x:Name="ProfileName" IsEditable="True" Width="198" AutomationProperties.Name="Profile name" Margin="0,0,8,6"/>
+          <Button x:Name="SaveNamed" Content="Save profile" Click="SaveNamed_Click" Margin="0,0,8,6"/>
+          <Button x:Name="LoadNamed" Content="Load profile" Click="LoadNamed_Click" Margin="0,0,8,6"/>
+          <Button x:Name="RemoveNamed" Content="Delete profile" Click="RemoveNamed_Click" Margin="0,0,8,6"/>
+         </WrapPanel>
+        </StackPanel>
+       </Expander>
+      </Border>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
       <TextBlock x:Name="SettingsFeedback" Style="{StaticResource Description}" Visibility="Collapsed" Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
@@ -639,10 +666,26 @@
     </StackPanel>
    </ScrollViewer>
    <Grid Grid.Row="2" Margin="0,8,0,0">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <ProgressBar x:Name="OperationProgress" Height="2" VerticalAlignment="Top" AutomationProperties.Name="Operation in progress"
                  Foreground="{DynamicResource Accent}" Visibility="Collapsed"/>
-    <Grid Grid.Row="1" Margin="0,6,0,0">
+    <StackPanel Grid.Row="1" Visibility="{Binding Visibility, ElementName=DashboardPage}">
+     <StackPanel x:Name="PendingChanges" Visibility="Collapsed">
+      <Border Background="{DynamicResource SelectedBg}" CornerRadius="10" Padding="14,10">
+       <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+         <Button x:Name="ApplyButton" Content="Apply changes" Click="Start_Click" Style="{StaticResource PrimaryButton}"/>
+         <Button x:Name="CancelEdits" Content="Cancel" Click="CancelEdits_Click" Margin="6,0,0,0"/>
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+         <TextBlock Text="Pending display changes" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+         <TextBlock Text="Applying briefly restarts the stream." Style="{StaticResource Description}" Margin="0,2,0,0"/>
+        </StackPanel>
+       </DockPanel>
+      </Border>
+     </StackPanel>
+    </StackPanel>
+    <Grid Grid.Row="2" Margin="0,6,0,0">
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <TextBlock x:Name="GlobalStatus" Style="{StaticResource Description}" Margin="0,4,0,4" AutomationProperties.LiveSetting="Polite"/>
      <Border x:Name="Toast" Grid.Column="1" Visibility="Collapsed" MaxWidth="270" Padding="8,4" Margin="8,0,0,0"

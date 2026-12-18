@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Windows;
 using System.Windows.Controls;
 using Shape = System.Windows.Shapes.Shape;
 
@@ -130,6 +131,8 @@ public partial class MainWindow
     private void UpdatePerformanceStatus()
     {
         bool streaming = connectionState == ConnectionState.Streaming;
+        ConnectionSteps.Visibility = streaming ? Visibility.Collapsed : Visibility.Visible;
+        LiveMetrics.Visibility = streaming ? Visibility.Visible : Visibility.Collapsed;
         bool live = streaming && (FpsGraph.SampleCount > 0 || LatencyGraph.SampleCount > 0 || BandwidthGraph.SampleCount > 0);
         PerformanceStatus.Text = live ? "Live" : streaming ? "Waiting for data" : "No active stream";
         string brush = live ? "Success" : "Muted";
@@ -172,6 +175,5 @@ public partial class MainWindow
         }
         AndroidRenderFps.Text = DisplayMetric(fps, "F0");
         AndroidFpsMetric.Visibility = fps.HasValue ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
-        ActualFps.FontSize = fps.HasValue ? 26 : 36;
     }
 }

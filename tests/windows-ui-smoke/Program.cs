@@ -171,6 +171,9 @@ internal static class Program {
         Check(!Named<Button>("UsbRepairButton").IsEnabled,"USB repair must not overlap another operation");
         Field("busy",false);Invoke("UpdateButtons");
         Capture("dashboard-empty",1060,830);
+        Check(Named<StackPanel>("ConnectionSteps").Visibility==Visibility.Visible &&
+            Named<ItemsControl>("SetupSteps").Items.Count==3 && Named<StackPanel>("LiveMetrics").Visibility==Visibility.Collapsed,
+            "Show three setup steps instead of blank metrics before connecting.");
         // Use the discovery guard to select a fixture without triggering device IO.
         Field("refreshing",true);
         Named<ComboBox>("Devices").ItemsSource=new[]{new AndroidDevice("test-device","device","Test Android tablet")};
@@ -189,6 +192,7 @@ internal static class Program {
             "Connect must use a solid blue fill with white text");
         Check(ColorOf(window.Foreground) == Palette("Ink"), "Window text must inherit the dark palette");
         Capture("dashboard-ready",1060,830);
+        Check(Named<TextBlock>("StepsTitle").Text.Contains("ADB"), "Setup instructions must follow the transport.");
         using var owner=Process.GetCurrentProcess();Field("host",owner);
         Field("activeResolution","native");Field("activeFps",60);Field("activeDevice","test-device");
         State("Connecting");
@@ -236,6 +240,9 @@ internal static class Program {
         Check(File.ReadAllText(Path.Combine(output,"fixture-settings.json")).Contains("\"Theme\":\"light\"") &&
             themeChoices["light"].IsChecked && Equals(theme.ToolTip,"Choose theme (Light)"),"The theme menu must save and indicate the current selection");
         Capture("dashboard-light", 1060, 830);
+        Check(Named<StackPanel>("ConnectionSteps").Visibility==Visibility.Collapsed &&
+            Named<StackPanel>("LiveMetrics").Visibility==Visibility.Visible,
+            "Replace the setup steps with stream metrics on connection.");
         Check(Grid.GetColumn(Named<Border>("PerformanceCard"))==2 && Grid.GetRow(Named<Border>("PerformanceCard"))==0 &&
             Math.Abs(Named<Border>("DisplayCard").ActualWidth-Named<Border>("PerformanceCard").ActualWidth)<2 &&
             Math.Abs(Named<Expander>("AdvancedDisplay").TranslatePoint(new Point(), Named<Grid>("DashboardColumns")).Y-
@@ -262,11 +269,12 @@ internal static class Program {
         Check(apply.Visibility==Visibility.Collapsed,"Unchanged stream must hide Apply");
         Named<ComboBox>("FrameRate").SelectedIndex=2;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Visible && Named<Button>("ApplyButton").IsEnabled && Named<Button>("StartButton").Visibility==Visibility.Collapsed,
-            "An FPS edit must enable Apply inside display settings without changing the device actions");
+            "An FPS edit must enable Apply without changing the device actions");
         Named<ComboBox>("Resolution").SelectedIndex=1;Invoke("UpdateButtons");
         Check(Named<TextBlock>("DeviceSummary").Text=="ADB · 2560 × 1600","A pending resolution edit must leave the actual stream size on the device card");
         Named<ComboBox>("Resolution").SelectedIndex=0;Invoke("UpdateButtons");
         Capture("dashboard-pending",1060,830);
+        Check(!Named<ScrollViewer>("ContentScroll").IsAncestorOf(apply), "Pending actions must stay available when scrolling.");
         Named<Button>("CancelEdits").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(Named<ComboBox>("FrameRate").SelectedIndex == 0, "Cancel must discard pending FPS edits.");
         Field("receiverMaxFps", 90);
