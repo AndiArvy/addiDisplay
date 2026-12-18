@@ -25,7 +25,7 @@
 
 > **[0.7.6 Preview 3](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview.3)** includes the Windows host, Ubuntu host and Android receiver. Use the Windows host on a test PC that accepts the development-signed display driver. The Android APK is debug-signed.
 
-The [Windows and Android 0.8.0 Preview 2 development build](docs/releases/v0.8.0-preview.2.md) adds Adaptive timing and render round-trip measurements alongside the fixed latency presets and Eco mode. The download links below still point to 0.7.6 Preview 3.
+The [Windows and Android 0.8.0 Preview 3 development build](docs/releases/v0.8.0-preview.3.md) adds USB Accessory startup coordination, Adaptive timing v2 and diagnostics for uneven frame delivery. The download links below still point to 0.7.6 Preview 3.
 
 ## Linux preview
 
@@ -155,7 +155,7 @@ python tools/bootstrap.py
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-apps.ps1
 ```
 
-Bootstrap saves pinned dependencies in `.tools/`. The build runs the native CTest suites and creates `out/app/addiDisplay/` and `out/app/addiDisplay-0.8.0-preview.2-win-x64.zip`.
+Bootstrap saves pinned dependencies in `.tools/`. The build runs the native CTest suites and creates `out/app/addiDisplay/` and `out/app/addiDisplay-0.8.0-preview.3-win-x64.zip`. See [USB Accessory performance checks](docs/usb-performance.md) for repeatable startup, reconnect and endurance measurements.
 
 Install ripgrep and run `tools/test-wireless.ps1` for the TLS, QR, Java, and Windows UI regression suites. Use `-SkipNativeEncoder` to omit the hardware encode test or choose a backend with `-Encoder nvenc-p1`, `-Encoder nvenc-p3`, `-Encoder intel`, or `-Encoder amd`. From the Windows bundle, `.\addi-host.exe --encoder-check` tests hardware HEVC at 720p/60 FPS. Add `--encoder` with the same option to test a specific preset or backend. See the [release and verification guide](docs/releasing.md).
 

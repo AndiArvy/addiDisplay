@@ -1,0 +1,183 @@
+import json
+from pathlib import Path
+import subprocess
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from tools import usb_performance as usb
+
+
+HEADER = """Listening on native USB accessory; source=TEST PATTERN
+Device: native_width=3200 native_height=2136
+Connected: 3200x2136 @ 60 HEVC
+Encoder: backend=NVENC slots=4 preset=P3 quality=balanced bitrate_mbps=40
+"""
+
+
+def sample(*, rtt=75000, detail=""):
+    return ("Display metrics: rendered_millifps=60000 bitrate_mbps=40\n"
+            f"Presentation: p95_us=16666 p99_us=16666 drops=10 lead_us=21444 latency=3 "
+            f"render_roundtrip_us={rtt} {detail}\n")
+
+
+def synthetic(rows=10):
+    return HEADER + sample() * rows
+
+
+class UsbTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path("out/tests") / f"usb-{uuid4().hex}"
+        self.root.mkdir(parents=True)
+
+    def tearDown(self):
+        for log in self.root.glob("*.log"):
+            log.unlink()
+        self.root.rmdir()
+
+    def log(self, data, name="session.log", encoding="utf-8"):
+        path = self.root / name
+        path.write_text(data, encoding=encoding)
+        return path
+
+    def test_legacy_timestamps_and_reconnects(self):
+        data = synthetic() + "frames=604 recent_capture_fps=59.82 dropped_raw=20 sample_s=10.05\n" + synthetic(2)
+        log = self.log("".join("2026-12-17 13:20:45 " + s for s in data.splitlines(True)), encoding="utf-16")
+        first, second = usb.report([log])["trials"]
+        self.assertEqual(first["after_startup"]["reports"], 3)
+        self.assertEqual(first["steady"], dict(confirmed_report=4, elapsed_us=None))
+        self.assertEqual(first["startup"]["android_drops"], 10)
+        self.assertEqual(first["after_startup"]["android_drops"], 0)
+        self.assertEqual(first["last_host_dropped_raw"], 20)
+        self.assertEqual(first["host_intervals"]["median_recent_capture_fps"], 59.82)
+        self.assertNotIn("first_render_us", first)
+        self.assertIsNone(second["steady"])
+        self.assertEqual(second["startup"]["android_drops"], 10)
+
+    def test_pipeline_with_idle_periods_and_feedback_gap(self):
+        data = HEADER
+        for i, cause in enumerate(["startup"] + ["ok"] * 7 + ["idle", "static", "unknown", "transport"], 1):
+            elapsed = (i + (2 if i > 10 else 0)) * 1_000_000
+            sensors = "thermal=2 battery_ua=-123400" if i >= 8 else "thermal=-1 battery_ua=-2147483648"
+            data += sample(rtt=120000 if cause == "idle" else 85400,
+                           detail=f"elapsed_us={elapsed} cause={cause} first_render_us=173200 fresh_millifps=60000 "
+                                  f"missed={i} queue_age_us=9200 host_drops={int(i == 1)} {sensors}")
+        trial = usb.report([self.log(data)])["trials"][0]
+        self.assertEqual(len(trial["first_seven"]), 7)
+        self.assertIsNone(trial["steady"])  # Each report contains a new long interval.
+        self.assertEqual(trial["first_render_us"], 173200)
+        self.assertNotIn("max_thermal", trial["startup"])
+        self.assertNotIn("median_battery_ua", trial["startup"])
+        self.assertEqual(trial["after_startup"]["median_battery_ua"], -123400)
+        self.assertEqual(trial["after_startup"]["max_thermal"], 2)
+        self.assertEqual(trial["after_startup"]["max_queue_age_us"], 9200)
+        self.assertEqual(trial["after_startup"]["max_render_roundtrip_us"], 85400)
+        self.assertEqual(trial["after_startup"]["new_missed"], 3)
+        self.assertEqual(trial["idle_or_static"]["reports"], 2)
+        self.assertEqual(trial["longest_active_feedback_s"], 1)
+
+    def test_no_steady_during_drain_or_missing_rtt(self):
+        data = HEADER + "".join(sample(rtt=rtt) for rtt in (215527, 200088, 181010, 159000, 0))
+        trial = usb.report([self.log(data)])["trials"][0]
+        self.assertIsNone(trial["steady"])
+        self.assertEqual(trial["startup"]["min_render_roundtrip_us"], 159000)
+
+    def test_steady_requires_recovery_from_backlog_and_gaps(self):
+        data = HEADER + sample(detail="cause=startup missed=0")
+        data += sample(detail="cause=backlog missed=0") * 3
+        data += sample(detail="cause=uneven missed=6") + sample(detail="cause=ok missed=6") * 3
+        trial = usb.report([self.log(data)])["trials"][0]
+        self.assertEqual(trial["steady"]["confirmed_report"], 8)
+        self.assertEqual(trial["startup"]["new_missed"], 6)
+        self.assertEqual(trial["after_startup"]["new_missed"], 0)
+
+    def test_permission_timeout_and_normal_disconnect(self):
+        waiting = "Waiting for Android USB accessory permission/connection...\n"
+        with self.assertRaisesRegex(ValueError, "accept the accessory prompt"):
+            usb.read_sessions(self.log(HEADER.splitlines(True)[0] + waiting))
+        self.assertEqual(len(usb.read_sessions(self.log(synthetic() + waiting))), 1)
+
+    def test_no_callbacks_does_not_count_as_zero_latency(self):
+        log = self.log(synthetic().replace("60000", "0").replace("75000", "0").replace("16666", "0"))
+        trial = usb.report([log])["trials"][0]
+        self.assertFalse(trial["render_observed"])
+        self.assertEqual(trial["after_startup"]["zero_render_reports"], 3)
+        self.assertNotIn("max_p99_us", trial["startup"])
+        self.assertNotIn("median_render_roundtrip_us", trial["after_startup"])
+
+    def test_gpu_copy_is_measured_separately_from_send(self):
+        trace = HEADER + sample(detail="copy_us=14760 peak_copy_us=16420 send_us=1550 cause=copy")
+        trace += "frames=197 copy_ms=14.76 send_ms=1.55\n"
+        trial = usb.report([self.log(trace)])["trials"][0]
+        self.assertEqual(trial["startup"]["median_copy_us"], 14760)
+        self.assertEqual(trial["startup"]["peak_copy_us"], 16420)
+        self.assertEqual(trial["startup"]["median_send_us"], 1550)
+        self.assertEqual(trial["host_intervals"]["median_copy_ms"], 14.76)
+
+    @patch.object(usb.subprocess, "check_output", return_value=b'[{"Path":"usb"}]')
+    @patch.object(usb.subprocess, "run")
+    def test_access_denied_explains_next_step(self, launch, inventory):
+        def denied(command, **args):
+            args["stdout"].write(b"Open USB interface: Windows error 5\n")
+            return subprocess.CompletedProcess(command, 1)
+        launch.side_effect = denied
+        args = SimpleNamespace(host="mock", seconds=20, out=self.root, repeat=1, resolution="native", fps=60,
+                               encoder="nvenc-p3", latency="adaptive")
+        with self.assertRaisesRegex(ValueError, "Windows denied USB access"):
+            usb.run_trials(args)
+
+    def test_synthetic_half_hour_excludes_startup(self):
+        header = HEADER.replace("@ 60", "@ 120")
+        rows = "".join(sample(detail=f"elapsed_us={i*1_000_000} fresh_millifps=120000")
+                       for i in range(1, 1808))
+        rows = rows.replace("rendered_millifps=60000", "rendered_millifps=120000").replace("=16666 ", "=8333 ")
+        trial = usb.report([self.log(header + rows)])["trials"][0]
+        self.assertEqual(trial["longest_active_feedback_s"], 1800)
+        self.assertEqual(trial["after_startup"]["reports"], 1800)
+
+    def test_matched_baselines_only(self):
+        baseline = self.log(synthetic(), "control.log")
+        current = self.log(synthetic().replace("75000", "58000"))
+        other = self.log(synthetic().replace("preset=P3", "preset=P1"), "alternate.log")
+        a, b = usb.report([current, other], [baseline])["trials"]
+        self.assertEqual(a["delta_from_baseline"]["startup"]["max_render_roundtrip_us"], -17000)
+        self.assertEqual(b["delta_from_baseline"]["matching_trials"], 0)
+
+    def test_non_usb_logs_do_not_mix(self):
+        different_listener = synthetic().replace("native USB accessory", "loopback:10000")
+        with self.assertRaisesRegex(ValueError, "no USB Accessory"):
+            usb.report([self.log(different_listener)])
+        self.assertEqual(len(usb.report([self.log(synthetic() + different_listener)])["trials"]), 1)
+
+    @patch.object(usb.time, "sleep")
+    @patch.object(usb.subprocess, "run")
+    @patch.object(usb.subprocess, "check_output")
+    def test_runner_rechecks_interface_and_rejects_ambiguity(self, inventory, launch, sleep):
+        def run(command, **args):
+            args["stdout"].write(synthetic().encode())
+            return subprocess.CompletedProcess(command, 0)
+
+        launch.side_effect = run
+        bootstrap = {"Path": "startup", "Accessory": False, "Name": "Test device"}
+        accessory = {"Path": "accessory", "Accessory": True, "Name": "Android"}
+        inventory.side_effect = [json.dumps([bootstrap]), json.dumps([accessory]), json.dumps([bootstrap, accessory])]
+        args = SimpleNamespace(host="mock", seconds=20, out=self.root, repeat=2, resolution="native", fps=60,
+                               encoder="nvenc-p3", latency="adaptive")
+        logs = usb.run_trials(args)
+        self.assertEqual(len(logs), 2)
+        commands = [request.args[0] for request in launch.call_args_list]
+        paths = [cmd[cmd.index("--usb-path")+1] for cmd in commands]
+        self.assertEqual(paths, ["startup", "accessory"])
+        tokens = {cmd[cmd.index("--token")+1] for cmd in commands}
+        self.assertEqual(len(tokens), 2)
+        for cmd in commands:
+            self.assertIn("--usb", cmd)
+            self.assertIn("--test-pattern", cmd)
+        with self.assertRaisesRegex(ValueError, "exactly one device"):
+            usb.run_trials(args)
+        self.assertEqual(launch.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

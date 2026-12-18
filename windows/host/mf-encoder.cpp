@@ -390,6 +390,7 @@ MfEncoder::MfEncoder(ID3D11Device* device,LUID adapter,UINT width,UINT height,UI
 MfEncoder::~MfEncoder()=default;
 ID3D11Texture2D* MfEncoder::texture() const{return state_->latest.Get();}
 UINT MfEncoder::capacity() const{return maxPending;}
+UINT MfEncoder::queued() const{return static_cast<UINT>(state_->pending.size());}
 UINT MfEncoder::bitrate() const{return state_->bitrate;}
 bool MfEncoder::setBitrate(UINT bitrate){
     // HEVC transforms can implement SetValue without implementing IsModifiable.

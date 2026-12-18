@@ -363,6 +363,21 @@ internal static class Program {
         Invoke("ProcessLine","Presentation: p95_us=16667 p99_us=16667 drops=0 lead_us=27777 latency=3 render_roundtrip_us=45200",false,owner);
         Check(Named<TextBlock>("PresentationStats").Text.Contains("Adaptive") &&
               Named<TextBlock>("PresentationStats").Text.Contains("Render round trip "+45.2.ToString("F1")+" ms"),"Show the acknowledged frame duration.");
+        Invoke("ProcessLine","Presentation: latency=3 window_us=1000000 cause=decoding queue_frames=6 host_drops=1 android_drops=5",false,owner);
+        string usbStats = Named<TextBlock>("PresentationStats").Text;
+        Check(usbStats.Contains("Likely decoder delay") && usbStats.Contains("6 frames") && usbStats.Contains("Android 5"),
+              "Show the USB finding with queue and window drop evidence.");
+        Invoke("ProcessLine","Presentation: latency=3 window_us=1001000 cause=uneven missed=241 new_missed=6",false,owner);
+        Check(Named<TextBlock>("PresentationStats").Text.Contains("Uneven frame intervals") &&
+              Named<TextBlock>("PresentationStats").Text.Contains("Long intervals 6"),"Show per-window gaps.");
+        Invoke("ProcessLine","Presentation: latency=3 window_us=1001000 cause=copy copy_us=14760 peak_copy_us=16370",false,owner);
+        Check(Named<TextBlock>("PresentationStats").Text.Contains("Likely GPU copy delay") &&
+              Named<TextBlock>("PresentationStats").Text.Contains(14.76.ToString("F1")),"Show GPU copy timing.");
+        Invoke("ProcessLine","Presentation: latency=0 window_us=1001000 cause=idle",false,owner);
+        Check(Named<TextBlock>("PresentationStats").Text.Contains("Eco idle") &&
+              !Named<TextBlock>("PresentationStats").Text.Contains("Likely"),"Clear the previous finding on idle.");
+        Invoke("ProcessLine","Presentation: latency=3 drops=2",false,owner);
+        Check(!Named<TextBlock>("PresentationStats").Text.Contains("USB Accessory"),"Older feedback clears USB details.");
         Check(Named<StackPanel>("AndroidFpsMetric").Visibility == Visibility.Visible &&
             Named<TextBlock>("ActualFps").FontSize < Named<TextBlock>("AndroidRenderFps").FontSize &&
             Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F0")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),

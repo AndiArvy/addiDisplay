@@ -12,6 +12,7 @@ public:
     ~MfEncoder();
     ID3D11Texture2D* texture() const;
     UINT capacity() const;
+    UINT queued() const;
     UINT bitrate() const;
     bool setBitrate(UINT bitrate);
     std::vector<unsigned char> configuration() const;

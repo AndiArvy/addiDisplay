@@ -16,9 +16,11 @@ constexpr std::uint32_t wifi_feedback = 2;
 constexpr std::uint32_t stream_metrics = 4;
 constexpr std::uint32_t latency_fast = 8, latency_smooth = 16;
 constexpr std::uint32_t render_feedback = 32, latency_adaptive = 64;
+constexpr std::uint32_t pipeline_feedback = 128;
 inline std::uint32_t timingFeatures(std::uint64_t hello, std::uint32_t preset) {
     if (!(hello & stream_metrics)) return 0;
-    if (hello & render_feedback) return stream_metrics | render_feedback | preset;
+    if (hello & render_feedback) return stream_metrics | render_feedback | preset |
+        (static_cast<std::uint32_t>(hello) & pipeline_feedback);
     return stream_metrics | (preset == latency_adaptive ? 0 : preset);
 }
 constexpr std::size_t max_touch_payload = 4 + 10 * 8;
@@ -56,16 +58,25 @@ inline Header decode(std::span<const std::uint8_t> b) {
     return {static_cast<Type>(type),static_cast<std::uint32_t>(size),get(b,16,8),
         static_cast<std::uint32_t>(get(b,24,4)),static_cast<std::uint32_t>(get(b,28,4)),get(b,32,8)};
 }
+inline bool decoderReady(const Header& h,std::uint64_t session) {
+    return h.type==Type::capabilities && h.session==session && h.generation==1 &&
+        h.sequence==1 && h.payload_size==0 && h.timestamp_us==0;
+}
 struct WifiFeedback {
     unsigned renderedMilliFps,arrivalDelayMs,renderGapMs;
     static constexpr std::size_t size=12;
     static constexpr std::size_t extendedSize=32;
     static constexpr std::size_t renderSize=44;
+    static constexpr std::size_t pipelineSize=104;
     unsigned p95Us=0,p99Us=0,drops=0,leadUs=0,preset=0;
     std::uint64_t renderedPtsUs=0;
     unsigned renderAgeUs=0;
-    static constexpr std::size_t payloadSize(bool extended,bool render) {
-        return render ? renderSize : extended ? extendedSize : size;
+    unsigned configUs=0,decoderStartUs=0,firstVideoUs=0,firstRenderUs=0;
+    unsigned maxGapUs=0,decodeToRenderUs=0,queueFrames=0,queueAgeUs=0,resets=0,missed=0;
+    unsigned windowUs=0,inputWaitUs=0,catchupDrops=0;
+    std::int32_t thermal=-1,batteryUa=INT32_MIN;
+    static constexpr std::size_t payloadSize(bool extended,bool render,bool pipeline=false) {
+        return pipeline ? pipelineSize : render ? renderSize : extended ? extendedSize : size;
     }
     // Subtract durations measured on each machine, never absolute timestamps.
     unsigned renderRoundTripUs(std::uint64_t elapsedUs) const {
@@ -76,9 +87,9 @@ struct WifiFeedback {
     }
 };
 inline WifiFeedback readWifiFeedback(const Header& h,std::span<const std::uint8_t> b,
-                                    std::uint64_t session,std::uint32_t previous,bool extended=false,bool render=false){
+                                    std::uint64_t session,std::uint32_t previous,bool extended=false,bool render=false,bool pipeline=false){
     if(h.type!=Type::stats||h.session!=session||h.generation!=1||h.timestamp_us||h.sequence<=previous||
-        (render&&!extended)||h.payload_size!=b.size()||b.size()!=WifiFeedback::payloadSize(extended,render))
+        (pipeline&&!render)||(render&&!extended)||h.payload_size!=b.size()||b.size()!=WifiFeedback::payloadSize(extended,render,pipeline))
         throw std::invalid_argument("Invalid Wi-Fi feedback header");
     auto fps=get(b,0,4),delay=get(b,4,4),gap=get(b,8,4);
     if(fps>240000||delay>10000||gap>10000)throw std::invalid_argument("Invalid Wi-Fi feedback values");
@@ -97,6 +108,20 @@ inline WifiFeedback readWifiFeedback(const Header& h,std::span<const std::uint8_
             if(result.renderAgeUs>1000000 || (!result.renderAgeUs && result.renderedPtsUs))
                 throw std::invalid_argument("Invalid render acknowledgement");
         }
+    }
+    if(pipeline){
+        auto field=[&](size_t offset){return static_cast<unsigned>(get(b,offset,4));};
+        result.configUs=field(44);result.decoderStartUs=field(48);
+        result.firstVideoUs=field(52);result.firstRenderUs=field(56);
+        result.maxGapUs=field(60);result.decodeToRenderUs=field(64);
+        result.queueFrames=field(68);result.queueAgeUs=field(72);
+        result.resets=field(76);result.missed=field(80);
+        result.windowUs=field(84);result.inputWaitUs=field(88);result.catchupDrops=field(92);
+        result.thermal=static_cast<std::int32_t>(field(96));result.batteryUa=static_cast<std::int32_t>(field(100));
+        if(!result.windowUs||result.queueFrames>1024||result.catchupDrops>result.drops||
+           (result.firstVideoUs && result.firstVideoUs<result.configUs)||
+           (result.firstRenderUs && (!result.firstVideoUs||result.firstRenderUs<result.firstVideoUs)))
+            throw std::invalid_argument("Invalid pipeline statistics");
     }
     return result;
 }

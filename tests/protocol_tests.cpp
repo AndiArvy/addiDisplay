@@ -1,8 +1,10 @@
 #include "protocol.hpp"
+#include "stream_health.hpp"
 #include "touch-input.hpp"
 #include "modes.hpp"
 #include "quality.hpp"
 #include "frame_timeline.hpp"
+#include "latest_frame.hpp"
 #include "hevc.hpp"
 #include <iostream>
 #include <string>
@@ -11,8 +13,40 @@
 int checks=0;
 void check(bool ok) { ++checks; if(!ok) throw std::runtime_error("check "+std::to_string(checks)+" failed"); }
 void rejects(const std::function<void()>& fn) { bool rejected=false; try{fn();}catch(const std::invalid_argument&){rejected=true;} check(rejected); }
+void captureOverload() {
+    using namespace std::chrono;
+    struct Frame {
+        int* closes;
+        explicit operator bool() const { return closes != nullptr; }
+        void Close() { ++*closes; closes = nullptr; }
+    };
+    const steady_clock::time_point start{};
+    // No newer change, a replacement during submit, or after requeue.
+    for(int replacement : {0, 1, 2}) {
+        int first = 0, newer = 0;
+        addi::LatestFrame<Frame> capture;
+        capture.publish({&first}, start);
+        for(unsigned reject = 0; reject < 4; ++reject) {
+            auto frame = capture.take();
+            check(frame.closes == &first && capture.retryCount() == reject);
+            check(capture.ageUs(start + milliseconds(10 * reject)) == 10000 * reject);
+            if(reject == 3 && replacement == 1) capture.publish({&newer}, start + milliseconds(31));
+            capture.retryUnlessSuperseded(frame);
+            if(frame) frame.Close();
+            if(reject == 3 && replacement == 2) capture.publish({&newer}, start + milliseconds(31));
+        }
+        // Space returns after the last change. No more capture callbacks.
+        auto finalFrame = capture.take();
+        check(finalFrame.closes == (replacement ? &newer : &first));
+        check(capture.retryCount() == (replacement ? 0u : 4u));
+        check(capture.ageUs(start + milliseconds(40)) == (replacement ? 9000 : 40000));
+        finalFrame.Close();
+        check(!capture && first == 1 && newer == (replacement ? 1 : 0));
+    }
+}
 int main() {
     try {
+        captureOverload();
         rejects([]{addi::FrameTimeline invalid(30);});
         for(unsigned fps:{60u,90u,120u}){
             addi::IdleCadence cadence;
@@ -103,6 +137,11 @@ int main() {
         check(addi::timingFeatures(0,64)==0 && addi::timingFeatures(32,64)==0);
         check(addi::timingFeatures(7,64)==4 && addi::timingFeatures(7,16)==20);
         check(addi::timingFeatures(39,64)==100 && addi::timingFeatures(39,8)==44);
+        check(addi::timingFeatures(167,64)==228 && addi::timingFeatures(135,64)==4);
+        addi::Header ready{addi::Type::capabilities,0,53,1,1,0};
+        check(addi::decoderReady(ready,53)&&!addi::decoderReady(ready,52));
+        ready.payload_size=1;
+        check(!addi::decoderReady(ready,53));
         std::array<unsigned char,44> ack{};
         std::copy(extended.begin(),extended.end(),ack.begin());
         auto ackHeader=extendedHeader;ackHeader.payload_size=44;
@@ -114,6 +153,58 @@ int main() {
         rejects(readAck);
         addi::put(ack,40,12000,4);
         check(readAck().renderRoundTripUs(5000052000ULL)==40000);
+        std::array<unsigned char,104> pipeline{};
+        std::copy(ack.begin(),ack.end(),pipeline.begin());
+        auto usbHeader=ackHeader;usbHeader.payload_size=104;
+        auto readUsb=[&]{return addi::readWifiFeedback(usbHeader,pipeline,53,1,true,true,true);};
+        rejects(readUsb);
+        addi::put(pipeline,84,1000000,4);addi::put(pipeline,96,1,4);
+        addi::put(pipeline,100,static_cast<std::uint32_t>(-345678),4);
+        addi::put(pipeline,44,20000,4);addi::put(pipeline,52,70000,4);addi::put(pipeline,56,100000,4);
+        check(readUsb().firstRenderUs==100000 && readUsb().thermal==1 && readUsb().batteryUa==-345678);
+        rejects([&]{addi::readWifiFeedback(usbHeader,pipeline,53,1,true,true);});
+        rejects([&]{addi::readWifiFeedback(ackHeader,ack,53,1,true,true,true);});
+        addi::put(pipeline,92,18,4);rejects(readUsb);addi::put(pipeline,92,0,4);
+        addi::put(pipeline,68,1025,4);rejects(readUsb);addi::put(pipeline,68,4,4);
+        addi::put(pipeline,56,1000,4);rejects(readUsb);
+        check(addi::counterDelta(7,9)==0 && addi::counterDelta(14,9)==5);
+        for(unsigned rate:{60u,90u,120u}){
+            addi::DeliveryWindow host;
+            for(unsigned i=0;i<rate;++i)host.record(true,3000,400,200);
+            check(host.copyUs==rate*200 && host.peakCopyUs==200);
+            addi::WifiFeedback sample{rate*1000,1,0};
+            sample.windowUs=1000000;
+            auto cause=[&](unsigned missed=0){return addi::diagnose(host,sample,rate,1000000,false,0,0,missed);};
+            check(cause()=="ok" && host.encodeUs==rate*3000 && host.peakSendUs==400);
+            check(cause(1)=="ok" && cause(6)=="uneven");
+            sample.p99Us=2000000/rate;
+            check(cause()=="uneven");
+            sample.p99Us=1000000/rate;
+            sample.queueAgeUs=6000000/rate;sample.queueFrames=7;
+            check(cause()=="backlog");
+            sample.queueAgeUs=0;sample.queueFrames=0;
+            sample.p99Us=55900;sample.maxGapUs=55900;sample.renderedMilliFps=rate*61000/90;
+            check(cause()=="unknown");
+            auto slowCopy=host;
+            slowCopy.sent=slowCopy.fresh=rate*3/4;
+            slowCopy.copyUs=slowCopy.sent*(1000000/rate+3000);
+            check(addi::diagnose(slowCopy,sample,rate,1000000,false,0,0,6)=="copy");
+            slowCopy.peakSendUs=50000;
+            check(addi::diagnose(slowCopy,sample,rate,1000000,false,0,0,6)=="transport");
+            check(addi::diagnose(host,sample,rate,1000000,true,10,55,8)=="startup");
+            host.idle=true;check(cause()=="idle");host.idle=false;
+            host.fresh=0;check(cause()=="static");
+            host.fresh=rate/2;host.captureAgeUs=50000;
+            check(cause()=="capture");
+            host.fresh=rate;host.peakSendUs=60000;check(cause()=="transport");
+            host.peakSendUs=500;sample.arrivalDelayMs=70;check(cause()=="transport");
+            sample.queueFrames=6;sample.inputWaitUs=55000;check(cause()=="decoding");
+            sample.inputWaitUs=0;sample.arrivalDelayMs=0;
+            sample.leadUs=27000;sample.decodeToRenderUs=55000;check(cause()=="presentation");
+            host.peakEncodeUs=50000;host.encoderFrames=4;
+            check(addi::diagnose(host,sample,rate,1000000,false,2,0,2)=="encoding");
+            sample.windowUs=2000000;check(cause()=="unknown");
+        }
         check(!readAck().renderRoundTripUs(5000010000ULL) && !readAck().renderRoundTripUs(42));
         addi::put(ack,40,1000001,4);
         rejects(readAck);

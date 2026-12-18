@@ -11,7 +11,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/** Exercise receiver timestamps and all three negotiated feedback layouts. */
+/** Exercise receiver timestamps and all four negotiated feedback layouts. */
 object RenderFeedbackTest {
     // Exercise the production transport and hardware decoder with no activity,
     // preference changes or screen capture. This sink cannot measure scanout.
@@ -71,5 +71,14 @@ object RenderFeedbackTest {
         check(ack.getLong(72) == sample.renderedPtsUs && ack.getInt(80) in 1..1_000_000)
         val stale = report(true, true, sample.copy(renderedAtNs = now - 2_000_000_000))
         check(stale.getLong(72) == 0L && stale.getInt(80) == 0)
+        val stages = StreamWire.Pipeline(now - 2_000_000_000, now - 1_900_000_000, 50_000_000,
+            now - 1_800_000_000, 4, 33_333, 500_000, 1, -300_000)
+        val usb = ByteBuffer.wrap(StreamWire.feedback(42,1,1,sample,0,true,true,clock,Latency.ADAPTIVE,stages))
+            .order(ByteOrder.LITTLE_ENDIAN)
+        check(usb.capacity()==144 && usb.getInt(8)==104)
+        check(usb.getInt(84)==100_000 && usb.getInt(88)==50_000 && usb.getInt(92)==200_000)
+        check(usb.getInt(96)==((sample.firstNs-stages.helloNs)/1000).toInt())
+        check(usb.getInt(104)==20_000 && usb.getInt(108)==4 && usb.getInt(112)==33_333)
+        check(usb.getInt(128)==500 && usb.getInt(136)==1 && usb.getInt(140)==-300_000)
     }
 }

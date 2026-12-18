@@ -206,6 +206,10 @@ public:
     ~Encoder(){close();}
     ID3D11Texture2D* texture() const{return latest_.Get();}
     UINT capacity() const{return slotCount_;}
+    UINT queued(){
+        std::lock_guard lock(mutex_);
+        return static_cast<UINT>(std::count_if(slots_.begin(),slots_.begin()+slotCount_,[](const Slot& s){return s.occupied;}));
+    }
     int multiPass() const{return multiPass_;}
     UINT bitrate() const{return bitrate_;}
     bool setBitrate(UINT bitrate){

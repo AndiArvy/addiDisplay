@@ -22,6 +22,7 @@ object StreamWire {
     const val SMOOTH = 16
     const val RENDER_FEEDBACK = 32
     const val ADAPTIVE = 64
+    const val USB_PIPELINE = 128
     fun encode(type:Int,session:Long,sequence:Int,generation:Int,payload:ByteArray,helloFeatures:Long=0) =
         ByteBuffer.allocate(40+payload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
             putInt(0x31494441);putShort(1);putShort(type.toShort());putInt(payload.size);putInt(0)
@@ -58,9 +59,14 @@ object StreamWire {
         error("USB session boundary not found. Reconnect the cable.")
     }
     fun stop()=encode(11,0,2,1,byteArrayOf())
+    internal data class Pipeline(val helloNs:Long,val configNs:Long,val decoderStartNs:Long,val firstVideoNs:Long,
+                                 val queueFrames:Long,val queueAgeUs:Long,val inputWaitNs:Long,
+                                 val thermal:Int=-1,val batteryUa:Int=Int.MIN_VALUE)
     internal fun feedback(session:Long,sequence:Int,generation:Int,sample:RenderTiming.Sample,arrivalDelayNs:Long,
-                          detailed:Boolean,renderFeedback:Boolean,clock:PresentationClock,preset:Latency):ByteArray {
-        val data=ByteBuffer.allocate(if(renderFeedback)44 else if(detailed)32 else 12).order(ByteOrder.LITTLE_ENDIAN)
+                          detailed:Boolean,renderFeedback:Boolean,clock:PresentationClock,preset:Latency,
+                          pipeline:Pipeline?=null):ByteArray {
+        require(pipeline==null || (renderFeedback && detailed))
+        val data=ByteBuffer.allocate(if(pipeline!=null)104 else if(renderFeedback)44 else if(detailed)32 else 12).order(ByteOrder.LITTLE_ENDIAN)
             .putInt((sample.fps*1000).toInt().coerceIn(0,240000))
             .putInt((arrivalDelayNs/1_000_000L).coerceIn(0L,10000L).toInt())
             .putInt((sample.gapNs/1_000_000L).coerceIn(0L,10000L).toInt())
@@ -74,6 +80,25 @@ object StreamWire {
             if(sample.renderedPtsUs>=0 && ageUs in 1L..1_000_000L)
                 data.putLong(sample.renderedPtsUs).putInt(ageUs.toInt())
             else data.putLong(0).putInt(0)
+        }
+        if(pipeline!=null){
+            fun field(value:Long){data.putInt(value.coerceIn(0,Int.MAX_VALUE.toLong()).toInt())}
+            fun sinceHello(at:Long)=field(if(at==0L)0L else (at-pipeline.helloNs)/1000)
+            sinceHello(pipeline.configNs)
+            field(pipeline.decoderStartNs/1000)
+            sinceHello(pipeline.firstVideoNs)
+            sinceHello(sample.firstNs)
+            field(sample.gapNs/1000)
+            field(((sample.decodeToRenderMs?:0.0)*1000).toLong())
+            field(pipeline.queueFrames)
+            field(pipeline.queueAgeUs)
+            field(clock.resets)
+            field(sample.missed)
+            field(maxOf(1,sample.windowNs/1000))
+            field(pipeline.inputWaitNs/1000)
+            // The output thread can discard another frame after the total at offset 20 was sampled.
+            field(minOf(clock.startupCatchupDrops,data.getInt(20).toLong()))
+            data.putInt(pipeline.thermal).putInt(pipeline.batteryUa)
         }
         return encode(9,session,sequence,generation,data.array())
     }

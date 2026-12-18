@@ -40,8 +40,10 @@ internal data class HostSample(val sent:Double,val captured:Double,val encodeMs:
 internal class VideoClient(private val surface: Surface, private val profile: StreamProfile, private val token: String,
                   private val files: File, private val status: (String, Boolean) -> Unit, private val onSample: (DisplaySample) -> Unit, private val overrideLatency:Latency?,
                   private val usbConnection:StreamConnection?=null,
-                  private val onDecoderPreparing: () -> Unit, private val onModeFailure:(String,Boolean)->Unit) {
+                  private val onDecoderPreparing: () -> Unit, private val onModeFailure:(String,Boolean)->Unit,
+                  private val appContext:android.content.Context?=null) {
     @Volatile private var running = true
+    @Volatile private var firstRenderNs = Long.MAX_VALUE
     @Volatile private var socket: Socket? = null
     @Volatile private var activeConnection:StreamConnection?=null
     @Volatile private var touchSender:TouchSender?=null
@@ -72,6 +74,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
         val b = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN)
         b.put(token.toByteArray(Charsets.US_ASCII)).putInt(profile.nativeWidth).putInt(profile.nativeHeight).putInt(profile.divisor).putInt(profile.fps)
         val features=StreamWire.NATIVE_TOUCH or StreamWire.METRICS or StreamWire.RENDER_FEEDBACK or
+            (if(usbConnection?.name=="usb-accessory") StreamWire.USB_PIPELINE else 0) or
             (if(usbConnection?.name=="wifi-tls") StreamWire.WIFI_FEEDBACK else 0)
         return StreamWire.encode(1,0,1,1,b.array(),features.toLong())
     }
@@ -96,6 +99,11 @@ internal class VideoClient(private val surface: Surface, private val profile: St
         // reference packets or merely moving a large queue into the decoder.
         val decoderCredits=if(usbConnection?.name=="wifi-tls")Semaphore(4) else null
         val decoderInputMax=AtomicLong(0)
+        val inFlight=AtomicLong()
+        val recentQueue=AtomicLong()
+        val recentAge=AtomicLong()
+        val recentInputWait=AtomicLong()
+        val firstVideo=AtomicLong()
         val arrivalDelayTotal=AtomicLong()
         val arrivalDelayMax=AtomicLong()
         val recentArrivalDelay=AtomicLong(0)
@@ -112,10 +120,12 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                 StreamConnection(DataInputStream(tcp.getInputStream()),tcp.getOutputStream(),"adb"){tcp.close()}
             }
             activeConnection=connection
+            val helloNs=System.nanoTime()
             connection.write(hello())
             val input=connection.input
             val reader=StreamWire.Reader(input)
             val config = reader.read()
+            val configNs=System.nanoTime()
             if(config.type == 10) error("PC: " + config.payload.toString(Charsets.UTF_8).take(1024))
             require(config.type == 6 && config.session != 0L && config.generation > 0 && config.payload.size >= 20) { "Missing video configuration" }
             val b = ByteBuffer.wrap(config.payload).order(ByteOrder.LITTLE_ENDIAN)
@@ -129,6 +139,8 @@ internal class VideoClient(private val surface: Surface, private val profile: St
             val touchEnabled=features and StreamWire.NATIVE_TOUCH != 0
             val detailed=features and StreamWire.METRICS != 0
             val renderFeedback=detailed && features and StreamWire.RENDER_FEEDBACK != 0
+            val usb=connection.name=="usb-accessory"
+            val pipeline=usb && renderFeedback && features and StreamWire.USB_PIPELINE != 0
             val feedbackEnabled=detailed || (connection.name=="wifi-tls" && features and StreamWire.WIFI_FEEDBACK != 0)
             val preset=overrideLatency ?: when {
                 renderFeedback && features and StreamWire.ADAPTIVE != 0 -> Latency.ADAPTIVE
@@ -139,6 +151,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
             val presentation=PresentationClock(profile.fps, connection.name=="usb-accessory",preset.ordinal)
             val rendered=RenderTiming(presentation.periodNs)
             if (running) onDecoderPreparing()
+            val preparing=System.nanoTime()
             val candidates = CapabilityProbe.hevcDecoders
             if(candidates.isEmpty()) {
                 failureMessage="No hardware HEVC decoder found"
@@ -173,8 +186,12 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                 return
             }
             codec=decoder
+            val decoderStartNs=System.nanoTime()-preparing
             renderCallbacks=HandlerThread("addi-render-timing",Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
-            decoder.setOnFrameRenderedListener({_,pts,nanoTime->rendered.record(pts,nanoTime)},Handler(renderCallbacks.looper))
+            decoder.setOnFrameRenderedListener({_,pts,nanoTime->
+                rendered.record(pts,nanoTime)
+                if(firstRenderNs==Long.MAX_VALUE && nanoTime>0)firstRenderNs=nanoTime
+            },Handler(renderCallbacks.looper))
             start = System.nanoTime()
             drain = Thread({
                 try {
@@ -185,7 +202,12 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                         if (index >= 0) {
                             try {
                                 val ready=System.nanoTime()
-                                decoderQueueMax.accumulateAndGet(maxOf(0L,latestQueuedPts.get()-info.presentationTimeUs),::maxOf)
+                                val age=maxOf(0L,latestQueuedPts.get()-info.presentationTimeUs)
+                                decoderQueueMax.accumulateAndGet(age,::maxOf)
+                                if(usb){
+                                    inFlight.decrementAndGet()
+                                    recentAge.accumulateAndGet(age,::maxOf)
+                                }
                                 val target=presentation.schedule(info.presentationTimeUs,ready,latestQueuedPts.get())
                                 if(target==PresentationClock.DROP){decoder.releaseOutputBuffer(index,false);continue}
                                 val readyDelay=presentation.relativeDelayNs(info.presentationTimeUs,ready)
@@ -208,6 +230,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                     }
                 } catch (e: Exception) { if (running) { drainFailure.set(e); touchSender?.finish(); closeTransport() } }
             },"addi-video-output").also { it.start() }
+            if(pipeline && running)connection.write(StreamWire.encode(2,config.session,1,config.generation,byteArrayOf()))
             if(running && touchEnabled)touchSender=TouchSender(connection,config.session,config.generation)
             status("Connected via ${when(connection.name){"usb-accessory"->"USB accessory";"wifi-tls"->"Wi-Fi (encrypted)";else->"ADB"}}: ${profile.label}",true)
             rendered.sample(System.nanoTime())
@@ -220,7 +243,15 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                     .put("presentation",rendered.snapshot()
                         .put("preset",preset.label).put("p95Ms",sample.p95Us/1000.0).put("p99Ms",sample.p99Us/1000.0)
                         .put("decodeToRenderMs",sample.decodeToRenderMs)
-                        .put("scheduler",if(preset==Latency.ADAPTIVE)"adaptive-v1" else "pts-grid-v3")
+                        .put("scheduler",when {
+                            preset!=Latency.ADAPTIVE -> "pts-grid-v3"
+                            usb -> "adaptive-v2"
+                            else -> "adaptive-v1"
+                        })
+                        .put("startupCatchupDrops",presentation.startupCatchupDrops)
+                        .put("backlogRecoveries",presentation.backlogRecoveries)
+                        .put("decoderStartMs",decoderStartNs/1e6)
+                        .put("firstRenderMs",if(sample.firstNs>0)(sample.firstNs-helloNs)/1e6 else JSONObject.NULL)
                         .put("targetLeadMs",presentation.leadNs/1e6)
                         .put("meanScheduledLeadMs",scheduleLeadTotal.get()/maxOf(1L,decoded.get())/1e6)
                         .put("maxScheduledLeadMs",scheduleLeadMax.get()/1e6)
@@ -244,8 +275,16 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                         onSample(DisplaySample(sample,preset,presentation.leadNs/1e6,
                             presentation.lateDrops+presentation.backlogDrops+presentation.duplicateDrops,host.get()))
                         if(feedbackEnabled)try {
+                            val stages=if(pipeline)StreamWire.Pipeline(
+                                helloNs,configNs,decoderStartNs,firstVideo.get(),recentQueue.getAndSet(inFlight.get()),
+                                recentAge.getAndSet(0),recentInputWait.getAndSet(0),
+                                runCatching { appContext?.getSystemService(android.os.PowerManager::class.java)
+                                    ?.currentThermalStatus }.getOrNull() ?: -1,
+                                runCatching { appContext?.getSystemService(android.os.BatteryManager::class.java)
+                                    ?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) }.getOrNull() ?: Int.MIN_VALUE
+                            ) else null
                             connection.write(StreamWire.feedback(config.session,++feedbackSequence,config.generation,
-                                sample,recentArrivalDelay.getAndSet(0),detailed,renderFeedback,presentation,preset))
+                                sample,recentArrivalDelay.getAndSet(0),detailed,renderFeedback,presentation,preset,stages))
                         } catch(error:Exception){if(running) android.util.Log.w("addiDisplay","Metrics upload failed",error)}
                         if(running)writeReport(sample)
                     }
@@ -254,6 +293,9 @@ internal class VideoClient(private val surface: Surface, private val profile: St
             var sequence = config.sequence
             while (running) {
                 val packet = reader.read()
+                // A drain failure closes the transport. Keep the codec error even
+                // when USB answers that shutdown with a normal STOP packet.
+                drainFailure.get()?.let { throw IllegalStateException("Decoder stopped",it) }
                 if(packet.type==11){status("PC stopped the display.",false);break}
                 if(packet.type == 10) error("PC: " + packet.payload.toString(Charsets.UTF_8).take(1024))
                 require(packet.session == config.session && packet.generation == config.generation && packet.sequence > sequence) { "Stale stream packet" }
@@ -266,6 +308,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                 }
                 require(packet.type == 7 && packet.length>0) { "Unexpected video message" }
                 val arrived=System.nanoTime()
+                if(pipeline)firstVideo.compareAndSet(0,arrived)
                 presentation.noteArrival(packet.pts,arrived)
                 val arrivalDelay=presentation.relativeDelayNs(packet.pts,arrived)
                 arrivalDelayTotal.addAndGet(arrivalDelay);arrivalDelayMax.accumulateAndGet(arrivalDelay,::maxOf)
@@ -285,13 +328,31 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                     val buffer = decoder.getInputBuffer(index) ?: error("No decoder input buffer")
                     require(buffer.capacity() >= packet.length) { "Frame larger than decoder input buffer" }
                     buffer.clear(); buffer.put(packet.payload,0,packet.length)
+                    if(usb){
+                        val depth=inFlight.incrementAndGet()
+                        decoderInputMax.accumulateAndGet(depth,::maxOf)
+                        recentQueue.accumulateAndGet(depth,::maxOf)
+                        recentInputWait.accumulateAndGet(System.nanoTime()-arrived,::maxOf)
+                    }
                     decoder.queueInputBuffer(index,0,packet.length,packet.pts,0)
                     queued=true
                     latestQueuedPts.set(packet.pts)
                 } finally { if(!queued)decoderCredits?.release() }
                 received.incrementAndGet()
             }
-        } catch (e: Exception) { if (running) { failureMessage = if(e is java.io.EOFException) "PC closed the connection. Reconnect or restart the host." else (e.message ?: e.toString()); status("Connection stopped: $failureMessage",false) } }
+        } catch (e: Exception) {
+            if(running){
+                val failure=drainFailure.get() ?: e
+                failureMessage=if(failure is java.io.EOFException) "PC closed the connection. Reconnect or restart the host."
+                    else failure.message ?: failure.toString()
+                // Some decoders accept configure/start, then fail on the first
+                // input or output. Link interruptions keep their normal retry.
+                if(failure is MediaCodec.CodecException && firstRenderNs>System.nanoTime() && surface.isValid){
+                    failureMessage="Decoder could not start this target. $failureMessage"
+                    onModeFailure(failureMessage,true)
+                } else status("Connection stopped: $failureMessage",false)
+            }
+        }
         finally {
             running = false
             feedbackWorker?.shutdownNow()

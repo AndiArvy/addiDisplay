@@ -39,8 +39,8 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Methods = ["usb", "adb", "wifi"];
     private const int MinimumAndroidVersionCode = 9;
-    internal const int BundledAndroidVersionCode = 15;
-    internal const string BundledAndroidVersion = "0.8.0-preview.2";
+    internal const int BundledAndroidVersionCode = 16;
+    internal const string BundledAndroidVersion = "0.8.0-preview.3";
     private static readonly int[] FrameRates = [60, 90, 120];
     private static readonly ModeChoice[] AutoModes = [
         new("native", "Native", 1, 0, 0), new("half", "Half", 2, 0, 0), new("quarter", "Quarter", 4, 0, 0)

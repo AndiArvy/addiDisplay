@@ -52,9 +52,10 @@ internal class RenderTiming(private val periodNs:Long) {
         last=nanoTime;count++
     }
     data class Sample(val fps:Double,val gapNs:Long,val p95Us:Int,val p99Us:Int,val decodeToRenderMs:Double?,
-                      val renderedPtsUs:Long,val renderedAtNs:Long)
+                      val renderedPtsUs:Long,val renderedAtNs:Long,val firstNs:Long,val missed:Long,val windowNs:Long)
     @Synchronized fun sample(now:Long):Sample {
-        val fps=(count-windowCount)*1e9/maxOf(1L,now-windowStart)
+        val duration=maxOf(1L,now-windowStart)
+        val fps=(count-windowCount)*1e9/duration
         val gap=if(last==0L) windowGap else maxOf(windowGap,now-last)
         windowCount=count
         windowStart=now
@@ -73,7 +74,7 @@ internal class RenderTiming(private val periodNs:Long) {
             }
         }
         val result=Sample(fps,gap,percentile(95),percentile(99),if(delayCount>0)delayTotal/1e6/delayCount else null,
-            pts,acknowledgedAt)
+            pts,acknowledgedAt,if(first<=now)first else 0L,longIntervals,duration)
         intervalCount=0
         delayCount=0
         delayTotal=0

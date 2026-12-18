@@ -48,6 +48,37 @@ public partial class MainWindow
             $"Frame p95 / p99   {Milliseconds("p95_us=")} / {Milliseconds("p99_us=")} ms\n" +
             $"Android drops {DisplayMetric(ReadMetric(line, "drops="), "F0")}\n" +
             $"Render round trip {Milliseconds("render_roundtrip_us=")} ms";
+        if (ReadMetric(line, "window_us=") is not > 0) return;
+
+        var cause = line.Split(' ').FirstOrDefault(field => field.StartsWith("cause=", StringComparison.Ordinal));
+        string finding = cause switch
+        {
+            "cause=startup" => "Starting stream",
+            "cause=idle" => "Eco idle",
+            "cause=static" => "Static desktop",
+            "cause=ok" => "Steady delivery",
+            "cause=uneven" => "Uneven frame intervals",
+            "cause=backlog" => "Deep decoder queue",
+            "cause=capture" => "Likely capture delay",
+            "cause=copy" => "Likely GPU copy delay",
+            "cause=encoding" => "Likely encoder delay",
+            "cause=transport" => "Likely USB delay",
+            "cause=decoding" => "Likely decoder delay",
+            "cause=presentation" => "Likely presentation delay",
+            _ => "Cause unknown"
+        };
+        string Number(string key) => DisplayMetric(ReadMetric(line, key), "F0");
+        string Scaled(string key) => DisplayMetric(ReadMetric(line, key) / 1000, "F1");
+        PresentationStats.Text +=
+            $"\nFirst render {Milliseconds("first_render_us=")} ms   ·   Decoder setup {Milliseconds("decoder_start_us=")} ms\n" +
+            $"\nUSB Accessory   ·   {finding}\n" +
+            $"Fresh / sent {Scaled("fresh_millifps=")} / {Scaled("sent_millifps=")} FPS\n" +
+            $"GPU copy mean / peak {Scaled("copy_us=")} / {Scaled("peak_copy_us=")} ms\n" +
+            $"Peak encode / send {Scaled("peak_encode_us=")} / {Scaled("peak_send_us=")} ms\n" +
+            $"Arrival lag {Number("arrival_ms=")} ms   ·   Peak gap {Scaled("max_gap_us=")} ms\n" +
+            $"Decoder queue {Number("queue_frames=")} frames   ·   Age {Scaled("queue_age_us=")} ms\n" +
+            $"Decode to render {Milliseconds("decode_to_render_us=")} ms   ·   Long intervals {Number("new_missed=")}\n" +
+            $"New drops   PC {Number("host_drops=")}   ·   Android {Number("android_drops=")}";
     }
 
     private static double? ReadMetric(string line, string key)

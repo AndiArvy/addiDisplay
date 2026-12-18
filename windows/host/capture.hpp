@@ -13,6 +13,7 @@
 #include <condition_variable>
 #include <atomic>
 #include <memory>
+#include "../common/latest_frame.hpp"
 
 class MonitorCapture {
     using Pool=winrt::Windows::Graphics::Capture::Direct3D11CaptureFramePool;
@@ -20,7 +21,7 @@ class MonitorCapture {
     Pool pool_{nullptr};
     winrt::Windows::Graphics::Capture::GraphicsCaptureSession session_{nullptr};
     struct State {
-        Frame latest{nullptr};
+        addi::LatestFrame<Frame> latest;
         std::mutex mutex;
         std::condition_variable ready;
         std::atomic<bool> closing{false};
@@ -44,9 +45,13 @@ public:
         arrived_=pool_.FrameArrived([state=state_](auto const& sender,auto const&){
             if(state->closing)return;
             try {
-                auto frame=sender.TryGetNextFrame();
-                if(!frame)return;
-                {std::lock_guard lock(state->mutex);if(state->closing){frame.Close();return;}if(state->latest)state->latest.Close();state->latest=frame;}
+                {
+                    std::lock_guard lock(state->mutex);
+                    if(state->closing)return;
+                    auto frame=sender.TryGetNextFrame();
+                    if(!frame)return;
+                    state->latest.publish(std::move(frame));
+                }
                 state->ready.notify_one();
             } catch(...) {state->closing=true;state->ready.notify_all();}
         });
@@ -69,17 +74,18 @@ public:
         if(pool_)pool_.FrameArrived(arrived_);
         if(session_)session_.Close();
         if(pool_)pool_.Close();
-        std::lock_guard lock(state_->mutex);if(state_->latest)state_->latest.Close();
+        std::lock_guard lock(state_->mutex);if(state_->latest)state_->latest.take().Close();
     }
     Frame next(std::chrono::milliseconds timeout){
         std::unique_lock lock(state_->mutex);state_->ready.wait_for(lock,timeout,[this]{return state_->latest||state_->closing;});
         if(state_->closing)throw std::runtime_error("Monitor capture closed");
-        Frame frame=state_->latest;state_->latest=nullptr;return frame;
+        return state_->latest.take();
     }
-    // An idle desktop may never deliver another frame after a busy encoder rejects one.
+    std::int64_t ageUs() const{return state_->latest.ageUs();}
+    unsigned retryCount() const{return state_->latest.retryCount();}
     void retryUnlessSuperseded(Frame& frame){
         std::lock_guard lock(state_->mutex);
-        if(!state_->closing&&!state_->latest)state_->latest=std::move(frame);
+        if(!state_->closing)state_->latest.retryUnlessSuperseded(frame);
     }
     static Microsoft::WRL::ComPtr<ID3D11Texture2D> texture(const Frame& frame){
         auto access=frame.Surface().as<Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();

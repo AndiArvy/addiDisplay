@@ -1,13 +1,81 @@
 // Headless throughput/phase measurements using generated GPU input, no capture or USB.
 #include "../windows/host/encoder.hpp"
 #include "../windows/common/quality.hpp"
+#include "../windows/common/latest_frame.hpp"
 #include <dxgi1_2.h>
+#include <fstream>
 #include <iostream>
 #include <iomanip>
 #include <memory>
+#include <semaphore>
 using Microsoft::WRL::ComPtr;
+
+// Stall the sender with all encoder slots occupied. A single white update
+// arrives, optionally superseded by gray, then capture stays silent. Decode
+// the resulting Annex B file to verify the last image, including its repeat.
+static void overloadCheck(addi::Encoder& encoder,ID3D11Device& device,ID3D11DeviceContext& context,
+                          UINT fps,const std::string& path,bool replace){
+    struct Frame {
+        ComPtr<ID3D11Texture2D> pixels;
+        explicit operator bool() const {return pixels.Get()!=nullptr;}
+        void Close(){pixels.Reset();}
+    };
+    auto solid=[&](float level){
+        D3D11_TEXTURE2D_DESC desc{};encoder.texture()->GetDesc(&desc);
+        Frame frame{};
+        ComPtr<ID3D11RenderTargetView> view;
+        if(FAILED(device.CreateTexture2D(&desc,nullptr,&frame.pixels))||
+           FAILED(device.CreateRenderTargetView(frame.pixels.Get(),nullptr,&view)))
+            throw std::runtime_error("Test texture creation failed");
+        float color[]{level,level,level,1.f};
+        context.ClearRenderTargetView(view.Get(),color);
+        return frame;
+    };
+    struct Sender {
+        std::binary_semaphore entered{0},resume{0};
+        std::ofstream output;
+        unsigned frames=0;
+    };
+    auto sender=std::make_shared<Sender>();
+    sender->output.exceptions(std::ios::failbit|std::ios::badbit);
+    sender->output.open(path,std::ios::binary);
+    encoder.startOutput([sender](addi::Encoder::Output&& frame){
+        if(!sender->frames){
+            sender->entered.release();
+            if(!sender->resume.try_acquire_for(std::chrono::seconds(5)))throw std::runtime_error("Sender stalled");
+        }
+        sender->output.write(reinterpret_cast<const char*>(frame.bytes.data()),frame.bytes.size());
+        ++sender->frames;
+    });
+    unsigned slot=0;
+    auto submit=[&](ID3D11Texture2D* pixels){
+        bool first=slot==0;
+        return encoder.submit(pixels,UINT64(slot++)*1000000/fps,first,pixels!=nullptr);
+    };
+    if(!submit(solid(0).pixels.Get())||!sender->entered.try_acquire_for(std::chrono::seconds(5)))
+        throw std::runtime_error("Sender did not start");
+    for(unsigned i=0;i<encoder.capacity();++i)
+        if(!submit(nullptr))throw std::runtime_error("Could not fill all slots");
+    addi::LatestFrame<Frame> capture;
+    capture.publish(solid(1));
+    auto rejected=capture.take();
+    if(submit(rejected.pixels.Get()))throw std::runtime_error("Expected encoder saturation");
+    capture.retryUnlessSuperseded(rejected);
+    if(replace)capture.publish(solid(0.5f));
+    sender->resume.release();
+    auto finalFrame=capture.take();
+    if(!finalFrame||!encoder.waitForSpace(std::chrono::seconds(5))||!submit(finalFrame.pixels.Get())||
+       !encoder.waitForSpace(std::chrono::seconds(5))||!submit(nullptr))
+        throw std::runtime_error("Final image or its repeat was lost");
+    encoder.finish();
+    sender->output.close();
+    if(sender->frames!=encoder.capacity()+3)throw std::runtime_error("Missing encoded output");
+    std::cout<<"frames="<<sender->frames<<" saturated_slots="<<encoder.capacity()
+             <<" retries="<<capture.retryCount()<<" expected_final="<<(replace?"gray":"white")<<std::endl;
+}
 int main(int argc,char** argv){
     try {
+        std::string overloadPath;bool replace=false;
         UINT width=3200,height=2136,count=360,fps=120,gopSeconds=0;bool asynchronous=false,pipeline=false,fast=false,singlePass=false,detail=false;std::string quality="balanced";
         for(int i=1;i<argc;++i){std::string arg=argv[i];
             if(arg=="--width"&&i+1<argc)width=std::stoul(argv[++i]);
@@ -18,10 +86,13 @@ int main(int argc,char** argv){
             else if(arg=="--detail")detail=true;
             else if(arg=="--async")asynchronous=true;
             else if(arg=="--pipeline"){pipeline=true;asynchronous=true;}
+            else if((arg=="--overload"||arg=="--overload-replace")&&i+1<argc){
+                overloadPath=argv[++i];replace=arg=="--overload-replace";asynchronous=true;
+            }
             else if(arg=="--fast")fast=true;
             else if(arg=="--single-pass")singlePass=true;
             else if(arg=="--quality"&&i+1<argc)quality=argv[++i];
-            else throw std::runtime_error("Usage: addi-encode-probe [--width N] [--height N] [--frames N] [--fps 60|90|120] [--quality wireless|balanced|high|maximum] [--async | --pipeline] [--fast | --single-pass] [--detail] [--gop-seconds 0|2]");
+            else throw std::runtime_error("Usage: addi-encode-probe [--width N] [--height N] [--frames N] [--fps 60|90|120] [--quality wireless|balanced|high|maximum] [--async | --pipeline | --overload file.hevc | --overload-replace file.hevc] [--fast | --single-pass] [--detail] [--gop-seconds 0|2]");
         }
         if(width<256||width>8192||height<256||height>8192||(width&1)||(height&1)||count<120||count>36000)
             throw std::runtime_error("Invalid benchmark dimensions or frame count");
@@ -36,6 +107,10 @@ int main(int argc,char** argv){
         if(FAILED(D3D11CreateDevice(gpu.Get(),D3D_DRIVER_TYPE_UNKNOWN,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context)))
             throw std::runtime_error("D3D device failed");
         addi::Encoder encoder(device.Get(),width,height,fps,asynchronous,fast,singlePass,addi::qualityBitrate(quality,width),gopSeconds?gopSeconds*fps:NVENC_INFINITE_GOPLENGTH);
+        if(!overloadPath.empty()){
+            overloadCheck(encoder,*device.Get(),*context.Get(),fps,overloadPath,replace);
+            return 0;
+        }
         ComPtr<ID3D11RenderTargetView> target;if(FAILED(device->CreateRenderTargetView(encoder.texture(),nullptr,&target)))throw std::runtime_error("Render target failed");
         ComPtr<ID3D11Texture2D> background;ComPtr<ID3D11DeviceContext1> drawing;
         if(detail){

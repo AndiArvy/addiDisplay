@@ -44,8 +44,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private var connected = false
     private var connecting = false
     private var displayRequest: StreamProfile? = null
-    private var recoveringMode = false
-    private var awaitingRender = false
+    private val decoderRecovery = DecoderRecovery()
     private val workingModeKey get() = "renderedMode.${transport.preference}"
     private var autoUsb = true
     private var autoWifi = true
@@ -198,7 +197,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     internal fun applyDisplaySelection(divisor: Int, fps: Int, timingChanged: Boolean) {
         if (connecting || (!timingChanged && profile.divisor == divisor && profile.fps == fps)) return
-        recoveringMode = false
+        decoderRecovery.reset()
         val wasConnected = connected
         profile = profile.copy(divisor = divisor, fps = fps)
         if (nativeUsb || wifiMode) {
@@ -353,20 +352,18 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                     { message, active -> onRequest(request) { sessionStatus(message, active) } },
                     { sample -> onRequest(request) {
                         screen.sampleFps(sample)
-                        if (awaitingRender && sample.timing.fps > 0) {
-                            awaitingRender = false
-                            recoveringMode = false
+                        if (sample.timing.firstNs > 0 && decoderRecovery.confirmRender()) {
                             prefs.edit().putString(workingModeKey, chosen.id)
                                 .putString("resolution", chosen.resolution).putInt("fps", chosen.fps).apply()
                         }
-                    } }, latencyOverride, link,
+                    } }, latencyOverride, link, appContext = applicationContext,
                     onDecoderPreparing = { onRequest(request) {
                         if (displayRequest == null) present(ConnectionPhase.INITIALIZING, "Starting the hardware HEVC decoder.")
                     } }, onModeFailure = { reason, retry -> onRequest(request) { modeFailure(reason, retry) } })
                 runOnUiThread {
                     if (!isDestroyed && generation.get() == request) {
                         updateNegotiatedProfile(chosen)
-                        awaitingRender = true
+                        decoderRecovery.beginSession()
                         client = connection
                         connection.start()
                     } else connection.stop()
@@ -390,9 +387,9 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         displayRequest = null
         retryNeeded = false
         val previous = prefs.getString(workingModeKey, null)
-        val fallback = StreamProfile.presets(this).firstOrNull { it.id == previous && it.id != profile.id }
-        if (canRecover && !recoveringMode && fallback != null) {
-            recoveringMode = true
+        val fallback = StreamProfile.presets(this).firstOrNull { it.id == previous }
+        if (fallback != null && decoderRecovery.tryRestore(canRecover, profile.id, fallback.id)) {
+            logConnection("Restoring ${fallback.id} after decoder failure in ${profile.id}")
             if (nativeUsb || wifiMode) usbSelection.selectForNextHost(fallback.divisor, fallback.fps)
             profile = fallback
             screen.updateProfile(fallback, follow = true)
@@ -461,7 +458,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
 
     internal fun selectTransport(newTransport: Transport) {
-        recoveringMode = false
+        decoderRecovery.reset()
         stopClient()
         closeUsbLink()
         connected = false
@@ -479,7 +476,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
 
     internal fun resumeConnection() {
-        recoveringMode = false
+        decoderRecovery.reset()
         autoUsb = true
         autoWifi = true
         retryNeeded = false

@@ -73,6 +73,7 @@ public:
     }
     ID3D11Texture2D* texture(){return use([](auto& encoder){return encoder.texture();});}
     UINT capacity(){return use([](auto& encoder){return encoder.capacity();});}
+    UINT queued(){return use([](auto& encoder){return encoder.queued();});}
     UINT bitrate(){return use([](auto& encoder){return encoder.bitrate();});}
     bool setBitrate(UINT bitrate){return use([&](auto& encoder){return encoder.setBitrate(bitrate);});}
     std::vector<unsigned char> configuration(){return use([](auto& encoder){return encoder.configuration();});}

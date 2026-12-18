@@ -4,6 +4,7 @@
 #include "capture.hpp"
 #include "../common/quality.hpp"
 #include "../common/frame_timeline.hpp"
+#include "../common/stream_health.hpp"
 #include "display.hpp"
 #include "pacing.hpp"
 #include "transport.hpp"
@@ -19,6 +20,7 @@
 #include <memory>
 #include <atomic>
 #include <charconv>
+#include <sstream>
 
 using Microsoft::WRL::ComPtr;
 using Clock=std::chrono::steady_clock;
@@ -273,6 +275,7 @@ int main(int argc,char** argv){
                 unsigned mismatch=0;for(int i=0;i<32;++i)mismatch|=body[i]^static_cast<unsigned char>(token[i]);
                 if(mismatch)throw std::runtime_error("Pairing token mismatch");
                 paired=true;
+                const auto authenticated=Clock::now();
                 if(directUsb)client.usb->handshakeRead(false);
                 auto requested=addi::requestedMode(std::span(body).subspan(32));
                 const bool touchRequested=!pattern&&(pointerTouch||softwareTouch);
@@ -314,7 +317,9 @@ int main(int argc,char** argv){
                 const bool touchEnabled=bool(touch);
                 const bool feedbackEnabled=controlledTcp&&!directUsb&&(hello.timestamp_us&addi::wifi_feedback);
                 const auto features=(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0)|
-                    addi::timingFeatures(hello.timestamp_us,latency);
+                    addi::timingFeatures(directUsb ? hello.timestamp_us :
+                        hello.timestamp_us & ~std::uint64_t(addi::pipeline_feedback),latency);
+                const bool pipeline=(features&addi::pipeline_feedback)!=0;
                 auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(features?4:0));
                 addi::put(config,0,1,4);addi::put(config,4,width,4);addi::put(config,8,height,4);addi::put(config,12,fps,4);addi::put(config,16,csd.size(),4);
                 std::copy(csd.begin(),csd.end(),config.begin()+20);
@@ -323,8 +328,17 @@ int main(int argc,char** argv){
                 std::unique_ptr<SessionControl> control;
                 if(directUsb||controlledTcp||touchEnabled||metrics)
                     control=std::make_unique<SessionControl>(client,session,std::move(touch),feedbackEnabled||metrics,metrics,
-                        (features&addi::render_feedback)!=0);
+                        (features&addi::render_feedback)!=0,pipeline);
                 sendPacket(client,addi::Type::config,config,session,sequence++,0);
+                const auto configured=Clock::now();
+                // Older receivers start immediately. A new USB receiver signals
+                // after MediaCodec.start so HEVC data cannot pile up during setup.
+                if(pipeline){
+                    while(!control->ready&&!control->stopped&&!stopping&&Clock::now()-configured<std::chrono::seconds(1))
+                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    if(stopping||control->stopped)continue;
+                }
+                const auto decoderWait=Clock::now()-configured;
                 if(touchEnabled)std::cout<<"Touch: "<<(softwareTouch?"Windows Touch is active.":"Pointer is active.")<<std::endl;
                 std::cout<<"Connected: "<<width<<'x'<<height<<" @ "<<fps<<" HEVC"<<std::endl;
                 std::cout<<"Encoder: backend="<<encoder.backend<<" slots="<<encoder.capacity();
@@ -335,14 +349,23 @@ int main(int argc,char** argv){
                     UINT64 frames=0,bytes=0,captured=0,previousFrames=0,previousCaptured=0,previousBytes=0,keyframes=0;
                     double encodeMs=0,submitMs=0,sendMs=0,copyMs=0;
                     std::atomic<UINT64> dropped=0;
+                    std::mutex windowMutex;
+                    addi::DeliveryWindow window;
                     Clock::time_point start=Clock::now(),lastReport=start;
                 };
                 auto stats=std::make_shared<Statistics>();
                 // The encoder owns this callback until its output thread is joined.
                 const unsigned encoderId=encoder.backend=="NVENC"?(encoder.preset=="P1"?1u:2u):encoder.backend=="Intel"?3u:4u;
-                encoder.startOutput([stats,session,sequence,channel=&client,metrics,encoderId](addi::Encoder::Output&& output) mutable {
+                encoder.startOutput([stats,session,sequence,channel=&client,metrics,encoderId,pipeline](addi::Encoder::Output&& output) mutable {
                     auto sendStart=Clock::now();sendPacket(*channel,addi::Type::video,output.bytes,session,sequence++,output.timestamp);
-                    stats->sendMs+=std::chrono::duration<double,std::milli>(Clock::now()-sendStart).count();
+                    const auto sendTime=Clock::now()-sendStart;
+                    stats->sendMs+=std::chrono::duration<double,std::milli>(sendTime).count();
+                    if(pipeline){
+                        std::lock_guard lock(stats->windowMutex);
+                        stats->window.record(output.fresh,static_cast<UINT64>(output.latencyMs*1000),
+                            std::chrono::duration_cast<std::chrono::microseconds>(sendTime).count(),
+                            static_cast<UINT64>(output.timings.copyMs*1000));
+                    }
                     ++stats->frames;stats->bytes+=output.bytes.size();if(output.fresh)++stats->captured;
                     if(output.keyframe)++stats->keyframes;
                     stats->encodeMs+=output.latencyMs;stats->submitMs+=output.submitMs;stats->copyMs+=output.timings.copyMs;
@@ -374,6 +397,8 @@ int main(int argc,char** argv){
                     }
                 });
                 UINT64 submitted=0;auto start=Clock::now();
+                auto previousReport=start;
+                unsigned previousDrops=0,previousHostDrops=0,previousMissed=0;
                 addi::FrameTimeline timeline(fps);FramePacer pacer;
                 addi::IdleCadence idleCadence;
                 addi::WifiQuality adaptive(width,targetMbps);
@@ -394,10 +419,47 @@ int main(int argc,char** argv){
                         }
                         std::cout<<(controlledTcp?"Wi-Fi metrics: ":"Display metrics: ")<<"rendered_millifps="<<feedback->renderedMilliFps
                             <<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
-                        if(metrics)std::cout<<"Presentation: p95_us="<<feedback->p95Us<<" p99_us="<<feedback->p99Us
+                        if(metrics){
+                            auto micros=[](auto duration){return std::chrono::duration_cast<std::chrono::microseconds>(duration).count();};
+                            std::ostringstream line;
+                            line<<"Presentation: p95_us="<<feedback->p95Us<<" p99_us="<<feedback->p99Us
                             <<" drops="<<feedback->drops<<" lead_us="<<feedback->leadUs<<" latency="<<feedback->preset
-                            <<" render_roundtrip_us="<<feedback->renderRoundTripUs(
-                                std::chrono::duration_cast<std::chrono::microseconds>(feedback->received-start).count())<<std::endl;
+                            <<" render_roundtrip_us="<<feedback->renderRoundTripUs(micros(feedback->received-start));
+                            if(pipeline){
+                                addi::DeliveryWindow w;
+                                {
+                                    std::lock_guard lock(stats->windowMutex);
+                                    w=std::exchange(stats->window,{});
+                                }
+                                const auto elapsed=micros(feedback->received-start);
+                                const auto interval=micros(feedback->received-previousReport);
+                                const unsigned drops=addi::counterDelta(feedback->drops,previousDrops);
+                                const auto hostTotal=static_cast<unsigned>(stats->dropped.load());
+                                const unsigned rejected=addi::counterDelta(hostTotal,previousHostDrops);
+                                const auto missed=addi::counterDelta(feedback->missed,previousMissed);
+                                previousMissed=feedback->missed;
+                                const auto cause=addi::diagnose(w,*feedback,fps,interval,elapsed<2000000,rejected,drops,missed);
+                                previousDrops=feedback->drops;previousHostDrops=hostTotal;previousReport=feedback->received;
+                                line<<" elapsed_us="<<elapsed<<" window_us="<<feedback->windowUs
+                                    <<" host_startup_us="<<micros(configured-authenticated)<<" decoder_wait_us="<<micros(decoderWait)
+                                    <<" config_us="<<feedback->configUs<<" decoder_start_us="<<feedback->decoderStartUs
+                                    <<" first_video_us="<<feedback->firstVideoUs<<" first_render_us="<<feedback->firstRenderUs
+                                    <<" max_gap_us="<<feedback->maxGapUs<<" arrival_ms="<<feedback->arrivalDelayMs
+                                    <<" decode_to_render_us="<<feedback->decodeToRenderUs<<" queue_frames="<<feedback->queueFrames
+                                    <<" queue_age_us="<<feedback->queueAgeUs<<" input_wait_us="<<feedback->inputWaitUs
+                                    <<" resets="<<feedback->resets<<" missed="<<feedback->missed<<" new_missed="<<missed
+                                    <<" catchup_drops="<<feedback->catchupDrops
+                                    <<" idle="<<w.idle<<" cause="<<cause<<" sent_millifps="<<w.rate(w.sent,interval)
+                                    <<" fresh_millifps="<<w.rate(w.fresh,interval)<<" repeated_millifps="<<w.rate(w.sent-w.fresh,interval)
+                                    <<" encode_us="<<w.encodeUs/std::max(1u,w.sent)<<" send_us="<<w.sendUs/std::max(1u,w.sent)
+                                    <<" peak_encode_us="<<w.peakEncodeUs<<" peak_send_us="<<w.peakSendUs
+                                    <<" copy_us="<<w.copyUs/std::max(1u,w.sent)<<" peak_copy_us="<<w.peakCopyUs
+                                    <<" host_drops="<<rejected<<" android_drops="<<drops<<" encoder_frames="<<w.encoderFrames
+                                    <<" capture_age_us="<<w.captureAgeUs<<" capture_retries="<<w.retries
+                                    <<" thermal="<<feedback->thermal<<" battery_ua="<<feedback->batteryUa;
+                            }
+                            std::cout<<line.str()<<std::endl;
+                        }
                     }
                     pacer.waitUntil(start+std::chrono::nanoseconds(timeline.deadlineNs()));
                     auto elapsedNs=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
@@ -415,7 +477,14 @@ int main(int argc,char** argv){
                         if(frame)texture=MonitorCapture::texture(frame);
                         else if(!submitted){if(Clock::now()-start>std::chrono::seconds(10))throw std::runtime_error("No desktop frames captured");continue;}
                     }
-                    if(eco&&!idleCadence.shouldSend(pts,pattern||bool(frame)))continue;
+                    if(eco&&!idleCadence.shouldSend(pts,pattern||bool(frame))){
+                        stats->window.idle=true;
+                        continue;
+                    }
+                    if(pipeline&&frame){
+                        stats->window.captureAgeUs=std::max<UINT64>(stats->window.captureAgeUs,capture->ageUs());
+                        stats->window.retries=std::max(stats->window.retries,capture->retryCount());
+                    }
                     // Retain the last desktop change until accepted or superseded.
                     // Never drop encoded HEVC references.
                     if(encoder.submit(texture.Get(),pts,submitted==0,pattern||bool(frame)))++submitted;
@@ -423,6 +492,7 @@ int main(int argc,char** argv){
                         if(frame)capture->retryUnlessSuperseded(frame);
                         if(frame||!texture)++stats->dropped;
                     }
+                    if(pipeline)stats->window.encoderFrames=std::max(stats->window.encoderFrames,encoder.queued());
                     if(frame)frame.Close();
                 }
                 encoder.finish();

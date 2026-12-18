@@ -52,6 +52,7 @@ $docs=Join-Path $destination 'docs';$reports=Join-Path $docs 'reports'
 New-Item -ItemType Directory -Force $docs,$reports | Out-Null
 foreach($file in @('protocol.md','driver-status.md','testing-summary-2026-10-30.md','120-fps-optimization-2026-10-30.md','usb-accessory-2026-10-30.md','android-profile-fix-2026-10-30.md','ui-refresh-2026-10-30.md','stutter-investigation-2026-10-30.md','presentation-pacing-2026-10-30.md','image-quality-2026-10-30.md')){Copy-Item -LiteralPath (Join-Path $root "docs\$file") -Destination $docs}
 Copy-Item -LiteralPath (Join-Path $root 'docs\native-touch-testing.md') -Destination $docs
+Copy-Item -LiteralPath (Join-Path $root 'docs\usb-performance.md') -Destination $docs
 Copy-Item -LiteralPath (Join-Path $root 'docs\releasing.md') -Destination $docs
 Copy-Item -LiteralPath (Join-Path $root 'docs\releases') -Destination $docs -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $root 'docs\images') -Destination $docs -Recurse -Force
