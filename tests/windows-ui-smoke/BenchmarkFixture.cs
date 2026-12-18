@@ -18,8 +18,27 @@ internal static class BenchmarkFixture
             Console.WriteLine("""[{"Path":"mock","Name":"Receiver","Accessory":true,"Serial":"tablet"},{"Path":"other","Name":"Phone","Accessory":false,"Serial":"phone"}]""");
             return 0;
         }
-        if (!args.Contains("--usb") || !args.Contains("mock")) return 2;
+        string history = Path.Combine(AppContext.BaseDirectory, "adb-order.txt");
+        if (args is ["-s", "tablet", ..])
+        {
+            if (args is [_, _, "shell", "dumpsys", "package", "dev.addidisplay"])
+                Console.WriteLine("versionCode=18");
+            else if (args is [_, _, "shell", "am", "force-stop", "dev.addidisplay"])
+                File.AppendAllLines(history, ["stop"]);
+            else if (args is [_, _, "reverse", "tcp:27183", "tcp:27183"])
+                File.AppendAllLines(history, ["reverse"]);
+            else if (args is [_, _, "shell", "am", "start", ..])
+                File.AppendAllLines(history, ["start"]);
+            return 0;
+        }
         using var stop = new EventWaitHandle(false, EventResetMode.ManualReset, $"Local\\addiDisplayStop-{Environment.ProcessId}");
+        if (!args.Contains("--usb") && args.Contains("--token"))
+        {
+            File.AppendAllLines(history, ["listen"]);
+            Console.WriteLine("Listening on loopback:27183");
+            return stop.WaitOne(TimeSpan.FromSeconds(30)) ? 0 : 1;
+        }
+        if (!args.Contains("--usb") || !args.Contains("mock")) return 2;
         string Option(string key) => args[Array.IndexOf(args, key) + 1];
         var width = Option("--resolution") == "native" ? 2560 : 1280;
         var rate = int.Parse(Option("--fps"));
@@ -172,6 +191,17 @@ internal static class BenchmarkFixture
                     await Ready();
                 }
                 Console.WriteLine("PASS: missing first frame, last working mode recovery and three disconnect/reconnect cycles.");
+                await (Task)typeof(MainWindow).GetMethod("StopCoreAsync",flags)!.Invoke(window,null)!;
+                Field("adb",Path.Combine(root,"addi-host.exe"));
+                Field("requestedSerial",null!);
+                Get<ListBox>("Transport").SelectedIndex = 1;
+                Call("RestoreProfile","adb");
+                Device("tablet");
+                await (Task)typeof(MainWindow).GetMethod("StartHostAsync",flags)!.Invoke(window,
+                    [new AndroidDevice("tablet","device","Receiver")])!;
+                Require(File.ReadAllLines(Path.Combine(root,"adb-order.txt")).SequenceEqual(["stop","listen","reverse","start"]),
+                    "The previous ADB receiver must stop before the new host can accept stale reconnects.");
+                Console.WriteLine("PASS: ADB receiver shutdown precedes listener startup and reverse mapping.");
             }
             catch (Exception error) { failure = error; }
             finally

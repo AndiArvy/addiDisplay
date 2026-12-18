@@ -587,6 +587,10 @@ public partial class MainWindow : Window
                     : "Install the matching Android APK and select Connect.";
                 return;
             }
+            // Retire the old receiver before opening the listener. Otherwise its
+            // automatic reconnect can submit the previous token to the new host
+            // and trigger rollback before the requested mode starts.
+            await Adb(serial, ["shell", "am", "force-stop", "dev.addidisplay"]);
         }
 
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
@@ -663,7 +667,6 @@ public partial class MainWindow : Window
             await Adb(serial, ["reverse", "tcp:27183", "tcp:27183"]);
             activeSerial = serial;
             await Adb(serial, ["shell", "input", "keyevent", "KEYCODE_WAKEUP"]);
-            await Adb(serial, ["shell", "am", "force-stop", "dev.addidisplay"]);
             await Adb(serial, ["shell", "am", "start", "-n", "dev.addidisplay/.MainActivity",
                 "--es", "token", token, "--es", "resolution", mode.Key, "--ei", "fps", fps.ToString(),
                 "--ez", "temporaryMode", trial != null ? "true" : "false"]);
