@@ -1,13 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="AddiDisplayTheme" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0B1220</item>
-        <item name="android:colorAccent">#60A5FA</item>
+        <item name="android:windowBackground">#0F1521</item>
+        <item name="android:colorAccent">#A4CBFF</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+    <style name="AddiDisplayLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F3F6FB</item>
+        <item name="android:colorAccent">#194FA1</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
     <style name="AddiDialogLight" parent="@android:style/Theme.Material.Light.Dialog">
-        <item name="android:colorAccent">#1D4ED8</item>
+        <item name="android:colorAccent">#194FA1</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
     <style name="AddiDialogDark" parent="@android:style/Theme.Material.Dialog">
-        <item name="android:colorAccent">#60A5FA</item>
+        <item name="android:colorAccent">#A4CBFF</item>
     </style>
 </resources>

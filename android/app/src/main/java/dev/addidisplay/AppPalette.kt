@@ -1,5 +1,22 @@
 package dev.addidisplay
 
+import android.content.res.Configuration
+
+internal enum class AppTheme(val value: String, val label: String) {
+    SYSTEM("system", "System"), LIGHT("light", "Light"), DARK("dark", "Dark");
+
+    fun resolve(uiMode: Int) = when (this) {
+        LIGHT -> AppPalette.LIGHT
+        DARK -> AppPalette.DARK
+        SYSTEM -> if (uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+            AppPalette.DARK else AppPalette.LIGHT
+    }
+
+    companion object {
+        fun fromPreference(value: String?) = entries.firstOrNull { it.value == value } ?: SYSTEM
+    }
+}
+
 internal enum class AppPalette(
     val canvas: Int,
     val card: Int,
@@ -19,15 +36,15 @@ internal enum class AppPalette(
     val dialogTheme: Int,
 ) {
     LIGHT(
-        0xFFF4F7FB.toInt(), 0xFFFFFFFF.toInt(), 0xFFF8FAFC.toInt(), 0xFFEDF2F7.toInt(),
-        0xFFD5DEE9.toInt(), 0xFFE2E8F0.toInt(), 0xFF0F172A.toInt(), 0xFF475569.toInt(),
-        0xFF1D4ED8.toInt(), 0xFFFFFFFF.toInt(), 0xFFDBEAFE.toInt(), 0xFF166534.toInt(),
-        0xFF92400E.toInt(), 0xFFB91C1C.toInt(), 0xFFFEE2E2.toInt(), R.style.AddiDialogLight,
+        0xFFF3F6FB.toInt(), 0xFFFFFFFF.toInt(), 0xFFF8FAFE.toInt(), 0xFFEDF2FA.toInt(),
+        0xFFCCD9EC.toInt(), 0xFFDCE4F0.toInt(), 0xFF142039.toInt(), 0xFF465974.toInt(),
+        0xFF194FA1.toInt(), 0xFFFFFFFF.toInt(), 0xFFDAEAFF.toInt(), 0xFF086344.toInt(),
+        0xFF805016.toInt(), 0xFF95283B.toInt(), 0xFFFAE9EC.toInt(), R.style.AddiDialogLight,
     ),
     DARK(
-        0xFF0B1220.toInt(), 0xFF111C2E.toInt(), 0xFF172438.toInt(), 0xFF1B2B41.toInt(),
-        0xFF293950.toInt(), 0xFF233247.toInt(), 0xFFF1F5F9.toInt(), 0xFFA8B5C8.toInt(),
-        0xFF60A5FA.toInt(), 0xFF081421.toInt(), 0xFF172F4D.toInt(), 0xFF4ADE80.toInt(),
-        0xFFFBBF24.toInt(), 0xFFFCA5A5.toInt(), 0xFF48252D.toInt(), R.style.AddiDialogDark,
+        0xFF0F1521.toInt(), 0xFF151F30.toInt(), 0xFF192437.toInt(), 0xFF223249.toInt(),
+        0xFF32435C.toInt(), 0xFF2C3B54.toInt(), 0xFFF1F6FF.toInt(), 0xFFB3C3DB.toInt(),
+        0xFFA4CBFF.toInt(), 0xFF0F1521.toInt(), 0xFF213F66.toInt(), 0xFF75E5BB.toInt(),
+        0xFFFFD28A.toInt(), 0xFFFFADB7.toInt(), 0xFF482E3D.toInt(), R.style.AddiDialogDark,
     );
 }

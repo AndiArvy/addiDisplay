@@ -113,11 +113,11 @@ internal class DisplayUi(private val activity: Activity, initialPalette: AppPale
     }.themed { styleIcon(this) }
 
     fun styleIcon(button: ImageButton, floating: Boolean = false) {
-        val surface = if (floating) AppPalette.DARK.elevated else palette.control
-        val ink = if (floating) AppPalette.DARK.ink else palette.ink
+        val surface = if (floating) palette.elevated else palette.control
+        val ink = if (floating) palette.accent else palette.ink
         button.imageTintList = ColorStateList.valueOf(ink)
         button.background = ripple(surface, ink, if (floating) 16 else 12,
-            border = if (floating) AppPalette.DARK.line else Color.TRANSPARENT)
+            border = if (floating) palette.muted else Color.TRANSPARENT)
         if (floating) fitFloatingIcon(button, button.layoutParams.width)
         else dp(12).let { button.setPadding(it, it, it, it) }
     }
@@ -219,6 +219,7 @@ internal class DisplayUi(private val activity: Activity, initialPalette: AppPale
     }.themed {
         setTextColor(palette.ink)
         setHintTextColor(palette.muted)
+        textCursorDrawable = shape(palette.accent, 1).apply { setSize(dp(2), dp(20)) }
         background = ripple(palette.control, palette.ink, border = palette.line)
         setPadding(dp(12), dp(8), dp(12), dp(8))
     }
@@ -271,8 +272,11 @@ internal class DisplayUi(private val activity: Activity, initialPalette: AppPale
         val dialog = Dialog(activity, palette.dialogTheme)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val ui = DisplayUi(activity, palette)
+        val refresh = { ui.applyPalette(palette) }
+        themeUpdates.add(refresh)
+        dialog.setOnDismissListener { themeUpdates.remove(refresh) }
         with(ui) {
-            val layout = column(24).apply { background = shape(palette.elevated, 24, palette.line) }
+            val layout = column(24).themed { background = shape(palette.elevated, 24, palette.line) }
             layout.add(heading(title, 20f))
             if (message != null) layout.add(text(message, 14f, secondary = true), top = 8)
             configure(layout, dialog)

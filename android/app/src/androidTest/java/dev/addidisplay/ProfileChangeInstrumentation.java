@@ -259,6 +259,21 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
             categories.check(2); // Appearance.
             RadioGroup theme = (RadioGroup) control("displayTheme");
             previousTheme[0] = theme.getCheckedRadioButtonId();
+            try {
+                for (int id : new int[]{2, 3, 1}) {
+                    theme.check(id);
+                    AppTheme selected = AppTheme.values()[id - 1];
+                    AppPalette palette = selected.resolve(activity.getResources().getConfiguration().uiMode);
+                    if (((TextView)control("themePreviewStatus")).getCurrentTextColor() != palette.getAccent() ||
+                        ((TextView)control("connectionStatus")).getCurrentTextColor() != palette.getMuted() ||
+                        ((TextView)control("displayFpsOverlay")).getCurrentTextColor() != palette.getInk() ||
+                        gear.getImageTintList().getDefaultColor() != palette.getAccent() ||
+                        preview.getImageTintList().getDefaultColor() != palette.getAccent())
+                        throw new AssertionError("Theme did not reach all screen layers for " + selected);
+                }
+            } finally {
+                theme.check(previousTheme[0]);
+            }
             int changed = previousTheme[0] == 3 ? 2 : 3;
             selectedTheme[0] = changed == 2 ? "light" : "dark";
             theme.check(changed);

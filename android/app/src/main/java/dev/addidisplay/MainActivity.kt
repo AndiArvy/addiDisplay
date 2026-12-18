@@ -127,6 +127,9 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val themeChoice = AppTheme.fromPreference(prefs.getString("theme", null))
+        if (themeChoice.resolve(resources.configuration.uiMode) == AppPalette.LIGHT)
+            setTheme(R.style.AddiDisplayLight)
         super.onCreate(savedInstanceState)
         val legacy = intent.getStringExtra("profile")
         val resolution = intent.getStringExtra("resolution") ?: legacy?.takeWhile { !it.isDigit() } ?: prefs.getString("resolution", "native")

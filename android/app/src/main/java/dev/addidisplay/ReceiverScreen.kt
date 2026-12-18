@@ -3,7 +3,6 @@ package dev.addidisplay
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.Color
 import android.view.Gravity
 import android.view.SurfaceView
@@ -28,11 +27,10 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
                               initialProfile: StreamProfile, initialTransport: Transport) {
     private enum class Page { HOME, SETTINGS, DISPLAY, CONTROLS, HELP }
     private enum class Category(val label: String) { DISPLAY("Display"), APPEARANCE("Appearance"), CONNECTION("Connection"), OVERLAY("Overlay"), ABOUT("About") }
-    private enum class Theme(val value: String, val label: String) { SYSTEM("system", "System"), LIGHT("light", "Light"), DARK("dark", "Dark") }
     private enum class Overlay(val value: String, val label: String) { OFF("off", "Off"), FPS("fps", "FPS only"), DETAILS("details", "Details") }
 
     private val prefs = activity.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private var theme = Theme.entries.firstOrNull { it.value == prefs.getString("theme", null) } ?: Theme.SYSTEM
+    private var theme = AppTheme.fromPreference(prefs.getString("theme", null))
     private var overlayMode = Overlay.entries.firstOrNull { it.value == prefs.getString("overlayMode", null) }
         ?: if (prefs.getBoolean("fpsOverlay", false)) Overlay.FPS else Overlay.OFF
     var keepScreenAwake = prefs.getBoolean("keepScreenAwake", true)
@@ -144,9 +142,11 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         layers.addView(controlsLayer, FrameLayout.LayoutParams(-1, -1))
         fpsOverlay = text("", 13f, bold = true).apply {
             tag = "displayFpsOverlay"
-            background = shape(0xe60b1220.toInt(), 10, AppPalette.DARK.line)
+        }.themed {
+            background = shape((palette.card and 0xffffff) or 0xf2000000.toInt(), 10, palette.line)
+            setTextColor(palette.ink)
             setPadding(dp(12), dp(8), dp(12), dp(8))
-        }.themed { setTextColor(Color.WHITE) }
+        }
         layers.addView(fpsOverlay, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
             topMargin = dp(16); marginStart = dp(16)
         })
@@ -351,11 +351,12 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
 
     private fun DisplayUi.appearanceSettings() = section("Appearance").apply {
         add(heading("Theme", 15f))
-        add(segments("Theme", Theme.entries.map { Triple(it.ordinal + 1, it.label, 0) }).apply {
+        add(text("System follows Android. Your choice also changes the floating controls and FPS overlay.", 14f, secondary = true), top = 4)
+        add(segments("Theme", AppTheme.entries.map { Triple(it.ordinal + 1, it.label, 0) }).apply {
             tag = "displayTheme"
             check(theme.ordinal + 1)
             onSegmentSelected { id ->
-                val chosen = Theme.entries.getOrNull(id - 1) ?: return@onSegmentSelected
+                val chosen = AppTheme.entries.getOrNull(id - 1) ?: return@onSegmentSelected
                 if (theme == chosen) return@onSegmentSelected
                 theme = chosen
                 prefs.edit().putString("theme", theme.value).apply()
@@ -363,6 +364,17 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
                 updateBars()
             }
         }, top = 8)
+        val sample = card(16).apply { tag = "themePreview" }
+        sample.add(heading("Theme preview", 15f))
+        sample.add(text("", 14f, bold = true).themed {
+            tag = "themePreviewStatus"
+            text = if (palette == AppPalette.LIGHT) "Light theme active" else "Dark theme active"
+            setTextColor(palette.accent)
+        }, top = 10)
+        sample.add(button("Customize floating controls").apply {
+            setOnClickListener { selectCategory(Category.OVERLAY.ordinal + 1) }
+        }, top = 12)
+        add(sample, top = 16)
     }
 
     private fun DisplayUi.connectionSettings() = section("Connection").apply {
@@ -378,9 +390,10 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             onSegmentSelected { id -> Overlay.entries.getOrNull(id - 1)?.let(::setOverlay) }
         }
         add(overlayChoices, top = 8)
-        add(text("FPS counts Android renderer callbacks, including frames that may repeat content.", 13f, secondary = true), top = 8)
+        add(text("FPS counts frames shown on Android, including repeated images.", 13f, secondary = true), top = 8)
         addView(divider())
         add(heading("Floating controls", 15f))
+        add(text("Drag the monitor button to move it. If hidden, use Android Back to open the controls again, even when touch forwarding is off.", 13f, secondary = true), top = 4)
         add(controlSlider("Control button size", "settingsSizeSlider", FloatingControl.sizes, floating.sizeDp, " dp") {
             floating.resize(it)
             updateControlPreview()
@@ -501,14 +514,21 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         content.add(header)
         quickSession = text("", 14f, secondary = true)
         content.add(quickSession, top = 4)
-        content.add(button("Display settings").apply {
+        val shortcuts = row()
+        shortcuts.addView(button("Display settings").apply {
             tag = "quickDisplaySettings"; setOnClickListener { openSettings(Category.DISPLAY) }
-        }, top = 12)
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        shortcuts.addView(button("Appearance").apply {
+            tag = "quickAppearanceSettings"
+            setOnClickListener { openSettings(Category.APPEARANCE) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        content.add(shortcuts, top = 12)
         quickOverlay = button("").apply {
             tag = "quickFpsOverlay"
             setOnClickListener { setOverlay(if (overlayMode == Overlay.OFF) Overlay.FPS else Overlay.OFF) }
         }
         content.add(quickOverlay, top = 8)
+        content.addView(divider())
         touch = settingSwitch("Forward touch to Windows", forwardTouch) {
             activity.cancelRemoteTouch()
             forwardTouch = it
@@ -555,13 +575,10 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             tag = "quickHide"
             setOnClickListener { hidden = true; show(Page.DISPLAY) }
         }, top = 4)
+        content.addView(divider())
         content.add(button("Reconnect").apply {
             tag = "quickReconnect"
             setOnClickListener { activity.resumeConnection() }
-        }, top = 4)
-        content.add(button("Settings", DisplayUi.Action.QUIET).apply {
-            tag = "quickAppearanceSettings"
-            setOnClickListener { openSettings(Category.APPEARANCE) }
         }, top = 4)
         content.add(button("Disconnect", DisplayUi.Action.DANGER).apply {
             setOnClickListener {
@@ -652,6 +669,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
 
     private fun show(next: Page) {
         if (page == Page.DISPLAY && next != Page.DISPLAY) activity.cancelRemoteTouch()
+        if (page == Page.DISPLAY && next == Page.CONTROLS) quickPanel.scrollTo(0, 0)
         val viewer = next == Page.DISPLAY || next == Page.CONTROLS
         page = if (viewer && phase != ConnectionPhase.CONNECTED) Page.HOME
             else if (next == Page.HOME && phase == ConnectionPhase.CONNECTED) Page.DISPLAY
@@ -706,12 +724,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         layers.requestApplyInsets()
     }
 
-    private fun paletteForTheme() = when (theme) {
-        Theme.LIGHT -> AppPalette.LIGHT
-        Theme.DARK -> AppPalette.DARK
-        Theme.SYSTEM -> if (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_NO)
-            AppPalette.LIGHT else AppPalette.DARK
-    }
+    private fun paletteForTheme() = theme.resolve(activity.resources.configuration.uiMode)
 
     private fun layout() = with(ui) {
         val width = layers.width - layers.paddingLeft - layers.paddingRight
