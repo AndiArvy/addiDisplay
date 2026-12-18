@@ -1,0 +1,173 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+namespace AddiDisplay.Server;
+
+public partial class MainWindow
+{
+    private bool rendered, recoveryScheduled, retriedWorking;
+    private int failures;
+    private long firstFrameDeadline, lastPositiveFeedback;
+    private DisplayPreferences? launched;
+    private bool autoTrayApplied;
+    private Window? layoutDialog;
+    private string? recentFailure;
+    private string WorkingKey => automaticKey ?? SelectedMethod;
+    private DisplayPreferences? LastWorking => settings.Working?.GetValueOrDefault(WorkingKey);
+    private DisplayPreferences ActivePreferences() => new(null, activeResolution ?? "native", activeFps,
+        ImageSettings: activeImageSettings, Encoder: activeEncoder == "auto" ? null : activeEncoder,
+        Latency: activeLatency, Eco: activeEco, Preset: activePreset, Placement: activePlacement);
+
+    private void SaveOfflineEdits()
+    {
+        if (IsHostRunning || LastWorking != null) return;
+        StoreSelection(Preferences() with { Placement = "right" });
+        SaveSettings();
+    }
+
+    private void ResolveSession(ModeChoice? mode, int width, int height, int fps, bool pending)
+    {
+        var next = launched ?? ActivePreferences();
+        if (androidPreset > 0 && androidPreset < Presets.Length)
+            next = PresetOptions(next, Presets[androidPreset]);
+        if ((mode != null && mode.Key != next.Resolution) || (fps != next.Fps && androidPreset == 0))
+            next = next with { Preset = "Custom" };
+        if (androidPreset != 0 && launched?.ImageSettings?.Mode == "custom")
+            next = next with { ImageSettings = next.ImageSettings! with { MaxBandwidth = StreamQuality.MaxBandwidthLimit } };
+        activePreset = next.Preset;
+        activeLatency = next.Latency;
+        activeEco = next.Eco;
+        activeResolution = mode?.Key ?? next.Resolution;
+        activeFps = fps;
+        activeImageSettings = next.ImageSettings!.Resolve(width);
+        streamingSize = $"{width} × {height}";
+        if (!pending) ShowPreferences(ActivePreferences(), IsWifi);
+    }
+
+    private void ConfirmRender(Process owner)
+    {
+        rendered = true;
+        firstFrameDeadline = 0;
+        ResetRecovery();
+        Status.Text = "First frame displayed. Drag a window onto your Android display.";
+        if (activePlacement != (LastWorking?.Placement ?? "right"))
+        {
+            RestoreFromTray();
+            if (!KeepLayout(owner) || host != owner || owner.HasExited || !rendered)
+            {
+                // The modal dialog pumps host events. Retire this attempt before
+                // queued feedback can confirm the rejected position again.
+                rendered = false;
+                firstFrameDeadline = 0;
+                var previous = LastWorking ?? ActivePreferences() with { Placement = "right" };
+                ShowPreferences(previous, IsWifi);
+                undo = null;
+                restartHost = true;
+                Status.Text = "Restoring the previous desktop layout…";
+                return;
+            }
+        }
+        var confirmed = ActivePreferences();
+        var working = settings.Working ?? new();
+        working[WorkingKey] = confirmed;
+        settings = settings with { Working = working, SetupComplete = true };
+        StoreSelection(confirmed);
+        if (!SaveSettings()) ShowToast("Could not save the working profile.", true);
+        if (GuideMethod.SelectedIndex == Transport.SelectedIndex)
+        {
+            for (int i = 0; i < guideChecks.Count; i++)
+                guideChecks[i] = guideChecks[i].Key switch
+                {
+                    "client" => ClientCheck(SelectedMethod),
+                    "stream" => StreamCheck(SelectedMethod),
+                    "virtualDisplay" => VirtualDisplayCheck(SelectedMethod),
+                    _ => guideChecks[i]
+                };
+        }
+        if (settings.AutoTray && !autoTrayApplied && !closeRequested)
+        {
+            MoveToTray();
+            autoTrayApplied = true;
+        }
+    }
+
+    private bool KeepLayout(Process owner)
+    {
+        var dialog = layoutDialog = CreateConfirmationWindow("Keep display position?", 430);
+        var body = new StackPanel { Margin = new Thickness(24) };
+        var countdown = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var keep = new Button { Content = "Keep changes", Style = (Style)FindResource("PrimaryButton") };
+        var revert = new Button { Content = "Revert", IsCancel = true, Margin = new Thickness(10, 0, 0, 0) };
+        keep.Click += (_, _) => dialog.DialogResult = true;
+        body.Children.Add(countdown);
+        body.Children.Add(new WrapPanel { Margin = new Thickness(0, 16, 0, 0), Children = { keep, revert } });
+        dialog.Content = body;
+        long deadline = Environment.TickCount64 + 15000;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        void Tick()
+        {
+            long left = (deadline - Environment.TickCount64 + 999) / 1000;
+            if (left <= 0 || host != owner || owner.HasExited || !rendered || closeRequested)
+                dialog.Close();
+            else countdown.Text = $"Extended {activePlacement}. Reverting in {left} seconds.";
+        }
+        timer.Tick += (_, _) => Tick();
+        dialog.Loaded += (_, _) => Tick();
+        timer.Start();
+        try { return dialog.ShowDialog() == true && Environment.TickCount64 < deadline; }
+        finally { timer.Stop(); layoutDialog = null; }
+    }
+
+    private void ResetRecovery()
+    {
+        failures = 0;
+        recoveryScheduled = retriedWorking = false;
+        retryAfter = 0;
+    }
+
+    private void ScheduleRecovery(string reason)
+    {
+        if (paused || recoveryScheduled || closeRequested) return;
+        recentFailure = reason;
+        rendered = false;
+        firstFrameDeadline = 0;
+        recoveryScheduled = true;
+        retryAfter = Environment.TickCount64 + 1000 * (1 << Math.Min(failures++, 3));
+    }
+
+    private async Task<bool> CheckRecoveryAsync()
+    {
+        if (host is { HasExited: true } && !restartHost) ScheduleRecovery("host-exit");
+        if (firstFrameDeadline > 0 && Environment.TickCount64 >= firstFrameDeadline)
+            ScheduleRecovery("first-frame-timeout");
+        if (!recoveryScheduled) return false;
+        bool restore = LastWorking is { } last && last != ActivePreferences() && !retriedWorking;
+        bool stop = failures >= 4 || retriedWorking;
+        if (stop)
+        {
+            paused = true;
+            recoveryScheduled = false;
+            await RunConnectionAsync();
+            SetConnection(ConnectionState.Error);
+            Status.Text = "Automatic retries stopped. Check the cable and Android permission, then retry or choose Half at 60 FPS.";
+            RestoreFromTray();
+            UpdateButtons();
+            return true;
+        }
+        SetConnection(ConnectionState.Error);
+        Status.Text = restore ? "Retrying the last working mode once…" :
+            $"Waiting for Android. Retry {failures} of 3. Check the cable and allow USB accessory access.";
+        UpdateButtons();
+        if (Environment.TickCount64 < retryAfter) return true;
+        recoveryScheduled = false;
+        if (restore)
+        {
+            retriedWorking = true;
+            ShowPreferences(LastWorking!, IsWifi);
+        }
+        await RunConnectionAsync(replace: true);
+        return true;
+    }
+}

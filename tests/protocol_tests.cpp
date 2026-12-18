@@ -84,6 +84,15 @@ int main() {
         check(addi::qualityBitrate("wireless",1600)==8000000u);
         check(addi::qualityBitrate("wireless",2000)==8000000u);
         check(addi::qualityBitrate("auto",3200)==12000000u);
+        const addi::StreamQuality defaults{};
+        for(unsigned i=0;i<3;++i){
+            check(defaults.streamingTarget("auto",3200,2136,60+30*i,0)==std::array{40u,54u,67u}[i]);
+            check(defaults.streamingTarget("auto",1600,1068,60+30*i,0)==std::array{16u,22u,27u}[i]);
+        }
+        check(defaults.streamingTarget("custom",3200,2136,120,3)==3);
+        check(defaults.streamingTarget("maximum",3200,2136,120,0)==120);
+        check(addi::requestedPreset(512|(3<<10),true)==3);
+        check(!addi::requestedPreset(512|(5<<10),true)&&!addi::requestedPreset(512|(3<<10),false));
         const addi::StreamQuality customQuality{35,32};
         check(customQuality.targetMbps(3200)==32);
         check(customQuality.targetMbps(1600)==26);
@@ -273,6 +282,23 @@ int main() {
         contacts.accept(h,touch); check(contacts.any());
         ++h.sequence; touch[12]=0; rejects([&]{contacts.accept(h,touch);});
         touch[12]=1;
+        check(addi::staleUsbControl({addi::Type::stop,0}));
+        check(addi::staleUsbControl({addi::Type::stats,104,7}));
+        check(addi::staleUsbControl({addi::Type::touch,84,7}));
+        check(!addi::staleUsbControl({addi::Type::touch,85,7}));
+        check(!addi::staleUsbControl({addi::Type::stats,105,7}));
+        check(!addi::staleUsbControl({addi::Type::hello,48}));
+        addi::GestureGate gate;
+        check(gate.accept(true));
+        gate.switchOutput();
+        check(!gate.accept(true));
+        gate.switchOutput();
+        check(!gate.accept(true));
+        check(!gate.accept(false));
+        check(gate.accept(true));
+        check(gate.accept(false));
+        gate.switchOutput();
+        check(gate.accept(true));
         addi::TouchInput input(h.session,h.generation);
         addi::put(touch,6,65535,2);addi::put(touch,8,32768,2);
         auto ioctl=input.accept(h,touch);

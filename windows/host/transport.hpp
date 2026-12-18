@@ -139,7 +139,7 @@ inline std::shared_ptr<addi::usb::Device> connectNativeUsb(std::wstring& selecte
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
     if(stopping)return {};
-    throw std::runtime_error("USB accessory unavailable. Install the direct USB driver and reconnect the device.");
+    throw std::runtime_error("USB accessory switch timed out. Unplug the cable, reopen addiDisplay on Android, reconnect and allow USB access.");
 }
 class SessionControl {
 public:
@@ -148,14 +148,16 @@ public:
     std::atomic<bool> ready=false;
 private:
     Channel& channel_;
+    std::mutex touchMutex_;
+    std::unique_ptr<addi::TouchOutput> device_;
+    addi::GestureGate gesture_;
     std::mutex feedbackMutex_;
     std::optional<Report> feedback_;
     std::thread worker_;
 public:
-    SessionControl(Channel& channel,std::uint64_t session,std::unique_ptr<addi::TouchOutput> touch,bool feedback,bool extended,bool render,bool pipeline):
-        channel_(channel),worker_([this,session,feedback,extended,render,pipeline,device=std::move(touch)]() mutable {
+    SessionControl(Channel& channel,std::uint64_t session,bool touchNegotiated,bool feedback,bool extended,bool render,bool pipeline):
+        channel_(channel),worker_([this,session,feedback,extended,render,pipeline,touchNegotiated]() {
         addi::TouchInput input(session,1);
-        const bool touchNegotiated=bool(device);
         std::uint32_t previousFeedback=0;
         std::chrono::steady_clock::time_point lastFeedback{};
         try {
@@ -189,23 +191,32 @@ public:
                 auto payload=std::span(bytes).first(header.payload_size);
                 channel_.receive(payload);
                 auto frame=input.accept(header,payload);
-                if(!device)continue;
+                std::lock_guard lock(touchMutex_);
+                if(!gesture_.accept(input.any())||!device_)continue;
                 try{
-                    if(header.type==addi::Type::touch)device->submit(frame);
-                    if(header.type==addi::Type::cancel)device->cancel();
-                    if(header.type==addi::Type::heartbeat&&input.any())device->heartbeat();
+                    if(header.type==addi::Type::touch)device_->submit(frame);
+                    if(header.type==addi::Type::cancel)device_->cancel();
+                    if(header.type==addi::Type::heartbeat&&input.any())device_->heartbeat();
                 }catch(const std::exception& error){
                     std::cout<<"Touch: "<<error.what()<<std::endl;
                     // Keep video running. Discard the remainder of this session's input.
-                    device.reset();
+                    device_.reset();
                 }
             }
         }catch(const std::invalid_argument& error){
-            if(device)std::cout<<"Touch: "<<error.what()<<std::endl;
+            if(touchNegotiated)std::cout<<"Touch: "<<error.what()<<std::endl;
         }catch(...){}
-        device.reset();
+        setTouch(nullptr);
         stopped=true;
     }){}
+    void setTouch(std::unique_ptr<addi::TouchOutput> next){
+        std::lock_guard lock(touchMutex_);
+        // Destroy the previous injector (including its watchdog and held
+        // contacts) before accepting another gesture on the new output.
+        device_.reset();
+        gesture_.switchOutput();
+        device_=std::move(next);
+    }
     std::optional<Report> takeFeedback(){
         std::lock_guard lock(feedbackMutex_);
         return std::exchange(feedback_,std::nullopt);

@@ -10,6 +10,7 @@
 #include <chrono>
 #include <vector>
 #include <string>
+#include <string_view>
 #include <stdexcept>
 #include <algorithm>
 
@@ -77,10 +78,10 @@ struct Topology {
     }
     LONG apply() {
         return SetDisplayConfig(static_cast<UINT>(paths.size()),paths.data(),static_cast<UINT>(modes.size()),modes.data(),
-            SDC_APPLY|SDC_USE_SUPPLIED_DISPLAY_CONFIG|SDC_SAVE_TO_DATABASE);
+            SDC_APPLY|SDC_USE_SUPPLIED_DISPLAY_CONFIG);
     }
 };
-inline std::wstring extendMonitor(UINT width,UINT height,UINT fps,LONG right){
+inline std::wstring extendMonitor(UINT width,UINT height,UINT fps,std::string_view placement){
     auto t=Topology::query(QDC_ALL_PATHS);
     auto own=std::find_if(t.paths.begin(),t.paths.end(),[&](const auto& p){return p.targetInfo.targetAvailable&&Topology::ownTarget(p);});
     if(own==t.paths.end())throw std::runtime_error("No available addiDisplay topology path");
@@ -105,7 +106,25 @@ inline std::wstring extendMonitor(UINT width,UINT height,UINT fps,LONG right){
     DISPLAYCONFIG_MODE_INFO mode{};mode.infoType=DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE;
     mode.id=path.sourceInfo.id;mode.adapterId=path.sourceInfo.adapterId;
     mode.sourceMode.width=width;mode.sourceMode.height=height;
-    mode.sourceMode.pixelFormat=DISPLAYCONFIG_PIXELFORMAT_32BPP;mode.sourceMode.position={right,0};
+    mode.sourceMode.pixelFormat=DISPLAYCONFIG_PIXELFORMAT_32BPP;
+    // Align with the outside edge of an existing source. Keep the perpendicular
+    // coordinate of that source, including staggered and negative desktops.
+    bool found=false;
+    auto& pos=mode.sourceMode.position;
+    for(const auto& other:t.paths){
+        if(other.sourceInfo.modeInfoIdx>=t.modes.size())throw std::runtime_error("Unknown desktop geometry");
+        const auto& src=t.modes[other.sourceInfo.modeInfoIdx].sourceMode;
+        auto point=src.position;
+        if(placement=="left")point.x-=static_cast<LONG>(width);
+        if(placement=="right")point.x+=static_cast<LONG>(src.width);
+        if(placement=="above")point.y-=static_cast<LONG>(height);
+        if(placement=="below")point.y+=static_cast<LONG>(src.height);
+        if(!found||(placement=="left"&&point.x<pos.x)||(placement=="right"&&point.x>pos.x)||
+           (placement=="above"&&point.y<pos.y)||(placement=="below"&&point.y>pos.y))pos=point;
+        found=true;
+    }
+    if(!found)throw std::runtime_error("Keep a physical monitor active to extend the desktop");
+    const auto desired=pos;
     // Remove any old source/target mode references for our path without altering other outputs.
     path.sourceInfo.modeInfoIdx=static_cast<UINT>(t.modes.size());t.modes.push_back(mode);
     mode={};mode.infoType=DISPLAYCONFIG_MODE_INFO_TYPE_TARGET;
@@ -128,7 +147,7 @@ inline std::wstring extendMonitor(UINT width,UINT height,UINT fps,LONG right){
     for(const auto& p:active.paths)if(Topology::ownTarget(p)){
         if(p.sourceInfo.modeInfoIdx>=active.modes.size())throw std::runtime_error("Display source mode missing");
         auto actual=active.modes[p.sourceInfo.modeInfoIdx].sourceMode;
-        if(actual.width!=width||actual.height!=height||p.targetInfo.refreshRate.Numerator!=fps*p.targetInfo.refreshRate.Denominator)
+        if(actual.position.x!=desired.x||actual.position.y!=desired.y||actual.width!=width||actual.height!=height||p.targetInfo.refreshRate.Numerator!=fps*p.targetInfo.refreshRate.Denominator)
             throw std::runtime_error("Windows did not apply the requested resolution/refresh rate");
         return Topology::sourceName(p);
     }

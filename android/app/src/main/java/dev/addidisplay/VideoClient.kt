@@ -41,17 +41,20 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                   private val files: File, private val status: (String, Boolean) -> Unit, private val onSample: (DisplaySample) -> Unit, private val overrideLatency:Latency?,
                   private val usbConnection:StreamConnection?=null,
                   private val onDecoderPreparing: () -> Unit, private val onModeFailure:(String,Boolean)->Unit,
-                  private val appContext:android.content.Context?=null) {
+                  private val appContext:android.content.Context?=null,
+                  private val quickPreset:Int=0, private val supportedRate:Int=60,
+                  private val onControls:(Boolean,Boolean)->Unit={_,_->}) {
     @Volatile private var running = true
     @Volatile private var firstRenderNs = Long.MAX_VALUE
     @Volatile private var socket: Socket? = null
     @Volatile private var activeConnection:StreamConnection?=null
     @Volatile private var touchSender:TouchSender?=null
+    @Volatile private var hostTouch=false
     private val thread = Thread({ receive() }, "addi-video-receive")
     private var usbCloseThread:Thread?=null
     fun start() = thread.start()
     fun stop() { running = false; touchSender?.finish(); closeTransport() }
-    fun touch(event:MotionEvent,width:Int,height:Int)=touchSender?.touch(event,width,height)==true
+    fun touch(event:MotionEvent,width:Int,height:Int)=hostTouch && touchSender?.touch(event,width,height)==true
     fun cancelTouch(){touchSender?.cancel()}
     fun awaitStop() { if(thread.isAlive) thread.join(5000);check(!thread.isAlive){"Previous stream is still stopping. Try reconnecting."} }
     private fun closeTransport():Thread? {
@@ -75,8 +78,10 @@ internal class VideoClient(private val surface: Surface, private val profile: St
         b.put(token.toByteArray(Charsets.US_ASCII)).putInt(profile.nativeWidth).putInt(profile.nativeHeight).putInt(profile.divisor).putInt(profile.fps)
         val features=StreamWire.NATIVE_TOUCH or StreamWire.METRICS or StreamWire.RENDER_FEEDBACK or
             StreamWire.PIPELINE or StreamWire.TEMPORARY_MODE or
+            StreamWire.QUICK_PRESETS or (quickPreset shl 10) or
+            ((supportedRate / 30) shl 13) or (BuildConfig.VERSION_CODE shl 16) or
             (if(usbConnection?.name=="wifi-tls") StreamWire.WIFI_FEEDBACK else 0)
-        return StreamWire.encode(1,0,1,1,b.array(),features.toLong())
+        return StreamWire.encode(1,0,1,1,b.array(),(features.toLong() and 0xffffffffL) or StreamWire.LIVE_TOUCH_HELLO)
     }
     private fun writeDiagnostic(name:String,data:JSONObject) {
         try { File(files,name).writeText(data.toString(2)) }
@@ -124,7 +129,16 @@ internal class VideoClient(private val surface: Surface, private val profile: St
             connection.write(hello())
             val input=connection.input
             val reader=StreamWire.Reader(input)
-            val config = reader.read()
+            var config = reader.read()
+            // The PC may repeat the same USB prelude while Android is waiting
+            // for permission. Only skip retries for this exact handshake.
+            var repeats = 0
+            while (connection.name == "usb-accessory" && config.type == 1 && config.session == 0L &&
+                config.length == 40 && repeats < 12 &&
+                String(config.payload, 0, 32, Charsets.US_ASCII) == token) {
+                config = reader.read()
+                repeats++
+            }
             val configNs=System.nanoTime()
             if(config.type == 10) error("PC: " + config.payload.toString(Charsets.UTF_8).take(1024))
             require(config.type == 6 && config.session != 0L && config.generation > 0 && config.payload.size >= 20) { "Missing video configuration" }
@@ -137,6 +151,11 @@ internal class VideoClient(private val surface: Surface, private val profile: St
             val csd = ByteArray(csdSize); b.get(csd)
             val features=if(b.remaining()==4) b.int else 0
             val touchEnabled=features and StreamWire.NATIVE_TOUCH != 0
+            val temporaryMode=features and StreamWire.TEMPORARY_MODE != 0
+            val liveTouch=touchEnabled && features and StreamWire.LIVE_TOUCH_CONFIG != 0
+            val quickControls=!temporaryMode && features and StreamWire.QUICK_PRESETS != 0
+            hostTouch=touchEnabled && !liveTouch
+            onControls(hostTouch, quickControls)
             val detailed=features and StreamWire.METRICS != 0
             val renderFeedback=detailed && features and StreamWire.RENDER_FEEDBACK != 0
             val usb=connection.name=="usb-accessory"
@@ -301,6 +320,12 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                 if(packet.type == 10) error("PC: " + packet.payload.toString(Charsets.UTF_8).take(1024))
                 require(packet.session == config.session && packet.generation == config.generation && packet.sequence > sequence) { "Stale stream packet" }
                 sequence = packet.sequence
+                if (packet.type == 2 && liveTouch) {
+                    require(packet.length == 1 && packet.payload[0].toInt() in 0..1)
+                    hostTouch = packet.payload[0].toInt() == 1
+                    onControls(hostTouch, quickControls)
+                    continue
+                }
                 if (packet.type == 5) continue
                 if (packet.type == 9 && detailed) {
                     require(packet.pts==0L) { "Invalid host statistics timestamp" }

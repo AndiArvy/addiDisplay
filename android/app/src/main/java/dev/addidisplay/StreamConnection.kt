@@ -24,6 +24,9 @@ object StreamWire {
     const val ADAPTIVE = 64
     const val PIPELINE = 128
     const val TEMPORARY_MODE = 256
+    const val QUICK_PRESETS = 512
+    const val LIVE_TOUCH_CONFIG = 1024
+    const val LIVE_TOUCH_HELLO = 1L shl 32
     fun encode(type:Int,session:Long,sequence:Int,generation:Int,payload:ByteArray,helloFeatures:Long=0) =
         ByteBuffer.allocate(40+payload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
             putInt(0x31494441);putShort(1);putShort(type.toShort());putInt(payload.size);putInt(0)

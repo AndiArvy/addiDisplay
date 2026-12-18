@@ -65,11 +65,18 @@ public partial class MainWindow
                 return;
             }
 
+            for (int index = 0; index < available.Length; index++)
+            {
+                var device = available[index];
+                var version = await ReadInstalledAndroidVersionAsync(device.Serial);
+                available[index] = device with { SelectionLabel = device.SelectionLabel +
+                    (version.HasValue ? $" · build {version}" : " · app missing") };
+            }
             var picker = new ComboBox { ItemsSource = available, SelectedIndex = available.Length == 1 ? 0 : -1 };
             setupOperation = "Choose an Android device";
             UpdateGlobalStatus();
             if (!ConfirmSetup("Install or update Android app",
-                    $"Install the bundled addiDisplay {BundledAndroidVersion} APK. Installation can close addiDisplay on the chosen device.",
+                    $"Install the bundled addiDisplay {BundledAndroidVersion} APK (build {BundledAndroidVersionCode}). Installation can close addiDisplay on the chosen device.",
                     "Install via ADB", devicePicker: picker) || picker.SelectedItem is not AndroidDevice target) return;
 
             setupOperation = "Checking the installed Android app…";

@@ -24,7 +24,7 @@ public record BenchmarkResult(DisplayPreferences Mode, string Encoder, double Re
         { Length: > 0 } => char.ToUpperInvariant(key[0]) + key[1..],
         _ => "Unknown"
     };
-    internal string Label => $"{Title(Mode.Resolution)} {Mode.Fps} FPS · {Encoder} · {Title(Mode.Latency)} · {Mode.ImageSettings?.Percent}% quality";
+    internal string Label => $"{Title(Mode.Resolution)} {Mode.Fps} FPS · {Encoder} · {Title(Mode.Latency)} · {(Mode.ImageSettings?.Mode == "custom" ? $"{Mode.ImageSettings.Manual} Mbps" : Mode.ImageSettings?.Mode)} quality";
     internal string Description => $"{Label} · {Rejection ?? "stable"}\n" +
         $"{Rendered:F1} FPS · worst p99 {P99Ms:F1} ms · round trip {RoundTripMs:F1} ms · {Drops:F0} drops · {Missed:F0} long intervals";
 }
@@ -50,13 +50,15 @@ internal sealed class StreamBenchmark(DisplayPreferences mode)
     public static DisplayPreferences[] Candidates(DisplayPreferences current, bool nvidia)
     {
         var image = current.ImageSettings!;
-        var lighter = image with { Percent = Math.Max(1, image.Percent * 3 / 4) };
+        var lighter = image.Mode == "custom" ? image with { Manual = Math.Max(3, image.Manual * 3 / 4) }
+            : image with { Mode = "low" };
+        var edited = current with { Preset = "Custom" };
         var fast = nvidia ? "nvenc-p1" : current.Encoder;
         return [
             current,
-            current with { Resolution = "native", Fps = 90, Latency = "adaptive", Encoder = nvidia ? "nvenc-p3" : current.Encoder },
-            current with { Resolution = "half", Fps = 120, Latency = "adaptive", Encoder = fast, ImageSettings = lighter },
-            current with { Resolution = "half", Fps = 60, Latency = "balanced", ImageSettings = lighter }
+            edited with { Resolution = "native", Fps = 90, Latency = "adaptive", Encoder = nvidia ? "nvenc-p3" : current.Encoder },
+            edited with { Resolution = "half", Fps = 120, Latency = "adaptive", Encoder = fast, ImageSettings = lighter },
+            edited with { Resolution = "half", Fps = 60, Latency = "balanced", ImageSettings = lighter }
         ];
     }
 
@@ -67,7 +69,7 @@ internal sealed class StreamBenchmark(DisplayPreferences mode)
         {
             if (Metric("temporary_modes") != 1)
             {
-                Completion.TrySetException(new System.IO.IOException("Use a Preview 4 receiver for temporary modes."));
+                Completion.TrySetException(new System.IO.IOException("Use a compatible receiver for temporary modes."));
                 return;
             }
             var target = ModeChoice.ForSize((int)width, (int)height).First(m => m.Key == mode.Resolution);

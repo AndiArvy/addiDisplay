@@ -282,6 +282,9 @@
          <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <StackPanel>
          <TextBlock Text="Display settings" Style="{StaticResource SectionTitle}"/>
+         <Label Content="_Quick Preset" Target="{Binding ElementName=QuickPreset}" Style="{StaticResource FieldLabel}"/>
+         <ComboBox x:Name="QuickPreset" SelectionChanged="PresetChanged" AutomationProperties.Name="Quick Preset"/>
+         <TextBlock x:Name="PresetHint" Style="{StaticResource Description}" Margin="0,4,0,8" AutomationProperties.LiveSetting="Polite"/>
          <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
           <StackPanel>
@@ -294,19 +297,25 @@
            <ComboBox x:Name="FrameRate" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Target frame rate"/>
           </StackPanel>
          </Grid>
-         <DockPanel Margin="0,18,0,0">
-          <TextBlock x:Name="QualityValue" DockPanel.Dock="Right" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
-          <Label Content="Image _quality" Target="{Binding ElementName=ImageQuality}" Style="{StaticResource FieldLabel}"/>
-         </DockPanel>
-         <Slider x:Name="ImageQuality" AutomationProperties.Name="Image quality" ToolTip="1–100%. Higher quality raises the encoder target up to the bandwidth limit." ValueChanged="ConfigurationChanged"/>
-         <DockPanel Margin="0,12,0,0">
-          <TextBlock x:Name="BandwidthValue" DockPanel.Dock="Right" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
-          <Label Content="Max _bandwidth" Target="{Binding ElementName=MaxBandwidth}" Style="{StaticResource FieldLabel}"/>
-         </DockPanel>
-         <Slider x:Name="MaxBandwidth" AutomationProperties.Name="Maximum bandwidth in Mbps" ToolTip="3–120 Mbps. Caps the video encoder target." ValueChanged="ConfigurationChanged"/>
+         <Label Content="Streaming _Quality" Target="{Binding ElementName=QualityMode}" Style="{StaticResource FieldLabel}" Margin="0,10,0,0"/>
+         <ComboBox x:Name="QualityMode" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Streaming Quality"/>
          <TextBlock x:Name="QualityHint" Style="{StaticResource Description}" Margin="0,9,0,0"/>
+           <DockPanel Margin="0,8,0,0">
+            <ToggleButton x:Name="TouchQuick" DockPanel.Dock="Right" Click="NativeTouchChanged" Style="{StaticResource Switch}" AutomationProperties.Name="Enable touch input"
+                          ToolTip="Touch changes take effect immediately without restarting video."/>
+            <TextBlock Text="Touch input" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+           </DockPanel>
+         <Expander Header="Display management" Margin="0,8,0,0">
+          <StackPanel>
+           <Label Content="Extend _desktop" Target="{Binding ElementName=Placement}" Style="{StaticResource FieldLabel}"/>
+           <ComboBox x:Name="Placement" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Extend desktop"/>
+           <TextBlock Text="Confirm a new position within 15 seconds. For scaling, rotation or Duplicate, use Windows Display Settings. These modes can interrupt video or touch." Style="{StaticResource Description}"/>
+           <Button Content="Windows Display Settings" Click="DisplaySettings_Click" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+          </StackPanel>
+         </Expander>
          <StackPanel x:Name="PendingChanges" Margin="0,12,0,0" Visibility="Collapsed">
-          <Button x:Name="ApplyButton" Content="Apply changes" Click="Start_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"/>
+          <WrapPanel><Button x:Name="ApplyButton" Content="Apply changes" Click="Start_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"/>
+           <Button x:Name="CancelEdits" Content="Cancel" Click="CancelEdits_Click" Margin="6,0,0,0"/></WrapPanel>
           <TextBlock Text="Applying display settings briefly restarts the connection." Style="{StaticResource Description}"/>
          </StackPanel>
         </StackPanel>
@@ -314,13 +323,17 @@
          <Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,8"/>
          <Expander x:Name="AdvancedDisplay" Header="Advanced display settings">
           <StackPanel>
+           <TextBlock x:Name="BandwidthValue" FontWeight="SemiBold" Margin="0,8,0,0"/>
+           <Slider x:Name="MaxBandwidth" Minimum="3" Maximum="120" Value="120" AutomationProperties.Name="Maximum encoder target in Mbps" ValueChanged="ConfigurationChanged"/>
+           <Slider x:Name="ManualTarget" Minimum="3" Maximum="120" Value="40" AutomationProperties.Name="Custom encoder target in Mbps" ValueChanged="ConfigurationChanged"/>
+           <TextBlock Text="CBR controls the encoder target. Measured video throughput can be lower on sharp, static screens or briefly exceed the target." Style="{StaticResource Description}" Margin="0,4,0,10"/>
            <CheckBox x:Name="AdaptiveQuality" Content="Adjust bitrate automatically on Wi-Fi"
                      Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Visibility="Collapsed" Margin="0,0,0,8"/>
            <Label Content="_Latency preset" Target="{Binding ElementName=LatencyMethod}" Style="{StaticResource FieldLabel}"/>
            <ComboBox x:Name="LatencyMethod" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Latency preset"
                      DisplayMemberPath="Label" SelectedValuePath="Key"/>
            <TextBlock Style="{StaticResource Description}" TextWrapping="Wrap"
-                      Text="Adaptive adjusts timing as delivery changes. Select Follow PC on Android 0.8 Preview 2 or later. Older receivers use Balanced for Adaptive."/>
+                      Text="Adaptive adjusts timing as delivery changes. Select Follow PC on Android 0.8.0. Older receivers use Balanced for Adaptive."/>
            <CheckBox x:Name="EcoMode" Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Margin="0,10,0,6"
                      Content="Eco mode for static desktops" ToolTip="After a second without new capture frames, send repeats at 10 FPS. New frames resume full speed."/>
            <Label Content="HEVC _encoder" Target="{Binding ElementName=EncoderMethod}" Style="{StaticResource FieldLabel}"/>
@@ -330,11 +343,6 @@
            <TextBlock x:Name="EncodingDetail" Text="No active encoder" Style="{StaticResource Description}"/>
            <TextBlock x:Name="EncoderFallback" Style="{StaticResource Description}" Visibility="Collapsed"/>
            <TextBlock x:Name="WifiQualityStatus" Style="{StaticResource Description}"/>
-           <DockPanel Margin="0,8,0,0">
-            <ToggleButton x:Name="TouchQuick" DockPanel.Dock="Right" Click="NativeTouchChanged" Style="{StaticResource Switch}" AutomationProperties.Name="Enable touch input"
-                          ToolTip="Changing touch input restarts an active stream."/>
-            <TextBlock Text="Touch input" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
-           </DockPanel>
           </StackPanel>
          </Expander>
         </StackPanel>
@@ -377,7 +385,7 @@
            </ContentControl>
           </StackPanel>
           <StackPanel Grid.Column="2">
-           <TextBlock Text="Video bandwidth" Style="{StaticResource MetricLabel}"/>
+           <TextBlock Text="Video throughput" Style="{StaticResource MetricLabel}"/>
            <StackPanel Orientation="Horizontal">
             <TextBlock x:Name="VideoMbps" Text="—" Style="{StaticResource MetricValue}"/>
             <TextBlock Text="Mbps" Style="{StaticResource MetricLabel}" Margin="5,0,0,4" VerticalAlignment="Bottom"/>
@@ -416,6 +424,13 @@
       <Border Style="{StaticResource CardStyle}">
        <StackPanel>
         <TextBlock Text="Connection" Style="{StaticResource SectionTitle}"/>
+        <CheckBox x:Name="Startup" Content="Start addiDisplay when I sign in" Click="Startup_Click" Margin="0,0,0,8"/>
+        <CheckBox x:Name="AutoTray" Content="Minimize to tray after the first rendered frame" Click="AutoTray_Click" Margin="0,0,0,8"/>
+        <WrapPanel>
+         <Button Content="Recheck compatibility" Click="Compatibility_Click" Margin="0,0,8,6"/>
+         <Button Content="Show Android APK" Click="ShowApk_Click" Margin="0,0,0,6"/>
+        </WrapPanel>
+        <TextBlock Text="Copy the APK to Android 12 or later and open it on the device. USB Accessory works without USB debugging. ADB installation is optional." Style="{StaticResource Description}" Margin="0,0,0,12"/>
         <HeaderedContentControl Style="{StaticResource SettingRow}">
          <HeaderedContentControl.Header>
           <StackPanel>
@@ -500,7 +515,7 @@
           </StackPanel>
          </HeaderedContentControl.Header>
          <ToggleButton x:Name="NativeTouch" Click="NativeTouchChanged" Style="{StaticResource Switch}" AutomationProperties.Name="Enable touch input"
-                       ToolTip="Changing touch input restarts an active stream."/>
+                       ToolTip="Touch changes take effect immediately without restarting video."/>
         </HeaderedContentControl>
         <StackPanel x:Name="TouchOptions" Visibility="Collapsed">
          <HeaderedContentControl Style="{StaticResource SettingRow}">

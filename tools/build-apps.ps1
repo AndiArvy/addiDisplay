@@ -43,14 +43,14 @@ foreach($file in @('AddiDisplay.dll','AddiDisplay.inf','AddiDisplay.cat','addiDi
 }
 foreach($file in @('AddiUsb.inf','AddiUsb.cat','addiDisplay.cer','signing.json')){Copy-Item -LiteralPath (Join-Path $root "out\package\usb\$file") -Destination $usbDriver}
 foreach($file in @('AddiTouch.sys','AddiTouch.inf','AddiTouch.cat','addiDisplay.cer','signing.json')){Copy-Item -LiteralPath (Join-Path $root "out\package\touch\$file") -Destination $touchDriver}
-foreach($file in @('install-display.ps1','uninstall-display.ps1','root-device.ps1','install-touch.ps1','uninstall-touch.ps1','install-usb.ps1','uninstall-usb.ps1','usb-driver-models.ps1','install-wifi-firewall.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $toolDir}
+foreach($file in @('remove-app.ps1','install-display.ps1','uninstall-display.ps1','root-device.ps1','install-touch.ps1','uninstall-touch.ps1','install-usb.ps1','uninstall-usb.ps1','usb-driver-models.ps1','install-wifi-firewall.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $toolDir}
 Copy-Item -LiteralPath (Join-Path $root 'out\build\Release\addi-touch-check.exe') -Destination $toolDir
 foreach($file in @('LICENSE','README.md')){Copy-Item -LiteralPath (Join-Path $root $file) -Destination $destination}
 Copy-Item -LiteralPath (Join-Path $root 'LICENSES') -Destination $destination -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $root 'image') -Destination $destination -Recurse -Force
 $docs=Join-Path $destination 'docs';$reports=Join-Path $docs 'reports'
 New-Item -ItemType Directory -Force $docs,$reports | Out-Null
-foreach($file in @('protocol.md','driver-status.md','testing-summary-2026-10-30.md','120-fps-optimization-2026-10-30.md','usb-accessory-2026-10-30.md','android-profile-fix-2026-10-30.md','ui-refresh-2026-10-30.md','stutter-investigation-2026-10-30.md','presentation-pacing-2026-10-30.md','image-quality-2026-10-30.md')){Copy-Item -LiteralPath (Join-Path $root "docs\$file") -Destination $docs}
+foreach($file in @('linux-usb.md','protocol.md','driver-status.md','testing-summary-2026-10-30.md','120-fps-optimization-2026-10-30.md','usb-accessory-2026-10-30.md','android-profile-fix-2026-10-30.md','ui-refresh-2026-10-30.md','stutter-investigation-2026-10-30.md','presentation-pacing-2026-10-30.md','image-quality-2026-10-30.md')){Copy-Item -LiteralPath (Join-Path $root "docs\$file") -Destination $docs}
 Copy-Item -LiteralPath (Join-Path $root 'docs\native-touch-testing.md') -Destination $docs
 Copy-Item -LiteralPath (Join-Path $root 'docs\usb-performance.md') -Destination $docs
 Copy-Item -LiteralPath (Join-Path $root 'docs\releasing.md') -Destination $docs

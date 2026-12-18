@@ -48,6 +48,19 @@ public partial class MainWindow
     private bool checkingGuide;
     private int guideRevision;
 
+    private Version? usbPackage;
+    private async void Compatibility_Click(object sender, RoutedEventArgs e)
+    {
+        OpenConnectionGuide();
+        await RunGuideAsync();
+    }
+
+    private void ShowApk_Click(object sender, RoutedEventArgs e)
+    {
+        if (!File.Exists(BundledAndroidApk)) { ShowSettingsError("Extract the complete package to get the Android APK."); return; }
+        OpenLink(root);
+    }
+
     private void OpenConnectionGuide()
     {
         DiagnosticsNav.IsChecked = true;
@@ -73,12 +86,18 @@ public partial class MainWindow
         if (busy || checkingGuide || sender is not Button { Tag: string key }) return;
         switch (key)
         {
+            case "client":
             case "displayDriver":
             case "usbDriver":
                 SettingsNav.IsChecked = true;
                 break;
             case "adbAvailability":
                 OpenLink("https://developer.android.com/tools/releases/platform-tools");
+                break;
+            case "usb":
+            case "adb":
+                if (guideChecks.Any(c => c.Key == key && c.State == "setup")) OpenGuideConnection();
+                else await RunGuideAsync();
                 break;
             case "wifiFirewall":
             case "network":
@@ -199,7 +218,7 @@ public partial class MainWindow
 
     private async Task<GuideCheck> CheckDisplayAsync()
     {
-        var status = await CheckDisplayDriverAsync();
+        var status = displayDriver = await CheckDisplayDriverAsync();
         string state = status.State switch
         {
             DriverState.Installed => "ready",
@@ -249,9 +268,15 @@ public partial class MainWindow
 
     private static string EncoderNote(string fallback) => fallback.Length == 0 ? "" : $"\n{fallback}";
 
-    private async Task<GuideCheck> CheckUsbAsync() => await IsUsbDriverInstalledAsync()
-        ? new("usbDriver", "USB accessory service", "ready", "Windows has the addiDisplay USB bindings.")
-        : new("usbDriver", "USB accessory service", "setup", "Enable the accessory service for a supported device, then reconnect the data cable.", "Open USB settings");
+    private async Task<GuideCheck> CheckUsbAsync()
+    {
+        var package = await ReadDriverPackageAsync("USBDevice", "AddiUsb.inf");
+        usbPackage = package.Version;
+        if (!package.Checked) return new("usbDriver", "USB accessory service", "unknown", "Could not read the Windows driver store.");
+        return package.Found
+            ? new("usbDriver", "USB accessory service", "ready", $"Windows has the USB accessory package {usbPackage}.")
+            : new("usbDriver", "USB accessory service", "missing", "Enable the USB accessory service in Settings.", "Open Settings");
+    }
 
     private async Task<GuideCheck> CheckAdbAsync()
     {
@@ -275,6 +300,8 @@ public partial class MainWindow
             || (check.Key == "adbAvailability" && check.State is "missing" or "failed")))
             return new(method, title, "pending", "Complete the service or Platform Tools check first.");
         var devices = await ReadDevicesAsync(method);
+        if (devices.Count(device => device.Available) > 1 && (method != SelectedMethod || SelectedDevice == null))
+            return new(method, title, "setup", "Choose the intended device on the Dashboard.", "Choose device");
         if (devices.Any(device => device.Available))
             return new(method, title, "ready", "Windows can see an available Android device.");
         if (method == "adb" && devices.Any(device => device.State == "unauthorized"))
@@ -318,11 +345,15 @@ public partial class MainWindow
     {
         const string title = "Android client";
         if (method != SelectedMethod) return new("client", title, "idle", "Select this connection method in Dashboard to check the Android session.");
+        if (connectionState == ConnectionState.Streaming && receiverBuild > 0)
+            return receiverBuild >= BundledAndroidVersionCode
+                ? new("client", title, "ready", $"Android build {receiverBuild} supports the bundled features.")
+                : new("client", title, "setup", $"Android build {receiverBuild}. Update to build {BundledAndroidVersionCode} for all controls.", "Open Settings");
         if (connectionState == ConnectionState.Streaming || (IsWifi && !string.IsNullOrWhiteSpace(wifiDeviceName)))
-            return new("client", title, "ready", "The Android app established a session.");
+            return new("client", title, "ready", "Session established. Receiver version unavailable. Update Android for all controls.");
         return new("client", title, connectionState is ConnectionState.Ready or ConnectionState.Connecting ? "waiting" : "idle",
             IsWifi ? "Open addiDisplay on Android and choose Wi-Fi. Scan the QR code for a new pairing."
-                : "Open addiDisplay on Android and approve any connection prompts.");
+                : "Install the bundled APK, use a USB data cable and allow the accessory prompt. USB debugging is optional for USB Accessory.", "Open Settings");
     }
 
     private GuideCheck VirtualDisplayCheck(string method) => method == SelectedMethod && connectionState == ConnectionState.Streaming
@@ -335,7 +366,8 @@ public partial class MainWindow
         if (method != SelectedMethod) return new("stream", title, "idle", "This method is inactive.");
         return connectionState switch
         {
-            ConnectionState.Streaming => new("stream", title, "ready", "The Windows host confirmed an active display session."),
+            ConnectionState.Streaming when rendered => new("stream", title, "ready", "Android confirmed the first displayed frame."),
+            ConnectionState.Streaming => new("stream", title, "waiting", "Waiting for Android to render the first frame."),
             ConnectionState.Error => new("stream", title, "failed", "The stream could not connect. Expand Connection details or open session logs."),
             ConnectionState.Connecting => new("stream", title, "waiting", "The host is establishing a connection."),
             ConnectionState.Ready when IsWifi => new("stream", title, "waiting", "Listening for an Android device."),
@@ -353,7 +385,13 @@ public partial class MainWindow
         // Serialize check codes produced by the app. Device, process, and log strings stay local.
         var report = new
         {
-            schema = 2,
+            schema = 3,
+            androidBuild = receiverBuild,
+            displayDriverVersion = displayDriver.Package?.ToString(),
+            usbDriverVersion = usbPackage?.ToString(),
+            recentFailure,
+            mode = rendered ? new { size = streamingSize, fps = activeFps, placement = activePlacement } : null,
+            session = activeWindows > 0 ? SessionMetrics() : previousSummary,
             appVersion = typeof(MainWindow).Assembly.GetName().Version?.ToString(3),
             windowsBuild = Environment.OSVersion.Version.Build,
             transport = Methods[GuideMethod.SelectedIndex],
@@ -375,6 +413,16 @@ public partial class MainWindow
     private void ExportGuide_Click(object sender, RoutedEventArgs e)
     {
         if (!guideCompletedAt.HasValue) return;
+        string json = GuideReport();
+        var preview = CreateConfirmationWindow("Preview support report", 530);
+        var body = new StackPanel { Margin = new Thickness(20) };
+        body.Children.Add(new TextBox { Text = json, IsReadOnly = true, Height = 320, AcceptsReturn = true,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var save = new Button { Content = "Save locally…", Margin = new Thickness(0, 12, 0, 0) };
+        save.Click += (_, _) => preview.DialogResult = true;
+        body.Children.Add(save);
+        preview.Content = body;
+        if (preview.ShowDialog() != true) return;
         var dialog = new SaveFileDialog
         {
             FileName = "addiDisplay-diagnostics",
@@ -385,7 +433,7 @@ public partial class MainWindow
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            File.WriteAllText(dialog.FileName, GuideReport());
+            File.WriteAllText(dialog.FileName, json);
             GuideFeedback.Visibility = Visibility.Collapsed;
             ShowToast("Diagnostic report exported.");
         }

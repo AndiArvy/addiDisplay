@@ -15,7 +15,7 @@ internal static class BenchmarkFixture
     {
         if (args is ["--usb-list"])
         {
-            Console.WriteLine("""[{"Path":"mock","Name":"Receiver","Accessory":true,"Serial":"tablet"}]""");
+            Console.WriteLine("""[{"Path":"mock","Name":"Receiver","Accessory":true,"Serial":"tablet"},{"Path":"other","Name":"Phone","Accessory":false,"Serial":"phone"}]""");
             return 0;
         }
         if (!args.Contains("--usb") || !args.Contains("mock")) return 2;
@@ -25,10 +25,20 @@ internal static class BenchmarkFixture
         var rate = int.Parse(Option("--fps"));
         var preset = Option("--latency") == "adaptive" ? 3 : 0;
         var encoder = Option("--encoder") == "nvenc-p1" ? "P1" : "P3";
+        if (!args.Contains("--live-touch") || Option("--placement") != "right" ||
+            !args.Contains("--streaming-quality") || !Console.IsInputRedirected) return 3;
+        _ = Task.Run(() =>
+        {
+            int value;
+            while ((value = Console.Read()) >= 0)
+                Console.WriteLine($"Touch: {(char)value}/{Environment.ProcessId}");
+        });
         Console.WriteLine("Listening on native USB accessory");
         Console.WriteLine("Device: native_width=2560 native_height=1600 temporary_modes=1");
         Console.WriteLine($"Connected: {width}x{width * 5 / 8} @ {rate} HEVC");
         Console.WriteLine($"Encoder: backend=NVENC preset={encoder} quality=custom bitrate_mbps=24");
+        if (rate == 120 && !args.Contains("--test-pattern"))
+            return stop.WaitOne(TimeSpan.FromSeconds(30)) ? 0 : 1;
         for (int i = 0; i < 8; ++i)
         {
             int rendered = i < 2 ? 1 : rate;
@@ -76,6 +86,9 @@ internal static class BenchmarkFixture
         Get<ListBox>("Transport").SelectedIndex = 0;
         Call("RestoreProfile","usb");
         Require(rate.SelectedIndex == 0,"USB inherited the ADB profile.");
+        Field("requestedSerial","mock");
+        Call("ApplyDeviceSnapshot",new List<AndroidDevice>{new("mock","usb","Receiver"), new("other","usb","Phone")});
+        Require(Get<ComboBox>("Devices").SelectedIndex == 0, "An explicit device must be honored.");
         Get<Expander>("ProfilePanel").IsExpanded = true;
         var dispatcher = new DispatcherFrame();
         Exception? failure = null;
@@ -91,6 +104,15 @@ internal static class BenchmarkFixture
             {
                 Click("StartButton");
                 await Ready();
+                var host = (System.Diagnostics.Process)typeof(MainWindow).GetField("host", flags)!.GetValue(window)!;
+                foreach (var command in new[] { "W", "P", "0" })
+                {
+                    var current = (SavedSettings)typeof(MainWindow).GetField("settings",flags)!.GetValue(window)!;
+                    Call("UpdateTouch", current with { NativeTouch = command != "0", TouchMethod = command == "P" ? "pointer" : "windows" });
+                    while (Get<TextBlock>("TouchState").Text != $"{command}/{host.Id}") await Task.Delay(25,timeout.Token);
+                    Require(!host.HasExited && Get<Button>("BenchmarkButton").IsEnabled, "Touch changes must keep the same video session.");
+                }
+                Console.WriteLine("PASS: live Windows Touch, Pointer and Off through a single host pipe.");
                 Click("BenchmarkButton");
                 Click("CancelBenchmark");
                 await Ready();
@@ -104,7 +126,7 @@ internal static class BenchmarkFixture
                     report.Results.All(r => r.Rendered == r.Mode.Fps), "Reject high p99 and ignore startup windows. " + Get<TextBlock>("BenchmarkStatus").Text);
                 Require((report! with { Results = report.Results.Where(r => r.Mode.Fps == 120).ToArray() }).Best == null,
                     "An unstable result must not produce a recommendation.");
-                Require(settings.Fps == 60 && rate.SelectedIndex == 0, "Benchmark persisted a temporary mode.");
+                Require(settings.Working?.Values.Single().Fps == 60 && settings.Fps == 60 && rate.SelectedIndex == 0, "Benchmark persisted a temporary mode.");
                 name.Text = "Desk";
                 Click("SaveNamed");
                 capture("benchmark", 1060, 1120, 1);
@@ -123,6 +145,33 @@ internal static class BenchmarkFixture
                 Click("RemoveNamed");
                 Require(name.Items.Count == 0,"Deleting a named profile failed.");
                 Console.WriteLine("PASS: device isolation, cancel, benchmark sampling, scoring, persistence, apply and revert.");
+                async Task Watch() => await (Task)typeof(MainWindow).GetMethod("WatchConnectionAsync", flags)!.Invoke(window,null)!;
+                object? Read(string key) => typeof(MainWindow).GetField(key, flags)!.GetValue(window);
+                rate.SelectedIndex = 2;
+                Click("ApplyButton");
+                while ((bool)Read("busy")! || !Equals(Read("activeFps"),120)) await Task.Delay(25,timeout.Token);
+                Require(Equals(Read("rendered"), false) && JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(path))!
+                    .Working!.Values.Single().Fps == 60, "An unrendered mode replaced the last working profile.");
+                Field("firstFrameDeadline", Environment.TickCount64 - 1);
+                await Watch();
+                Require(Equals(Read("recentFailure"), "first-frame-timeout"), "Missing first frame did not start recovery.");
+                Field("retryAfter", 0L);
+                await Watch();
+                await Ready();
+                Require(rate.SelectedIndex == 0 && Equals(Read("failures"), 0), "Recovery did not restore the confirmed mode.");
+                for (int cycle = 0; cycle < 3; cycle++)
+                {
+                    var current = (System.Diagnostics.Process)Read("host")!;
+                    using var child = System.Diagnostics.Process.GetProcessById(current.Id);
+                    Click("StopButton");
+                    while ((bool)Read("busy")!) await Task.Delay(25,timeout.Token);
+                    await Watch();
+                    Require(child.HasExited && Read("host") == null && Equals(Read("paused"), true),
+                        "Disconnect left a host running or resumed without permission.");
+                    Click("StartButton");
+                    await Ready();
+                }
+                Console.WriteLine("PASS: missing first frame, last working mode recovery and three disconnect/reconnect cycles.");
             }
             catch (Exception error) { failure = error; }
             finally
@@ -130,6 +179,7 @@ internal static class BenchmarkFixture
                 try { await (Task)typeof(MainWindow).GetMethod("StopCoreAsync",flags)!.Invoke(window,null)!; }
                 finally
                 {
+                    Field("requestedSerial",null!);
                     Environment.SetEnvironmentVariable(Variable,null);
                     Get<Expander>("ProfilePanel").IsExpanded = false;
                     dispatcher.Continue = false;

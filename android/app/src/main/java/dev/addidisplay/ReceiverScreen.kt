@@ -41,6 +41,29 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     private val root = FrameLayout(activity).apply { setBackgroundColor(Color.BLACK) }
     private val backdrop = ui.run { View(activity).themed { setBackgroundColor(palette.canvas) } }
     private val layers = FrameLayout(activity)
+    var forwardTouch = true
+        private set
+    private val originalOrientation = activity.requestedOrientation
+    private val originalBrightness = activity.window.attributes.screenBrightness
+    private lateinit var brightness: View
+    private lateinit var lockOrientation: Switch
+    private lateinit var touch: Switch
+    private lateinit var presets: Button
+    private var hidden = false
+
+    fun restoreTemporaryControls() {
+        if (!::brightness.isInitialized) return
+        lockOrientation.isChecked = false
+        brightness.findViewWithTag<SeekBar>("appBrightness").progress = 0
+        hidden = false
+    }
+
+    fun enableControls(hasTouch: Boolean, hasPresets: Boolean) {
+        if (!hasTouch) activity.cancelRemoteTouch()
+        touch.visibility = if (hasTouch) View.VISIBLE else View.GONE
+        presets.visibility = if (hasPresets) View.VISIBLE else View.GONE
+    }
+
     private val floating = FloatingControl(activity, ui, prefs, layers)
     private var page = Page.HOME
     private var category = Category.DISPLAY
@@ -451,6 +474,56 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             setOnClickListener { setOverlay(if (overlayMode == Overlay.OFF) Overlay.FPS else Overlay.OFF) }
         }
         content.add(quickOverlay, top = 8)
+        touch = settingSwitch("Forward touch to Windows", forwardTouch) {
+            activity.cancelRemoteTouch()
+            forwardTouch = it
+        }.apply { tag = "quickTouch" }
+        content.add(touch)
+        lockOrientation = settingSwitch("Lock current orientation", false) {
+            activity.cancelRemoteTouch()
+            activity.requestedOrientation = if (it) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                else originalOrientation
+        }.apply { tag = "quickLock" }
+        content.add(lockOrientation)
+        brightness = controlSlider("App brightness", "appBrightness", 0..100, 0, "%") { value ->
+            activity.window.attributes = activity.window.attributes.apply {
+                screenBrightness = if (value == 0) originalBrightness else value / 100f
+            }
+        }
+        content.add(brightness)
+        content.add(text("Set to 0 to follow system brightness.", 13f, secondary = true))
+        presets = button("Quick Preset").apply {
+            tag = "quickPreset"
+            setOnClickListener {
+                dialog("Quick Preset", "Selecting a preset restarts the display and follows PC timing.") { box, popup ->
+                    listOf("Office", "Balanced", "Gaming", "Creative").forEachIndexed { index, name ->
+                        val divisor = if (index == 2) 2 else 1
+                        val target = listOf(60, 90, 120, 60)[index]
+                        val fps = minOf(target, activity.supportedRate)
+                        val mode = profile.copy(divisor = divisor, fps = fps)
+                        val fallback = if (fps != target) " (fallback)" else ""
+                        box.add(button("$name · " + mode.label + fallback).apply {
+                            setOnClickListener {
+                                popup.dismiss()
+                                prefs.edit().remove(latencyKey).apply()
+                                latency.setSelection(0)
+                                activity.applyQuickPreset(index + 1, divisor, fps)
+                            }
+                        }, top = 6)
+                    }
+                }
+            }
+        }
+        content.add(presets, top = 8)
+        enableControls(false, false)
+        content.add(button("Hide controls · Back to reveal", DisplayUi.Action.QUIET).apply {
+            tag = "quickHide"
+            setOnClickListener { hidden = true; show(Page.DISPLAY) }
+        }, top = 4)
+        content.add(button("Reconnect").apply {
+            tag = "quickReconnect"
+            setOnClickListener { activity.resumeConnection() }
+        }, top = 4)
         content.add(button("Settings", DisplayUi.Action.QUIET).apply {
             tag = "quickAppearanceSettings"
             setOnClickListener { openSettings(Category.APPEARANCE) }
@@ -533,7 +606,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             Page.SETTINGS -> show(settingsReturn)
             Page.HELP -> show(helpReturn)
             Page.CONTROLS -> show(Page.DISPLAY)
-            Page.DISPLAY -> show(Page.CONTROLS)
+            Page.DISPLAY -> { hidden = false; show(Page.CONTROLS) }
             Page.HOME -> when {
                 phase == ConnectionPhase.DISCOVERING -> activity.cancelWifiSearch()
                 isBusy() || phase == ConnectionPhase.RECONNECTING -> activity.pauseConnection()
@@ -553,7 +626,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         showOnly(helpPage, Page.HELP)
         showOnly(controlsLayer, Page.CONTROLS)
         backdrop.visibility = if (immersive()) View.GONE else View.VISIBLE
-        floating.button.visibility = if (page == Page.DISPLAY) View.VISIBLE else View.GONE
+        floating.button.visibility = if (page == Page.DISPLAY && !hidden) View.VISIBLE else View.GONE
         updateOverlay()
         updateBars()
         layers.requestApplyInsets()
@@ -662,6 +735,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         technicalDetail = rawDetail
         reconnectingNow = connecting && next == ConnectionPhase.RECONNECTING
         val wasActive = phase == ConnectionPhase.CONNECTED
+        if (wasActive && next != phase) restoreTemporaryControls()
         if (phase != next) {
             phase = next
             linkTitle.text = phase.label

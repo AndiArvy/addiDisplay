@@ -15,10 +15,12 @@ public partial class MainWindow
     private string NamedPrefix => SelectedMethod + ":named:";
     private string NamedKey => NamedPrefix + ProfileName.Text.Trim();
     private DisplayPreferences Preferences() => new(null, SelectedMode.Key, SelectedFps, ImageSettings: SelectedQuality,
-        Encoder: SelectedEncoder == "auto" ? null : SelectedEncoder, Latency: SelectedLatency, Eco: EcoMode.IsChecked == true);
+        Encoder: SelectedEncoder == "auto" ? null : SelectedEncoder, Latency: SelectedLatency, Eco: EcoMode.IsChecked == true,
+        Preset: QuickPreset.SelectedItem as string ?? "Custom", Placement: SelectedPlacement);
 
     private DisplayPreferences TransportDefault(string method) =>
-        profiles.GetValueOrDefault(method) ?? new(null, "native", 60, method == "wifi" ? "auto" : null);
+        profiles.GetValueOrDefault(method) ?? new(null, "native", 60, ImageSettings:
+            method == "wifi" ? StreamQuality.FromPreset("auto", true) : StreamQuality.Automatic);
 
     private void SelectDeviceProfile()
     {
@@ -54,6 +56,7 @@ public partial class MainWindow
 
     private void ResetProfileTools()
     {
+        receiverMaxFps = 0;
         undo = null;
         RefreshNamedProfiles("");
         BenchmarkStatus.Text = "";
@@ -99,7 +102,7 @@ public partial class MainWindow
         ShowReport(settings.Benchmarks?.GetValueOrDefault(NamedKey));
         if (IsWifi) wifiReportDevice = wifiDeviceName;
         BenchmarkStatus.Text = "";
-        if (!IsHostRunning) { SaveProfile(); SaveSettings(); }
+        SaveOfflineEdits();
         UpdateButtons();
         ShowToast(HasChanges && IsHostRunning ? "Profile loaded. Select Apply changes to restart." : "Profile loaded.");
     }
@@ -117,7 +120,7 @@ public partial class MainWindow
     private void UpdateProfileTools()
     {
         bool testing = benchmarkCancellation != null;
-        bool ready = connectionState == ConnectionState.Streaming && IsHostRunning && pipelineAvailable && temporaryModesSupported && !HasChanges;
+        bool ready = connectionState == ConnectionState.Streaming && IsHostRunning && pipelineAvailable && temporaryModesSupported && rendered && !HasChanges && layoutDialog == null;
         BenchmarkButton.IsEnabled = !busy && ready;
         CancelBenchmark.Visibility = testing ? Visibility.Visible : Visibility.Collapsed;
         var best = report?.Best;
@@ -136,7 +139,7 @@ public partial class MainWindow
         BenchmarkHelp.Visibility = ready || testing ? Visibility.Collapsed : Visibility.Visible;
         BenchmarkHelp.Text =
             IsHostRunning && HasChanges ? "Apply pending display changes before testing." :
-            "Connect a Preview 4 receiver and wait for live feedback.";
+            "Connect a compatible receiver and wait for live feedback.";
     }
 
     private async void ApplyBenchmark_Click(object sender, RoutedEventArgs e)
@@ -153,6 +156,6 @@ public partial class MainWindow
         ShowPreferences(undo, IsWifi);
         undo = null;
         if (IsHostRunning && HasChanges) await RunConnectionAsync(replace: true);
-        else { SaveProfile(); SaveSettings(); UpdateButtons(); }
+        else { SaveOfflineEdits(); UpdateButtons(); }
     }
 }

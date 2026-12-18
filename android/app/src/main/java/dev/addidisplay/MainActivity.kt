@@ -49,6 +49,19 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private var autoUsb = true
     private var autoWifi = true
     private var retryNeeded = false
+    private var presetToken: String? = null
+    private var requestedPreset = 0
+    private var activeToken: String? = null
+    internal val supportedRate get() = StreamProfile.rates.lastOrNull { rate ->
+        display?.supportedModes?.any { it.refreshRate >= rate - 1f } == true
+    } ?: 60
+
+    internal fun applyQuickPreset(id: Int, divisor: Int, fps: Int) {
+        if (!connected || !nativeUsb || activeToken == null) return
+        requestedPreset = id
+        presetToken = activeToken
+        applyDisplaySelection(divisor, fps, true, quick = true)
+    }
     private var permissionPending = false
     private var searchingWifi = false
     private var searchRevision = 0
@@ -102,7 +115,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             if (resumed && surfaceReady && !connected && !connecting) {
                 val networkRetry = SystemClock.elapsedRealtime() >= nextWifiAttempt
                 val available = when (transport) {
-                    Transport.USB -> autoUsb && !permissionPending &&
+                    Transport.USB -> autoUsb && networkRetry && !permissionPending &&
                         usbManager.accessoryList?.any { UsbAccessoryLink.matches(it) } == true
                     Transport.WIFI -> autoWifi && !searchingWifi && wifiPairing != null && networkRetry
                     Transport.ADB -> autoUsb && retryNeeded && networkRetry
@@ -126,7 +139,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             else -> Transport.entries.firstOrNull { it.preference == prefs.getString("transport", "usb") } ?: Transport.USB
         }
         wifiPairing = WifiCredentials.load(this)
-        if (!temporaryAdbMode()) prefs.edit().putString("resolution", profile.resolution).putInt("fps", profile.fps).putString("token", token)
+        if (!temporaryAdbMode()) prefs.edit().putString("token", token)
             .putString("transport", transport.preference).apply()
         try {
             File(filesDir, "device.json").writeText(JSONObject().put("model", Build.MODEL).put("nativeWidth", profile.nativeWidth)
@@ -157,7 +170,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private fun createDisplaySurface() = SurfaceView(this).apply {
         holder.addCallback(this@MainActivity)
         setOnTouchListener { view, event ->
-            connected && resumed && hasWindowFocus() && screen.showingVideoOnly &&
+            connected && screen.forwardTouch && resumed && hasWindowFocus() && screen.showingVideoOnly &&
                 client?.touch(event, view.width, view.height) == true
         }
         addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
@@ -195,7 +208,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     internal fun cancelRemoteTouch() { client?.cancelTouch() }
 
-    internal fun applyDisplaySelection(divisor: Int, fps: Int, timingChanged: Boolean) {
+    internal fun applyDisplaySelection(divisor: Int, fps: Int, timingChanged: Boolean, quick: Boolean = false) {
+        if (!quick) presetToken = null
         if (connecting || (!timingChanged && profile.divisor == divisor && profile.fps == fps)) return
         decoderRecovery.reset()
         val wasConnected = connected
@@ -296,6 +310,9 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val request = generation.get()
         val selected = profile
         val latencyOverride = screen.latencyOverride
+        val preset = requestedPreset
+        val owner = presetToken
+        val rate = supportedRate
         val surface = surfaceView.holder.surface
         val reconnectCount = wifiFailures
         val requestedToken = token
@@ -350,20 +367,27 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 }
                 if (generation.get() != request) { link?.close(); return@execute }
                 logConnection("Connecting ${chosen.id} via ${link?.name ?: "adb"}")
+                val quick = if (sessionToken == owner) preset else 0
                 val connection = VideoClient(surface, chosen, sessionToken, filesDir,
                     { message, active -> onRequest(request) { sessionStatus(message, active) } },
                     { sample -> onRequest(request) {
                         screen.sampleFps(sample)
-                        if (sample.timing.firstNs > 0 && decoderRecovery.confirmRender() && !sample.temporary && !temporaryAdbMode()) {
+                        if (sample.timing.firstNs > 0 && decoderRecovery.confirmRender()) {
+                            wifiFailures = 0
+                            if (sample.temporary || temporaryAdbMode()) return@onRequest
                             prefs.edit().putString(workingModeKey, chosen.id)
                                 .putString("resolution", chosen.resolution).putInt("fps", chosen.fps).apply()
                         }
-                    } }, latencyOverride, link, appContext = applicationContext,
+                    } }, if (quick == 0) latencyOverride else null, link, appContext = applicationContext,
+                    quickPreset = quick, supportedRate = rate,
+                    onControls = { touch, presets -> onRequest(request) { screen.enableControls(touch, presets && nativeUsb) } },
                     onDecoderPreparing = { onRequest(request) {
                         if (displayRequest == null) present(ConnectionPhase.INITIALIZING, "Starting the hardware HEVC decoder.")
                     } }, onModeFailure = { reason, retry -> onRequest(request) { modeFailure(reason, retry) } })
                 runOnUiThread {
                     if (!isDestroyed && generation.get() == request) {
+                        activeToken = sessionToken
+                        if (quick == 0) presetToken = null
                         updateNegotiatedProfile(chosen)
                         decoderRecovery.beginSession()
                         client = connection
@@ -390,6 +414,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         retryNeeded = false
         val previous = prefs.getString(workingModeKey, null)
         val fallback = StreamProfile.presets(this).firstOrNull { it.id == previous }
+        presetToken = null
         if (fallback != null && decoderRecovery.tryRestore(canRecover, profile.id, fallback.id)) {
             logConnection("Restoring ${fallback.id} after decoder failure in ${profile.id}")
             if (nativeUsb || wifiMode) usbSelection.selectForNextHost(fallback.divisor, fallback.fps)
@@ -413,7 +438,6 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val requestedDisplay = displayRequest
         displayRequest = null
         if (active) {
-            wifiFailures = 0
             technicalDetail = null
             present(ConnectionPhase.CONNECTED, "${transport.label} · ${profile.width} × ${profile.height} · ${profile.fps} FPS target")
             if (requestedDisplay != null) {
@@ -428,7 +452,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         technicalDetail = message
         val pairAgain = wifiMode && (message.contains("Pairing was reset") || message.contains("PC identity changed"))
         if (pairAgain) autoWifi = false
-        if (!nativeUsb && !pairAgain) scheduleNetworkRetry()
+        if (!pairAgain) scheduleNetworkRetry()
+        if (wifiFailures >= 4) {
+            autoUsb = false
+            autoWifi = false
+            closeUsbLink()
+            present(ConnectionPhase.FAILED, "Reconnect attempts stopped. Check the PC and cable or network, then select Retry.")
+            return
+        }
         val reason = when {
             requestedDisplay != null -> "Could not apply display settings. Check the connection or select a lower target."
             pairAgain -> "Pairing changed on the PC. Scan its new QR code."
@@ -438,7 +469,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             nativeUsb -> "Check the USB data cable and select USB Accessory on the PC."
             else -> "Check USB debugging and select ADB on the PC."
         }
-        val next = if (requestedDisplay == null && !pairAgain && !nativeUsb && wifiFailures < 4)
+        val next = if (requestedDisplay == null && !pairAgain && wifiFailures < 4)
             ConnectionPhase.RECONNECTING else ConnectionPhase.FAILED
         present(next, reason)
     }
@@ -652,7 +683,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED) selectTransport(Transport.USB)
+        if (intent.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED && autoUsb) selectTransport(Transport.USB)
         if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "addidisplay") acceptPairing(intent.data.toString())
     }
 
@@ -660,6 +691,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onPause() {
         resumed = false
+        screen.restoreTemporaryControls()
         searchRevision++
         if (searchingWifi) phase = ConnectionPhase.WAITING
         searchingWifi = false
@@ -689,6 +721,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         surfaceReady = false
+        screen.restoreTemporaryControls()
         stopClient()
         connecting = false
         connected = false

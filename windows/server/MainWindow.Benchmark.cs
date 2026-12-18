@@ -34,11 +34,11 @@ public partial class MainWindow
         // The bootstrap path disappears after Android switches into accessory mode.
         var listing = await RunAsync(HostExecutable(), ["--usb-list"]);
         var devices = listing.Code == 0 ? JsonSerializer.Deserialize<UsbDevice[]>(listing.Output) : null;
-        if (devices is not [{ Accessory: true } device])
-            throw new InvalidOperationException("Connect just one USB accessory to benchmark.");
-        if (!string.IsNullOrWhiteSpace(SelectedDevice?.UsbSerial) && !string.IsNullOrWhiteSpace(device.Serial)
-            && !string.Equals(SelectedDevice.UsbSerial, device.Serial, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("The USB accessory changed. Reconnect the display first.");
+        var serial = SelectedDevice?.UsbSerial;
+        var matches = devices?.Where(d => d.Accessory && (string.IsNullOrWhiteSpace(serial)
+            ? devices.Length == 1 : string.Equals(d.Serial, serial, StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (matches is not [var device])
+            throw new InvalidOperationException("Reconnect the selected accessory. Disconnect other USB devices if its identity is ambiguous.");
         return new(device.Path, "usb", device.Name) { UsbSerial = device.Serial };
     }
 
@@ -46,7 +46,9 @@ public partial class MainWindow
     {
         if (busy || !pipelineAvailable || !BenchmarkButton.IsEnabled) return;
         var original = Preferences();
-        var candidates = StreamBenchmark.Candidates(original, encoderStatus?.Backend == "NVENC").Distinct().ToArray();
+        var candidates = StreamBenchmark.Candidates(original, encoderStatus?.Backend == "NVENC")
+            .Where(c => c == original || receiverMaxFps < 60 || c.Fps <= receiverMaxFps)
+            .DistinctBy(c => c with { Preset = "Custom" }).ToArray();
         var results = new List<BenchmarkResult>();
         var failures = new List<string>();
         var wifiName = wifiDeviceName;

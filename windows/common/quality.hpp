@@ -17,6 +17,18 @@ struct StreamQuality {
         throw std::invalid_argument("Quality must be auto, wireless, balanced, high, or maximum");
     }
 
+    // The controller previews this same curve. Resolve only after HELLO,
+    // so a receiver fallback uses the actual encoded dimensions and rate.
+    unsigned streamingTarget(std::string_view mode,unsigned width,unsigned height,unsigned fps,unsigned manual) const{
+        if(mode=="legacy")return targetMbps(width);
+        if(mode=="custom")return std::clamp(manual,minBandwidth,maxBandwidth);
+        const unsigned weight=mode=="low"?50:mode=="balanced"?85:mode=="auto"?100:mode=="high"?150:mode=="maximum"?250:0;
+        if(!weight)throw std::invalid_argument("Invalid streaming quality");
+        constexpr std::uint64_t unit=213600, divisor=unit*90*100;
+        const auto scaled=(8*unit+std::uint64_t(width)*height)*(fps+30)*weight;
+        return std::clamp(static_cast<unsigned>((scaled+divisor-1)/divisor),minBandwidth,bandwidth);
+    }
+
     unsigned targetMbps(unsigned width) const{
         // Round up to preserve the former preset targets at their migrated percentages.
         const unsigned fullQuality=width>wideFrameThreshold?maxBandwidth:72;

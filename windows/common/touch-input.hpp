@@ -3,6 +3,20 @@
 #include "../drivers/touch-interface.h"
 
 namespace addi {
+// Track every negotiated touch packet, even while injection is disabled.
+// A switch consumes the rest of the old gesture, including its final UP.
+class GestureGate {
+    bool held_=false, blocked_=false;
+public:
+    void switchOutput(){blocked_=held_;}
+    bool accept(bool held){
+        held_=held;
+        if(!blocked_)return true;
+        blocked_=held;
+        return false;
+    }
+};
+
 class TouchInput {
     const std::uint64_t session_;
     const std::uint32_t generation_;

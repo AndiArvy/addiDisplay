@@ -23,11 +23,17 @@ public partial class MainWindow {
     private static readonly EncoderOption[] LatencyOptions =
         [new("balanced", "Balanced"), new("fast", "Ultra Low Latency"), new("smooth", "Smooth"), new("adaptive", "Adaptive")];
     private bool adaptiveEncoding;
-    private StreamQuality activeImageSettings = new();
+    private StreamQuality activeImageSettings = StreamQuality.Automatic;
+    private StreamQuality qualityBase = StreamQuality.Automatic;
+    private string activePlacement = "right", activePreset = "Custom";
+    private static readonly string[] Placements = ["right", "left", "above", "below"];
+    private static readonly string[] Presets = ["Custom", "Office", "Balanced", "Gaming", "Creative"];
+    private int receiverMaxFps, receiverBuild, androidPreset;
+    private string SelectedPlacement => Placements[Math.Max(0, Placement.SelectedIndex)];
     private bool IsHostRunning => host is { HasExited: false };
     private bool HasChanges => SelectedMode.Key != activeResolution || SelectedFps != activeFps ||
         SelectedQuality != activeImageSettings || SelectedDevice?.Serial != activeDevice || SelectedEncoder != activeEncoder ||
-        SelectedLatency != activeLatency || (EcoMode.IsChecked == true) != activeEco;
+        SelectedLatency != activeLatency || SelectedPlacement != activePlacement || (EcoMode.IsChecked == true) != activeEco;
     private int SelectedFps => FrameRates[Math.Clamp(FrameRate.SelectedIndex, 0, FrameRates.Length - 1)];
     private string ConnectionMethodLabel => Transport.SelectedItem as string ?? "USB accessory";
     public static readonly DependencyProperty CompactSettingsProperty = DependencyProperty.Register(
@@ -37,8 +43,14 @@ public partial class MainWindow {
         get => (bool)GetValue(CompactSettingsProperty);
         private set => SetValue(CompactSettingsProperty, value);
     }
-    private StreamQuality SelectedQuality => new((int)ImageQuality.Value, (int)MaxBandwidth.Value,
-        IsWifi && AdaptiveQuality.IsChecked == true);
+    private StreamQuality SelectedQuality => qualityBase with
+    {
+        Mode = qualityBase.Mode == "legacy" && QualityMode.SelectedIndex == 5 ? "legacy" :
+            StreamQuality.Modes[Math.Max(0, QualityMode.SelectedIndex)],
+        MaxBandwidth = (int)MaxBandwidth.Value,
+        Manual = (int)ManualTarget.Value,
+        Adaptive = IsWifi && AdaptiveQuality.IsChecked == true
+    };
 
     private sealed record EncoderOption(string Key, string Label);
     private sealed record EncoderStatus(string Backend, string? Preset)
@@ -128,7 +140,8 @@ public partial class MainWindow {
         Devices.IsEnabled = !busy && !streaming;
         Resolution.IsEnabled = !busy;
         FrameRate.IsEnabled = !busy;
-        ImageQuality.IsEnabled = !busy;
+        QuickPreset.IsEnabled = QualityMode.IsEnabled = Placement.IsEnabled = !busy;
+        ManualTarget.IsEnabled = CancelEdits.IsEnabled = !busy;
         MaxBandwidth.IsEnabled = !busy;
         EncoderMethod.IsEnabled = !busy;
         LatencyMethod.IsEnabled = !busy;
@@ -196,7 +209,13 @@ public partial class MainWindow {
     private void ConfigurationChanged(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || busy || refreshing) return;
-        if (!IsHostRunning) { SaveProfile(); SaveSettings(); }
+        if (sender == QualityMode || sender == ManualTarget)
+        {
+            qualityBase = qualityBase with { Mode = StreamQuality.Modes[Math.Max(0, QualityMode.SelectedIndex)] };
+            if (qualityBase.Mode == "custom") AdvancedDisplay.IsExpanded = true;
+        }
+        if (sender != Placement) QuickPreset.SelectedIndex = 0;
+        SaveOfflineEdits();
         UpdateButtons();
     }
 
@@ -205,6 +224,12 @@ public partial class MainWindow {
         try
         {
             Directory.CreateDirectory(SessionLog.DirectoryPath);
+            if (settings.Schema == 0)
+            {
+                var backup = settingsPath + ".pre-0.8.0";
+                if (File.Exists(settingsPath) && !File.Exists(backup)) File.Copy(settingsPath, backup);
+                settings = settings with { Schema = 1 };
+            }
             var temporary = settingsPath + ".tmp";
             File.WriteAllText(temporary, JsonSerializer.Serialize(settings));
             File.Move(temporary, settingsPath, overwrite: true);
@@ -219,15 +244,59 @@ public partial class MainWindow {
     private void UpdateQualityHint()
     {
         var quality = SelectedQuality;
-        QualityValue.Text = $"{quality.Percent}%";
-        BandwidthValue.Text = $"{quality.MaxBandwidth} Mbps";
-
-        int width = SelectedMode.Width;
-        int lower = quality.TargetMbps(width);
-        int upper = width > 0 ? lower : quality.TargetMbps(StreamQuality.WideFrameThreshold + 1);
+        bool custom = quality.Mode == "custom";
+        MaxBandwidth.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
+        ManualTarget.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+        BandwidthValue.Text = custom ? $"Custom target · {quality.Manual} Mbps" : $"Maximum target · {quality.MaxBandwidth} Mbps";
+        var mode = SelectedMode;
+        string fallback = QuickPreset.SelectedItem switch
+        {
+            "Gaming" when SelectedFps < 120 => " · fallback from 120 FPS",
+            "Balanced" when SelectedFps < 90 => " · fallback from 90 FPS",
+            _ => ""
+        };
+        PresetHint.Text = $"{mode.Label} · {SelectedFps} FPS{fallback}";
+        if (mode.Width == 0 && !custom && quality.Mode != "legacy")
+        {
+            QualityHint.Text = $"Target calculated on connection · up to {quality.MaxBandwidth} Mbps.";
+            return;
+        }
+        int lower = quality.TargetMbps(mode.Width, mode.Height, SelectedFps);
+        int upper = mode.Width == 0 && !custom ? quality.TargetMbps(StreamQuality.WideFrameThreshold + 1) : lower;
         string target = lower == upper ? $"{lower} Mbps" : $"{lower}–{upper} Mbps, depending on resolution";
         QualityHint.Text = quality.Adaptive ? $"Wi-Fi adjusts bitrate up to {target}." : $"Encoder target {target}.";
+        if (quality.Mode == "legacy") QualityHint.Text += " Previous quality will convert to Custom on connection.";
+        else if (lower < quality.TargetMbps(mode.Width, mode.Height, SelectedFps, false)) QualityHint.Text += " Limited by maximum target.";
     }
+
+    private void PresetChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (refreshing || busy || QuickPreset.SelectedIndex <= 0) return;
+        var preset = (string)QuickPreset.SelectedItem;
+        var next = PresetOptions(Preferences(), preset);
+        int ceiling = receiverMaxFps >= 60 ? receiverMaxFps : LastWorking?.Fps ?? 60;
+        var rejected = report?.Results.Where(r => !r.Stable && r.Mode.Resolution == next.Resolution)
+            .Select(r => r.Mode.Fps).ToArray() ?? [];
+        int fps = FrameRates.LastOrDefault(rate => rate <= next.Fps && rate <= ceiling && !rejected.Contains(rate), 60);
+        ShowPreferences(next with { Fps = fps }, IsWifi);
+        SaveOfflineEdits();
+        UpdateButtons();
+    }
+
+    private static DisplayPreferences PresetOptions(DisplayPreferences current, string preset) => current with
+    {
+        Preset = preset, Resolution = preset == "Gaming" ? "half" : "native",
+        Fps = preset switch { "Gaming" => 120, "Balanced" => 90, _ => 60 },
+        Latency = preset == "Gaming" ? "fast" : "balanced", Eco = preset == "Office",
+        ImageSettings = current.ImageSettings! with { Mode = preset == "Creative" ? "high" : "auto" }
+    };
+
+    private void CancelEdits_Click(object sender, RoutedEventArgs e)
+    {
+        ShowPreferences(ActivePreferences(), IsWifi);
+        UpdateButtons();
+    }
+
     private void ShowEncodingDetail(int bitrate)
     {
         string target = adaptiveEncoding ? $"Adaptive Wi-Fi · {bitrate} Mbps target" : $"{bitrate} Mbps target";
@@ -241,6 +310,7 @@ public partial class MainWindow {
         EncoderFallback.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
     private void ResetMetrics(){
+        rendered = false;
         ClearStreamMetrics();
         streamingSize=null;
         WifiQualityStatus.Text="";

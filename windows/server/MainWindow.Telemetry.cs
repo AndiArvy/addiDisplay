@@ -13,6 +13,8 @@ public partial class MainWindow
     private double? lastRenderRate;
     private double activeSeconds, renderedFrames, freshFrames, peakGap, longIntervals, totalDrops;
     private int activeWindows;
+    private object? previousSummary;
+    private object SessionMetrics() => new { activeWindows, activeSeconds, renderedFrames, freshFrames, peakGap, longIntervals, totalDrops };
 
     private void UpdateStreamMetrics(string line)
     {
@@ -142,7 +144,11 @@ public partial class MainWindow
         UpdateRenderedFps(null);
         TargetFps.Text = "Target — FPS";
         EncodeLatency.Text = VideoMbps.Text = "—";
-        if (activeWindows > 0) SessionSummary.Header = "Previous session report";
+        if (activeWindows > 0)
+        {
+            previousSummary = SessionMetrics();
+            SessionSummary.Header = "Previous session report";
+        }
         activeWindows = 0;
         activeSeconds = renderedFrames = freshFrames = peakGap = longIntervals = totalDrops = 0;
         telemetryStart = Stopwatch.GetTimestamp();

@@ -57,17 +57,6 @@ std::wstring findDisplay(bool print){
     }
     return found;
 }
-void configureDisplay(std::wstring& name,UINT width,UINT height,UINT fps){
-    if(name.empty())throw std::runtime_error("addiDisplay virtual monitor is not installed/started. No physical display will be captured.");
-    LONG right=0;
-    for(DWORD i=0;;++i){
-        DISPLAY_DEVICEW d{};d.cb=sizeof(d);if(!EnumDisplayDevicesW(nullptr,i,&d,0))break;
-        if(name==d.DeviceName || !(d.StateFlags&DISPLAY_DEVICE_ATTACHED_TO_DESKTOP))continue;
-        DEVMODEW m{};m.dmSize=sizeof(m);
-        if(EnumDisplaySettingsW(d.DeviceName,ENUM_CURRENT_SETTINGS,&m))right=std::max(right,m.dmPosition.x+static_cast<LONG>(m.dmPelsWidth));
-    }
-    name=addi::extendMonitor(width,height,fps,right);
-}
 HMONITOR currentMonitor(const std::wstring& name){
     struct Search{std::wstring name;HMONITOR monitor=nullptr;} search{name};
     EnumDisplayMonitors(nullptr,nullptr,[](HMONITOR h,HDC,LPRECT,LPARAM data)->BOOL{
@@ -110,11 +99,12 @@ unsigned parseQualityOption(std::string_view value,unsigned minimum,unsigned max
 }
 int main(int argc,char** argv){
     try {
+        std::string streaming="legacy",placement="right";
         std::string token,usbPath,resolution="native",quality="balanced",preferredEncoder="auto";
         bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false,pointerTouch=false,softwareTouch=false,touchStatus=false,encoderCheck=false,displayStatus=false;
         int seconds=0,targetFps=120,port=27183;
-        unsigned qualityPercent=0,maxBandwidth=0,latency=0;
-        bool eco=false;
+        unsigned manual=0,qualityPercent=0,maxBandwidth=0,latency=0;
+        bool eco=false,liveTouch=false;
         for(int i=1;i<argc;++i){std::string a=argv[i];
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
@@ -126,7 +116,11 @@ int main(int argc,char** argv){
             else if(a=="--usb-path"&&i+1<argc)usbPath=argv[++i];
             else if(a=="--resolution"&&i+1<argc)resolution=argv[++i];
             else if(a=="--fps"&&i+1<argc)targetFps=std::stoi(argv[++i]);
+            else if(a=="--streaming-quality"&&i+1<argc)streaming=argv[++i];
+            else if(a=="--target-mbps"&&i+1<argc)manual=parseQualityOption(argv[++i],3,120,a);
+            else if(a=="--placement"&&i+1<argc)placement=argv[++i];
             else if(a=="--quality"&&i+1<argc)quality=argv[++i];
+            else if(a=="--live-touch")liveTouch=true;
             else if(a=="--eco")eco=true;
             else if(a=="--latency"&&i+1<argc){
                 std::string mode=argv[++i];
@@ -188,6 +182,11 @@ int main(int argc,char** argv){
         if(qualityPercent)imageSettings.percent=qualityPercent;
         if(maxBandwidth)imageSettings.bandwidth=maxBandwidth;
         if((qualityPercent||maxBandwidth)&&quality!="auto")quality="custom";
+        if((streaming=="custom")!=(manual!=0) || (manual && maxBandwidth) || (streaming!="legacy" && qualityPercent))
+            throw std::invalid_argument("Use only --target-mbps for Custom or --max-bandwidth for automatic quality");
+        imageSettings.streamingTarget(streaming,1280,720,60,manual);
+        if(placement!="right"&&placement!="left"&&placement!="above"&&placement!="below")
+            throw std::invalid_argument("Invalid monitor placement");
         if(port<0||port>65535)throw std::runtime_error("Invalid loopback port");
         if(resolution!="native"&&resolution!="half"&&resolution!="quarter")throw std::runtime_error("Invalid initial USB resolution");
         if(targetFps!=60&&targetFps!=90&&targetFps!=120)throw std::runtime_error("Invalid initial USB frame rate");
@@ -206,14 +205,30 @@ int main(int argc,char** argv){
             }return 0;}
         if(token.size()!=32||token.find_first_not_of("0123456789abcdefABCDEF")!=std::string::npos)
             throw std::runtime_error("A 32-character session token is required");
+        const auto instance=CreateMutexW(nullptr,FALSE,L"Local\\addiDisplayStreamHost");
+        if(!instance||GetLastError()==ERROR_ALREADY_EXISTS)throw std::runtime_error("Another addiDisplay host is running");
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
         WSADATA data{};if(WSAStartup(MAKEWORD(2,2),&data))throw std::runtime_error("Winsock startup failed");
         SetConsoleCtrlHandler(stopHandler,TRUE);
         HANDLE stopEvent=CreateEventW(nullptr,TRUE,FALSE,(L"Local\\addiDisplayStop-"+std::to_wstring(GetCurrentProcessId())).c_str());
         if(!stopEvent)throw std::runtime_error("Cannot create stop event");
-        std::jthread stopWatcher([stopEvent](std::stop_token stop){
+        // A private pipe inherited only from the owning controller. EOF
+        // also retires the virtual display if the controller exits unexpectedly.
+        // Include a revision so rapid Off/On still retires a held gesture.
+        std::atomic<unsigned> touchMode=softwareTouch?'W':pointerTouch?'P':'0';
+        std::jthread stopWatcher([stopEvent,liveTouch,&touchMode](std::stop_token stop){
             while(!stop.stop_requested()&&!stopping){
-                if(WaitForSingleObject(stopEvent,200)==WAIT_OBJECT_0){stopping=true;break;}
+                if(liveTouch){
+                    HANDLE pipe=GetStdHandle(STD_INPUT_HANDLE);
+                    DWORD available=0,read=0;
+                    if(!PeekNamedPipe(pipe,nullptr,0,nullptr,&available,nullptr)){stopping=true;break;}
+                    if(available){
+                        char command=0;
+                        if(!ReadFile(pipe,&command,1,&read,nullptr)||read!=1){stopping=true;break;}
+                        if(command=='0'||command=='W'||command=='P')touchMode=((touchMode.load()&~255u)+256u)|static_cast<unsigned>(command);
+                    }
+                }
+                if(WaitForSingleObject(stopEvent,liveTouch?25:200)==WAIT_OBJECT_0){stopping=true;break;}
             }
             CloseHandle(stopEvent);
         });
@@ -269,7 +284,12 @@ int main(int argc,char** argv){
                     sendPacket(client,addi::Type::hello,prelude,0,0,0);
                 }
                 std::array<unsigned char,addi::header_size> wire{};addi::Header hello;
-                do {receive(client,wire);hello=addi::decode(wire);}while(directUsb&&hello.type==addi::Type::stop&&!hello.payload_size);
+                for(unsigned skipped=0;;++skipped){
+                    receive(client,wire);hello=addi::decode(wire);
+                    if(!directUsb||!addi::staleUsbControl(hello)||skipped>=32)break;
+                    std::array<unsigned char,addi::WifiFeedback::pipelineSize> old{};
+                    if(hello.payload_size)receive(client,std::span(old).first(hello.payload_size));
+                }
                 if(hello.type!=addi::Type::hello||hello.payload_size!=48||hello.session!=0)throw std::runtime_error("Invalid hello");
                 std::array<unsigned char,48> body{};receive(client,body);
                 unsigned mismatch=0;for(int i=0;i<32;++i)mismatch|=body[i]^static_cast<unsigned char>(token[i]);
@@ -278,7 +298,7 @@ int main(int argc,char** argv){
                 const auto authenticated=Clock::now();
                 if(directUsb)client.usb->handshakeRead(false);
                 auto requested=addi::requestedMode(std::span(body).subspan(32));
-                const bool touchRequested=!pattern&&(pointerTouch||softwareTouch);
+                const bool touchRequested=!pattern&&(liveTouch||pointerTouch||softwareTouch);
                 const bool metrics=(hello.timestamp_us&addi::stream_metrics)!=0;
                 if(controlledTcp||(!directUsb&&(metrics||(touchRequested&&(hello.timestamp_us&addi::native_touch))))){
                     // The bounded hello read is over. A healthy control channel
@@ -287,11 +307,18 @@ int main(int argc,char** argv){
                     if(setsockopt(client.socket,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<const char*>(&idleTimeout),sizeof(idleTimeout)))
                         throw std::runtime_error("Cannot clear authenticated TCP control idle timeout");
                 }
+                const bool quick=directUsb&&!pattern&&(hello.timestamp_us&addi::quick_presets);
+                const auto preset=addi::requestedPreset(hello.timestamp_us,quick);
+                const auto sessionQuality=preset?(preset==4?"high":"auto"):streaming;
+                const auto sessionLatency=preset?(preset==3?addi::latency_fast:0u):latency;
+                const bool sessionEco=preset?preset==1:eco;
                 std::cout<<"Device: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight
-                    <<" temporary_modes="<<((hello.timestamp_us&addi::temporary_mode)?1:0)<<std::endl;
+                    <<" temporary_modes="<<((hello.timestamp_us&addi::temporary_mode)?1:0)
+                    <<" max_fps="<<((hello.timestamp_us>>13)&7)*30<<" quick="<<preset
+                    <<" android_build="<<((hello.timestamp_us>>16)&65535)<<std::endl;
                 UINT width=requested.width,height=requested.height,fps=requested.fps;
                 if(!pattern)addi::configureDriver(requested.nativeWidth,requested.nativeHeight);
-                const auto targetMbps=imageSettings.targetMbps(width);
+                const auto targetMbps=imageSettings.streamingTarget(sessionQuality,width,height,fps,manual);
                 addi::StreamEncoder encoder(width,height,fps,targetMbps*1000000u,controlledTcp,preferredEncoder);
                 auto& device=encoder.device;
                 auto& context=encoder.context;
@@ -300,26 +327,18 @@ int main(int argc,char** argv){
                 if(pattern)winrt::check_hresult(device->CreateRenderTargetView(encoder.texture(),nullptr,&rtv));
                 else {for(int retry=0;retry<30&&detach.name.empty();++retry){detach.name=findDisplay(false);
                     if(detach.name.empty())std::this_thread::sleep_for(std::chrono::milliseconds(100));}
-                    configureDisplay(detach.name,width,height,fps);
+                    if(detach.name.empty())throw std::runtime_error("Virtual monitor is not ready");
+                    detach.name=addi::extendMonitor(width,height,fps,placement);
                     capture=startMonitorCapture(device.Get(),detach.name,width,height,fps);
                     std::cout<<"Capture: min_interval_us="<<capture->intervalTicks()/10.0
                         <<" interval_control="<<(capture->intervalSupported()?"supported":"unavailable")<<std::endl;}
-                std::unique_ptr<addi::TouchOutput> touch;
-                if(touchRequested){
-                    if(!(hello.timestamp_us&addi::native_touch))
-                        std::cout<<"Touch: Update the Android app to enable touch input."<<std::endl;
-                    else try{
-                        auto monitor=currentMonitor(detach.name);
-                        if(softwareTouch)touch=std::make_unique<addi::SoftwareTouch>(monitor,detach.name);
-                        else touch=std::make_unique<addi::PointerTouch>(monitor,detach.name);
-                    }
-                    catch(const std::exception& error){std::cout<<"Touch: "<<error.what()<<std::endl;}
-                }
-                const bool touchEnabled=bool(touch);
+                const bool touchEnabled=touchRequested&&(hello.timestamp_us&addi::native_touch);
+                const bool notifyTouch=touchEnabled&&liveTouch&&(hello.timestamp_us&addi::live_touch_hello);
+                if(touchRequested&&!touchEnabled)std::cout<<"Touch: Update the Android receiver for touch input."<<std::endl;
                 const bool feedbackEnabled=controlledTcp&&!directUsb&&(hello.timestamp_us&addi::wifi_feedback);
-                const auto features=(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0)|
+                const auto features=(notifyTouch?addi::live_touch_config:0u)|(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0)|
                     (pattern && (hello.timestamp_us&addi::temporary_mode)?addi::temporary_mode:0)|
-                    addi::timingFeatures(hello.timestamp_us,latency);
+                    (quick?addi::quick_presets:0)|addi::timingFeatures(hello.timestamp_us,sessionLatency);
                 const bool pipeline=(features&addi::pipeline_feedback)!=0;
                 auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(features?4:0));
                 addi::put(config,0,1,4);addi::put(config,4,width,4);addi::put(config,8,height,4);addi::put(config,12,fps,4);addi::put(config,16,csd.size(),4);
@@ -328,7 +347,7 @@ int main(int argc,char** argv){
                 UINT64 session=GetTickCount64();UINT sequence=1;
                 std::unique_ptr<SessionControl> control;
                 if(directUsb||controlledTcp||touchEnabled||metrics)
-                    control=std::make_unique<SessionControl>(client,session,std::move(touch),feedbackEnabled||metrics,metrics,
+                    control=std::make_unique<SessionControl>(client,session,touchEnabled,feedbackEnabled||metrics,metrics,
                         (features&addi::render_feedback)!=0,pipeline);
                 sendPacket(client,addi::Type::config,config,session,sequence++,0);
                 const auto configured=Clock::now();
@@ -337,14 +356,33 @@ int main(int argc,char** argv){
                 if(pipeline){
                     while(!control->ready&&!control->stopped&&!stopping&&Clock::now()-configured<std::chrono::seconds(1))
                         std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                    if(stopping||control->stopped)continue;
+                    if(stopping)continue;
+                    if(control->stopped)throw std::runtime_error("Receiver stopped during decoder setup");
                 }
                 const auto decoderWait=Clock::now()-configured;
-                if(touchEnabled)std::cout<<"Touch: "<<(softwareTouch?"Windows Touch is active.":"Pointer is active.")<<std::endl;
+                auto enabled=std::make_shared<std::atomic<bool>>(false);
+                unsigned applied=0;
+                auto updateTouch=[&]{
+                    const unsigned revision=touchMode.load();
+                    if(!touchEnabled||revision==applied)return;
+                    applied=revision;
+                    const auto mode=static_cast<char>(revision&255u);
+                    control->setTouch(nullptr);
+                    try{
+                        if(mode=='W')control->setTouch(std::make_unique<addi::SoftwareTouch>(currentMonitor(detach.name),detach.name));
+                        if(mode=='P')control->setTouch(std::make_unique<addi::PointerTouch>(currentMonitor(detach.name),detach.name));
+                        *enabled=mode!='0';
+                        std::cout<<"Touch: "<<(mode=='W'?"Windows Touch is active.":mode=='P'?"Pointer is active.":"Off")<<std::endl;
+                    }catch(const std::exception& error){
+                        *enabled=false;
+                        std::cout<<"Touch: "<<error.what()<<std::endl;
+                    }
+                };
+                updateTouch();
                 std::cout<<"Connected: "<<width<<'x'<<height<<" @ "<<fps<<" HEVC"<<std::endl;
                 std::cout<<"Encoder: backend="<<encoder.backend<<" slots="<<encoder.capacity();
                 if(!encoder.preset.empty())std::cout<<" preset="<<encoder.preset<<" multi_pass="<<encoder.multiPass<<" gop=infinite";
-                std::cout<<" pacing=slot_grid quality="<<quality<<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
+                std::cout<<" pacing=slot_grid quality="<<(quality=="auto"||sessionQuality=="legacy"?quality:sessionQuality)<<" bitrate_mbps="<<encoder.bitrate()/1000000<<std::endl;
                 if(!encoder.fallback.empty())std::cout<<"Encoder fallback: "<<encoder.fallback<<std::endl;
                 struct Statistics {
                     UINT64 frames=0,bytes=0,captured=0,previousFrames=0,previousCaptured=0,previousBytes=0,keyframes=0;
@@ -357,7 +395,16 @@ int main(int argc,char** argv){
                 auto stats=std::make_shared<Statistics>();
                 // The encoder owns this callback until its output thread is joined.
                 const unsigned encoderId=encoder.backend=="NVENC"?(encoder.preset=="P1"?1u:2u):encoder.backend=="Intel"?3u:4u;
-                encoder.startOutput([stats,session,sequence,channel=&client,metrics,encoderId,pipeline](addi::Encoder::Output&& output) mutable {
+                encoder.startOutput([stats,session,sequence,channel=&client,metrics,encoderId,pipeline,notifyTouch,enabled,last=-1](addi::Encoder::Output&& output) mutable {
+                    // Serialize the update on the sole video writer.
+                    if(notifyTouch){
+                        int state=enabled->load();
+                        if(last!=state){
+                            const unsigned char value=static_cast<unsigned char>(state);
+                            sendPacket(*channel,addi::Type::capabilities,{&value,1},session,sequence++,0);
+                            last=state;
+                        }
+                    }
                     auto sendStart=Clock::now();sendPacket(*channel,addi::Type::video,output.bytes,session,sequence++,output.timestamp);
                     const auto sendTime=Clock::now()-sendStart;
                     stats->sendMs+=std::chrono::duration<double,std::milli>(sendTime).count();
@@ -406,6 +453,7 @@ int main(int argc,char** argv){
                 bool adjusting=feedbackEnabled&&quality=="auto";
                 if(quality=="auto"&&!feedbackEnabled)std::cout<<"Wi-Fi quality: feedback unavailable"<<std::endl;
                 while(!stopping&&(!control||!control->stopped)){
+                    updateTouch();
                     encoder.check();
                     if(seconds>0&&Clock::now()-hostStart>std::chrono::seconds(seconds))break;
                     if(feedbackEnabled||metrics)if(auto feedback=control->takeFeedback()){
@@ -478,7 +526,7 @@ int main(int argc,char** argv){
                         if(frame)texture=MonitorCapture::texture(frame);
                         else if(!submitted){if(Clock::now()-start>std::chrono::seconds(10))throw std::runtime_error("No desktop frames captured");continue;}
                     }
-                    if(eco&&!idleCadence.shouldSend(pts,pattern||bool(frame))){
+                    if(sessionEco&&!idleCadence.shouldSend(pts,pattern||bool(frame))){
                         stats->window.idle=true;
                         continue;
                     }
@@ -499,9 +547,14 @@ int main(int argc,char** argv){
                 encoder.finish();
                 if(control)sendPacket(client,addi::Type::stop,{},0,0,0);
                 if(touchEnabled)std::cout<<"Touch: Waiting for a display session."<<std::endl;
-            }catch(const winrt::hresult_error& e){reportError(winrt::to_string(e.message()));}
+            }catch(const winrt::hresult_error& e){
+                reportError(winrt::to_string(e.message()));
+                if(usbAuto)break;
+            }
             catch(const std::exception& e){
                 if((!directUsb||paired)&&!stopping)reportError(e.what());
+                else if(directUsb&&!stopping)std::cout<<"USB handshake: "<<e.what()<<std::endl;
+                if(usbAuto&&paired)break;
                 if(directUsb)usbDevice.reset();
                 if(directUsb&&!stopping)std::this_thread::sleep_for(std::chrono::milliseconds(200));
             }

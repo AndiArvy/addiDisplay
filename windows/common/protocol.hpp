@@ -18,6 +18,12 @@ constexpr std::uint32_t latency_fast = 8, latency_smooth = 16;
 constexpr std::uint32_t render_feedback = 32, latency_adaptive = 64;
 constexpr std::uint32_t pipeline_feedback = 128;
 constexpr std::uint32_t temporary_mode = 256;
+constexpr std::uint32_t quick_presets = 512, live_touch_config = 1024;
+constexpr std::uint64_t live_touch_hello = 1ull << 32;
+inline unsigned requestedPreset(std::uint64_t hello,bool enabled){
+    const unsigned id=(hello>>10)&7;
+    return enabled && (hello&quick_presets) && id<=4?id:0;
+}
 inline std::uint32_t timingFeatures(std::uint64_t hello, std::uint32_t preset) {
     if (!(hello & stream_metrics)) return 0;
     if (hello & render_feedback) return stream_metrics | render_feedback | preset |
@@ -58,6 +64,18 @@ inline Header decode(std::span<const std::uint8_t> b) {
     if (type<1 || type>11 || size>max_payload) throw std::invalid_argument("invalid type/length");
     return {static_cast<Type>(type),static_cast<std::uint32_t>(size),get(b,16,8),
         static_cast<std::uint32_t>(get(b,24,4)),static_cast<std::uint32_t>(get(b,28,4)),get(b,32,8)};
+}
+// A new host may inherit the last control transfers on an open accessory.
+// Only drain bounded receiver packets before the authenticated HELLO.
+inline bool staleUsbControl(const Header& h) {
+    if(h.type==Type::stop)return !h.payload_size;
+    if(!h.session)return false;
+    switch(h.type){
+        case Type::capabilities: case Type::cancel: case Type::heartbeat:return !h.payload_size;
+        case Type::touch:return h.payload_size<=max_touch_payload;
+        case Type::stats:return h.payload_size==12||h.payload_size==32||h.payload_size==44||h.payload_size==104;
+        default:return false;
+    }
 }
 inline bool decoderReady(const Header& h,std::uint64_t session) {
     return h.type==Type::capabilities && h.session==session && h.generation==1 &&

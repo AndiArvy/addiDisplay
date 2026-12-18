@@ -27,12 +27,14 @@ public record DisplayPreferences(string? Serial, string Resolution, int Fps,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quality = null,
     StreamQuality? ImageSettings = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Encoder = null,
-    string Latency = "balanced", bool Eco = false);
+    string Latency = "balanced", bool Eco = false, string Preset = "Custom", string Placement = "right");
 public record SavedSettings(string? Serial = null, string Resolution = "native", int Fps = 60,
     string Transport = "usb", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Quality = null,
     bool AllowPublicWifi = false,
     Dictionary<string, DisplayPreferences>? Profiles = null, bool NativeTouch = false, string? TouchMethod = null,
-    string Theme = "dark", Dictionary<string, BenchmarkReport>? Benchmarks = null)
+    string Theme = "dark", Dictionary<string, BenchmarkReport>? Benchmarks = null,
+    Dictionary<string, DisplayPreferences>? Working = null, bool AutoTray = false, bool SetupComplete = false,
+    int Schema = 0)
 {
     internal bool UsesPointer => TouchMethod is "pointer" or "hid" || (TouchMethod == null && NativeTouch);
 }
@@ -41,8 +43,8 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Methods = ["usb", "adb", "wifi"];
     private const int MinimumAndroidVersionCode = 9;
-    internal const int BundledAndroidVersionCode = 17;
-    internal const string BundledAndroidVersion = "0.8.0-preview.4";
+    internal const int BundledAndroidVersionCode = 18;
+    internal const string BundledAndroidVersion = "0.8.0";
     private static readonly int[] FrameRates = [60, 90, 120];
     private static readonly ModeChoice[] AutoModes = [
         new("native", "Native", 1, 0, 0), new("half", "Half", 2, 0, 0), new("quarter", "Quarter", 4, 0, 0)
@@ -64,15 +66,14 @@ public partial class MainWindow : Window
     public MainWindow(string[] args)
     {
         InitializeComponent();
-        ImageQuality.Minimum = StreamQuality.MinPercent;
-        ImageQuality.Maximum = StreamQuality.MaxPercent;
-        MaxBandwidth.Minimum = StreamQuality.MinBandwidth;
-        MaxBandwidth.Maximum = StreamQuality.MaxBandwidthLimit;
+        QuickPreset.ItemsSource = Presets;
+        Placement.ItemsSource = new[] { "Right", "Left", "Above", "Below" };
+        QualityMode.ItemsSource = new[] { "Auto", "Low Bandwidth", "Balanced", "High", "Maximum", "Custom" };
         string? appVersion = typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
         VersionLabel.Text = $"v{appVersion}";
         var build = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
             .InformationalVersion.Split('+')[0];
-        AboutVersion.Text = $"Personal preview · Version {build ?? appVersion}";
+        AboutVersion.Text = $"Version {build ?? appVersion}";
         adb = FindAdb();
         DashboardNav.IsChecked = true;
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
@@ -85,7 +86,9 @@ public partial class MainWindow : Window
         catch (Exception error) { SessionLog.Write("Settings: " + error.Message); }
         SetTheme(settings.Theme);
         profiles = settings.Profiles ?? new();
-        if (Methods.Contains(settings.Transport))
+        AutoTray.IsChecked = settings.AutoTray;
+        ReadStartup();
+        if (settings.Schema == 0 && File.Exists(settingsPath) && Methods.Contains(settings.Transport))
             profiles.TryAdd(settings.Transport, new(settings.Serial, settings.Resolution, settings.Fps, settings.Quality));
         WifiPublicAccess.IsChecked = settings.AllowPublicWifi;
         TouchMethod.SelectedIndex = settings.UsesPointer ? 1 : 0;
@@ -110,9 +113,10 @@ public partial class MainWindow : Window
         RestoreProfile(method);
         void ApplyOptions()
         {
-            var imageSettings = Option("--quality") is string quality && (IsWifi || quality != "auto")
-                ? StreamQuality.FromPreset(quality, IsWifi) : SelectedQuality;
-            if (int.TryParse(Option("--image-quality"), out int percent)) imageSettings = imageSettings with { Percent = percent };
+            var imageSettings = Option("--quality") is string quality
+                ? quality == "auto" && !IsWifi ? StreamQuality.Automatic : StreamQuality.FromPreset(quality, IsWifi)
+                : SelectedQuality;
+            if (int.TryParse(Option("--image-quality"), out int percent)) imageSettings = imageSettings with { Percent = percent, Mode = "legacy" };
             if (int.TryParse(Option("--max-bandwidth"), out int bandwidth)) imageSettings = imageSettings with { MaxBandwidth = bandwidth };
             SelectQuality(imageSettings.Normalize(IsWifi));
             if (!args.Contains("--auto-start")) return;
@@ -130,7 +134,16 @@ public partial class MainWindow : Window
         async void StartWindow(object sender, RoutedEventArgs e)
         {
             Loaded -= StartWindow;
-            if (!File.Exists(settingsPath) && !args.Contains("--auto-start")) OpenConnectionGuide();
+            if (args.Contains("--setup"))
+            {
+                paused = true;
+                SettingsNav.IsChecked = true;
+            }
+            else if (!settings.SetupComplete && !args.Contains("--auto-start"))
+            {
+                OpenConnectionGuide();
+                await RunGuideAsync();
+            }
             watcher.Start();
             await RunConnectionAsync();
         }
@@ -235,7 +248,9 @@ public partial class MainWindow : Window
         refreshing = true;
         SelectResolution(resetModes ? AutoModes : Resolution.Items.Cast<ModeChoice>().ToArray(), profile.Resolution);
         FrameRate.SelectedIndex = Math.Max(0, Array.IndexOf(FrameRates, profile.Fps));
-        SelectQuality((profile.ImageSettings ?? StreamQuality.FromPreset(profile.Quality, wifi)).Normalize(wifi));
+        SelectQuality((profile.ImageSettings ?? StreamQuality.FromPreset(profile.Quality, wifi)).Normalize(wifi).Resolve(SelectedMode.Width));
+        QuickPreset.SelectedItem = Presets.Contains(profile.Preset) ? profile.Preset : "Custom";
+        Placement.SelectedIndex = Math.Max(0, Array.IndexOf(Placements, profile.Placement));
         EncoderMethod.SelectedValue = GetEncoderOption(profile.Encoder).Key;
         LatencyMethod.SelectedValue = profile.Latency is "fast" or "smooth" or "adaptive" ? profile.Latency : "balanced";
         EcoMode.IsChecked = profile.Eco;
@@ -244,23 +259,27 @@ public partial class MainWindow : Window
 
     private void SelectQuality(StreamQuality quality)
     {
-        ImageQuality.Value = quality.Percent;
+        qualityBase = quality;
+        QualityMode.SelectedIndex = quality.Mode == "legacy" ? 5 : Array.IndexOf(StreamQuality.Modes, quality.Mode);
+        ManualTarget.Value = quality.Manual;
         MaxBandwidth.Value = quality.MaxBandwidth;
         AdaptiveQuality.IsChecked = quality.Adaptive;
     }
 
-    private void SaveProfile()
+    private void SaveProfile() => StoreSelection(Preferences());
+
+    private void StoreSelection(DisplayPreferences profile)
     {
         string method = SelectedMethod;
         string? serial = SelectedDevice?.Serial ?? profiles.GetValueOrDefault(method)?.Serial;
-        var selection = Preferences() with { Serial = serial };
+        var selection = profile with { Serial = serial };
         if (automaticKey != null)
         {
             profiles[automaticKey] = selection;
             profiles[method] = TransportDefault(method) with { Serial = serial };
         }
         else profiles[method] = selection;
-        settings = settings with { Serial = serial, Resolution = SelectedMode.Key, Fps = SelectedFps,
+        settings = settings with { Serial = serial, Resolution = selection.Resolution, Fps = selection.Fps,
             Transport = method, Quality = null, Profiles = profiles };
     }
 
@@ -268,7 +287,7 @@ public partial class MainWindow : Window
     {
         if (!IsLoaded || busy || Transport.SelectedIndex < 0) return;
         requestedSerial = null;
-        paused = false;
+        ResetRecovery();
         RestoreProfile(SelectedMethod);
         SaveProfile();
         SaveSettings();
@@ -288,7 +307,10 @@ public partial class MainWindow : Window
             if (!busy) Close();
             return;
         }
-        if (busy || paused || confirmingSetup) return;
+        if (busy || paused || confirmingSetup || layoutDialog != null) return;
+        if (rendered && receiverBuild >= BundledAndroidVersionCode && Environment.TickCount64 - lastPositiveFeedback > 15000)
+            ScheduleRecovery("feedback-timeout");
+        if (await CheckRecoveryAsync()) return;
         if (!IsHostRunning || restartHost)
         {
             if (Environment.TickCount64 < retryAfter) return;
@@ -362,6 +384,10 @@ public partial class MainWindow : Window
     {
         string? wanted = SelectedDevice?.Serial ?? profiles.GetValueOrDefault(SelectedMethod)?.Serial;
         var preferred = devices.FirstOrDefault(device => string.Equals(device.Serial, requestedSerial ?? wanted, StringComparison.OrdinalIgnoreCase));
+        // Accessory mode replaces the bootstrap path. Only use a unique serial
+        // for this transition, even when other phones are still plugged in.
+        if (IsUsb && requestedSerial == null && SelectedDevice?.UsbSerial is { Length: > 0 } identity)
+            preferred = devices.FirstOrDefault(d => string.Equals(d.UsbSerial, identity, StringComparison.OrdinalIgnoreCase));
         var available = devices.Where(device => device.Available).ToArray();
 
         // Select automatically only when there is one usable device or a saved choice.
@@ -422,7 +448,7 @@ public partial class MainWindow : Window
         SelectResolution(AutoModes, SelectedMode.Key);
         refreshing = false;
         SyncDeviceCard();
-        if (paused) { SaveProfile(); SaveSettings(); }
+        if (paused) SaveOfflineEdits();
         else await RunConnectionAsync(replace: true);
     }
 
@@ -435,15 +461,15 @@ public partial class MainWindow : Window
 
     private async void Start_Click(object sender, RoutedEventArgs e)
     {
-        if (sender == ApplyButton && IsHostRunning && activeResolution != null)
-            undo = new(null, activeResolution, activeFps, ImageSettings: activeImageSettings,
-                Encoder: activeEncoder, Latency: activeLatency, Eco: activeEco);
+        if (sender == ApplyButton && IsHostRunning) undo = ActivePreferences();
+        ResetRecovery();
         paused = false;
         await RunConnectionAsync(replace: true);
     }
 
     private async void Stop_Click(object sender, RoutedEventArgs e)
     {
+        ResetRecovery();
         paused = true;
         await RunConnectionAsync();
     }
@@ -481,8 +507,6 @@ public partial class MainWindow : Window
                 return;
             }
 
-            SaveProfile();
-            SaveSettings();
             await StartHostAsync(SelectedDevice);
         }
         catch (Exception error)
@@ -525,7 +549,7 @@ public partial class MainWindow : Window
             : IsUsb ? "USB accessory could not connect. Check the cable or open Diagnostics."
             : "ADB could not connect. Check USB debugging or open Diagnostics.";
         SessionLog.Write($"Connection ({SelectedMethod}): {error.Message}");
-        retryAfter = Environment.TickCount64 + 5000;
+        ScheduleRecovery("startup");
         UpdateButtons();
     }
 
@@ -533,6 +557,13 @@ public partial class MainWindow : Window
     {
         string hostPath = HostExecutable();
         var config = trial?.Mode ?? Preferences();
+        rendered = false;
+        firstFrameDeadline = 0;
+        launched = config;
+        activePlacement = config.Placement;
+        activePreset = config.Preset;
+        receiverBuild = 0;
+        androidPreset = 0;
         temporaryModesSupported = false;
         var mode = AutoModes.FirstOrDefault(m => m.Key == config.Resolution) ?? SelectedMode;
         int fps = config.Fps;
@@ -548,23 +579,25 @@ public partial class MainWindow : Window
         {
             var installedVersion = await ReadInstalledAndroidVersionAsync(serial);
             bool bundled = File.Exists(BundledAndroidApk);
-            if (installedVersion == null || installedVersion < (bundled ? BundledAndroidVersionCode : MinimumAndroidVersionCode))
+            if (installedVersion == null || installedVersion < MinimumAndroidVersionCode)
             {
-                if (!bundled) throw new FileNotFoundException("Extract the complete addiDisplay package to get its Android APK.");
-                Status.Text = "Installing addiDisplay on Android…";
-                try { await InstallBundledAndroidAsync(serial, 30000); }
-                catch (Exception error) when (installedVersion != null && installedVersion >= MinimumAndroidVersionCode)
-                {
-                    SessionLog.Write("ADB app update could not be installed; continuing with the compatible Android app. " + error.Message);
-                }
+                paused = true;
+                SetConnection(ConnectionState.Paused);
+                Status.Text = bundled ? "Install the Android app from Settings, then select Connect."
+                    : "Install the matching Android APK and select Connect.";
+                return;
             }
         }
 
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-        var info = new ProcessStartInfo(hostPath) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        List<string> args = ["--token", token, "--image-quality", quality.Percent.ToString(CultureInfo.InvariantCulture),
-            "--max-bandwidth", quality.MaxBandwidth.ToString(CultureInfo.InvariantCulture), "--encoder", encoder, "--latency", latency];
-        if (quality.Adaptive) args.AddRange(["--quality", "auto"]);
+        var info = new ProcessStartInfo(hostPath)
+        {
+            WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
+            StandardInputEncoding = System.Text.Encoding.ASCII
+        };
+        List<string> args = ["--token", token, "--encoder", encoder, "--latency", latency,
+            "--placement", config.Placement, "--live-touch", ..quality.Arguments()];
         if (eco) args.Add("--eco");
         if (trial != null) args.Add("--test-pattern");
         if (IsUsb) args.AddRange(["--usb", "--usb-path", device!.Serial, "--resolution", mode.Key, "--fps", fps.ToString(), "--usb-auto"]);
@@ -602,6 +635,7 @@ public partial class MainWindow : Window
         try { if (!running.Start()) throw new InvalidOperationException("Could not start the Windows host."); }
         catch { running.Dispose(); throw; }
         host = running;
+        if (trial == null && !IsWifi) firstFrameDeadline = Environment.TickCount64 + 45000;
         activeResolution = mode.Key;
         activeFps = fps;
         // Android can re-enumerate under a new USB path while the picker still
@@ -643,7 +677,7 @@ public partial class MainWindow : Window
 
     private void ProcessLine(string line, bool error, Process owner)
     {
-        if (host != owner || stoppingHost) return;
+        if (host != owner || stoppingHost || restartHost) return;
         if (trial != null)
         {
             if (error) trial.Fail(line);
@@ -662,7 +696,9 @@ public partial class MainWindow : Window
         }
         if (error)
         {
+            layoutDialog?.Close();
             ResetMetrics();
+            if (!IsWifi) ScheduleRecovery("stream");
             DiagnosticDetail.Text = line.Replace("Session: ", "");
             Status.Text = IsWifi ? "Wi-Fi stream interrupted. The server is ready for a reconnect."
                 : "Connection interrupted. Open addiDisplay on Android or reconnect the cable.";
@@ -672,7 +708,10 @@ public partial class MainWindow : Window
         }
         if (line.StartsWith("Waiting for Android USB accessory"))
         {
+            if (!rendered && connectionState == ConnectionState.Connecting && firstFrameDeadline != 0) return;
+            layoutDialog?.Close();
             ResetMetrics();
+            if (firstFrameDeadline == 0) firstFrameDeadline = Environment.TickCount64 + 45000;
             SetConnection(ConnectionState.Connecting);
             Status.Text = "Open addiDisplay on Android and allow the USB accessory prompt if it appears.";
         }
@@ -683,7 +722,7 @@ public partial class MainWindow : Window
             {
                 encoderStatus = ReadEncoderStatus(line);
                 SetEncoderFallback("");
-                adaptiveEncoding = encoding.Groups[1].Value == "auto";
+                adaptiveEncoding = IsWifi && activeImageSettings.Adaptive && encoding.Groups[1].Value == "auto";
                 ShowEncodingDetail(int.Parse(encoding.Groups[2].Value, CultureInfo.InvariantCulture));
             }
         }
@@ -703,13 +742,24 @@ public partial class MainWindow : Window
             if (feedback.Success)
             {
                 if (connectionState == ConnectionState.Streaming)
-                    UpdateRenderedFps(double.Parse(feedback.Groups[1].Value, CultureInfo.InvariantCulture) / 1000);
+                {
+                    double fps = double.Parse(feedback.Groups[1].Value, CultureInfo.InvariantCulture) / 1000;
+                    UpdateRenderedFps(fps);
+                    if (fps > 0)
+                    {
+                        lastPositiveFeedback = Environment.TickCount64;
+                        if (!rendered) ConfirmRender(owner);
+                    }
+                }
                 ShowEncodingDetail(int.Parse(feedback.Groups[2].Value, CultureInfo.InvariantCulture));
             }
         }
         var dimensions = Regex.Match(line, @"Device: native_width=(\d+) native_height=(\d+)");
         if (dimensions.Success)
         {
+            receiverBuild = (int)(ReadMetric(line, "android_build=") ?? 0);
+            androidPreset = (int)(ReadMetric(line, "quick=") ?? 0);
+            receiverMaxFps = (int)(ReadMetric(line, "max_fps=") ?? 0);
             temporaryModesSupported = ReadMetric(line, "temporary_modes=") == 1;
             refreshing = true;
             SelectResolution(ModeChoice.ForSize(int.Parse(dimensions.Groups[1].Value), int.Parse(dimensions.Groups[2].Value)), SelectedMode.Key);
@@ -718,6 +768,8 @@ public partial class MainWindow : Window
         }
         if (line.StartsWith("Connected: "))
         {
+            // A new session on the same host invalidates a pending layout decision.
+            layoutDialog?.Close();
             ClearStreamMetrics();
             var target = Regex.Match(line, @"Connected: (\d+)x(\d+) @ (\d+) HEVC");
             if (target.Success)
@@ -727,28 +779,20 @@ public partial class MainWindow : Window
                 var mode = Resolution.Items.Cast<ModeChoice>().FirstOrDefault(value => value.Width == width && value.Height == height);
                 int fps = int.Parse(target.Groups[3].Value);
                 bool pending = HasChanges;
-                activeResolution = mode?.Key ?? activeResolution;
-                activeFps = fps;
-                streamingSize = $"{width} × {height}";
-                if (!pending)
-                {
-                    refreshing = true;
-                    if (mode != null) Resolution.SelectedItem = mode;
-                    FrameRate.SelectedIndex = Array.IndexOf(FrameRates, fps);
-                    refreshing = false;
-                    SaveProfile();
-                    SaveSettings();
-                }
+                ResolveSession(mode, width, height, fps, pending);
             }
+            rendered = false;
+            firstFrameDeadline = Environment.TickCount64 + 15000;
             restartHost = false;
             SetConnection(ConnectionState.Streaming);
             ActiveTarget.Text = line[11..].Replace(" HEVC", "");
-            Status.Text = "Drag a window onto your Android display.";
+            Status.Text = "Waiting for the first frame on Android…";
             TargetFps.Text = $"Target {activeFps} FPS";
             FpsGraph.Target = activeFps;
             FpsGraph.Maximum = activeFps > 0 ? Math.Ceiling(activeFps * 1.2) : 144;
-            BandwidthGraph.Target = activeImageSettings.MaxBandwidth;
-            BandwidthGraph.Maximum = Math.Ceiling(activeImageSettings.MaxBandwidth * 1.2);
+            int ceiling = activeImageSettings.Mode == "custom" ? activeImageSettings.Manual : activeImageSettings.MaxBandwidth;
+            BandwidthGraph.Target = ceiling;
+            BandwidthGraph.Maximum = Math.Ceiling(ceiling * 1.2);
         }
         if (connectionState == ConnectionState.Streaming && line.StartsWith("frames=", StringComparison.Ordinal))
         {
@@ -760,6 +804,8 @@ public partial class MainWindow : Window
 
     private async Task StopCoreAsync()
     {
+        layoutDialog?.Close();
+        firstFrameDeadline = 0;
         HidePairing();
         wifiDeviceName = null;
         WifiStatus.Text = "";
@@ -780,6 +826,7 @@ public partial class MainWindow : Window
                     {
                         using (signal) signal.Set();
                     }
+                    running.StandardInput.Close();
                     await running.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));
                 }
                 host = null;
@@ -802,7 +849,7 @@ public partial class MainWindow : Window
     {
         if (busy || refreshingSettings) return;
         string title = InstallDriverLabel.Text;
-        if (!ConfirmSetup(title, "This stops the active stream and requires Windows administrator permission.", title)) return;
+        if (!ConfirmSetup(title, $"{DriverDetails(displayDriver)}\n\nThis installs a development driver and trusts the addiDisplay Development certificate in the machine Root and Trusted Publishers stores. Only continue on a test PC you control. This stops streaming and requires administrator permission.", title)) return;
         bool installed = await RunSetupAsync("Setting up the Windows display driver…", "install-display.ps1",
             $" -PackageDirectory \"{Path.Combine(root, "driver")}\"", async () =>
             {
@@ -812,7 +859,7 @@ public partial class MainWindow : Window
         if (installed) await RunConnectionAsync();
     }
 
-    private async void NativeTouchChanged(object sender, RoutedEventArgs e)
+    private void NativeTouchChanged(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || busy) return;
         var next = settings with
@@ -821,12 +868,32 @@ public partial class MainWindow : Window
             TouchMethod = TouchMethod.SelectedIndex == 1 ? "pointer" : "windows"
         };
         if (next == settings) return;
-        bool wasEnabled = settings.NativeTouch;
+        UpdateTouch(next);
+    }
+
+    private void UpdateTouch(SavedSettings next)
+    {
+        if (IsHostRunning && !paused && !stoppingHost && (next.NativeTouch || settings.NativeTouch))
+        {
+            try
+            {
+                var input = host!.StandardInput;
+                input.Write(!next.NativeTouch ? '0' : next.UsesPointer ? 'P' : 'W');
+                input.Flush();
+                TouchState.Text = "Updating touch input…";
+            }
+            catch (Exception error) when (error is IOException or InvalidOperationException)
+            {
+                ShowToast("Could not change touch input. Check the connection.", error: true);
+                UpdateButtons();
+                TouchMethod.SelectedIndex = settings.UsesPointer ? 1 : 0;
+                return;
+            }
+        }
+        else TouchState.Text = next.NativeTouch ? "Waiting for a display session." : "Off";
         settings = next;
         SaveSettings();
-        TouchState.Text = settings.NativeTouch ? "Waiting for a display session." : "";
         UpdateButtons();
-        if ((wasEnabled || settings.NativeTouch) && IsHostRunning && !paused) await RunConnectionAsync(replace: true);
     }
 
     private static string ConfirmDriverReady(DriverStatus status, string success)

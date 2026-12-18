@@ -20,6 +20,7 @@ val generateLicenseAssets by tasks.registering(Sync::class) {
     into(licenseAssets)
 }
 android {
+    buildFeatures { buildConfig = true }
     namespace = "dev.addidisplay"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
@@ -27,8 +28,8 @@ android {
         applicationId = "dev.addidisplay"
         minSdk = 31
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.8.0-preview.4"
+        versionCode = 18
+        versionName = "0.8.0"
         testInstrumentationRunner = "dev.addidisplay.ProfileChangeInstrumentation"
     }
     compileOptions {

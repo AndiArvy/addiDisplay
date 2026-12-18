@@ -55,7 +55,18 @@ internal static class Program {
         Field("settingsPath",Path.Combine(output,"fixture-settings.json"));
         Field("settings",new SavedSettings());
         Field("profiles",new Dictionary<string,DisplayPreferences>());
-        var qualitySlider = Named<Slider>("ImageQuality");
+        string legacyPath = Path.Combine(output, Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(legacyPath, """{"Fps":90,"Quality":"high"}""");
+        Field("settingsPath",legacyPath);
+        Invoke("SaveProfile");
+        Invoke("SaveSettings");
+        Check(File.ReadAllText(legacyPath + ".pre-0.8.0") == """{"Fps":90,"Quality":"high"}""",
+            "Preserve legacy settings before the first save.");
+        Field("settingsPath",Path.Combine(output,"fixture-settings.json"));
+        Field("settings",new SavedSettings());
+        Field("profiles",new Dictionary<string,DisplayPreferences>());
+        var qualityMode = Named<ComboBox>("QualityMode");
+        var manual = Named<Slider>("ManualTarget");
         var bandwidthSlider = Named<Slider>("MaxBandwidth");
         var adaptive = Named<CheckBox>("AdaptiveQuality");
         var encoderMethod = Named<ComboBox>("EncoderMethod");
@@ -64,13 +75,13 @@ internal static class Program {
               MainWindow.InstalledVersionCode("versionCode=14\nversionName=0.8.0-preview.1") == 14 &&
               MainWindow.InstalledVersionCode("versionCode=15") == 15 &&
               MainWindow.InstalledVersionCode("Unable to find package") == null, "ADB must use numeric version codes.");
-        Check(qualitySlider.Minimum==1 && qualitySlider.Maximum==100 && bandwidthSlider.Minimum==3 && bandwidthSlider.Maximum==120,
+        Check(manual.Minimum==3 && manual.Maximum==120 && bandwidthSlider.Minimum==3 && bandwidthSlider.Maximum==120,
             "Slider bounds must match the native host limits");
         Invoke("RestoreProfile","usb");
         Check(encoderMethod.Items.Count == 5 && Equals(encoderMethod.SelectedValue, "auto"),
             "Legacy and new connection profiles must default to Auto with five encoder options.");
-        Check(qualitySlider.Value==33 && bandwidthSlider.Value==120 && !adaptive.IsChecked.GetValueOrDefault(),
-            "Wired defaults must retain the previous Balanced bitrate policy");
+        Check(qualityMode.SelectedIndex==0 && bandwidthSlider.Value==120 && !adaptive.IsChecked.GetValueOrDefault(),
+            "New wired profiles should start with automatic quality");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.AllowPublicWifi,"Legacy settings must keep Public firewall access opt-in");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.NativeTouch,"Existing settings must keep native touch opt-in");
         Check(System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.Theme == "dark",
@@ -120,6 +131,14 @@ internal static class Program {
         Check(StreamQuality.FromPreset("unknown",false)==new StreamQuality(),"Unknown saved quality must have a safe fallback");
         Check(StreamQuality.FromPreset("high",false).TargetMbps(3200)==80 && StreamQuality.FromPreset("maximum",false).TargetMbps(1600)==72,
             "Migrated presets must match the host bitrate policy");
+        Check(new StreamQuality(1, 3).Resolve(3200).Manual == 3 &&
+              new StreamQuality(100, 18).Resolve(3200).Manual == 18 &&
+              new StreamQuality(100).Resolve(1600).Manual == 72, "Legacy migration must use the negotiated width and preserve the cap");
+        Check(new StreamQuality(Mode:"custom", Manual:120).Arguments().SequenceEqual(new[]{"--streaming-quality","custom","--target-mbps","120"}),
+            "Manual targets must not include automatic caps.");
+        Check(new[]{60,90,120}.Select(fps => StreamQuality.Automatic.TargetMbps(3200,2136,fps)).SequenceEqual(new[]{40,54,67}) &&
+              new[]{60,90,120}.Select(fps => StreamQuality.Automatic.TargetMbps(1600,1068,fps)).SequenceEqual(new[]{16,22,27}),
+              "Automatic quality curve must agree with the native host.");
         void State(string state){var type=typeof(MainWindow).GetNestedType("ConnectionState",BindingFlags.NonPublic)!;Invoke("SetConnection",Enum.Parse(type,state));Invoke("UpdateButtons");}
         void Capture(string name,int width,int height,double scale=1){
             // No HWND or Loaded event: these checks never enumerate USB, install drivers, or start a stream.
@@ -178,6 +197,8 @@ internal static class Program {
         Check(Named<ListBox>("Transport").IsEnabled,"Waiting on Android permission must allow protocol changes");
         Check(Named<Button>("StopButton").IsEnabled && Named<Button>("StopButton").Content.Equals("Cancel connection"),"Connecting must remain cancellable");
         Invoke("ProcessLine","Connected: 2560x1600 @ 60 HEVC",false,owner);
+        Check(!((SavedSettings)typeof(MainWindow).GetField("settings",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(window)!).SetupComplete,
+            "Connected alone must never confirm a working profile.");
         Check(badge.Text=="Streaming" && ColorOf(badge.Foreground)==Palette("Success") &&
             Named<Button>("StopButton").Content.Equals("Disconnect") && ColorOf(Named<Button>("StopButton").Background)==Palette("DangerFill"),
             "Host confirmation must use semantic streaming and disconnect colors");
@@ -246,16 +267,24 @@ internal static class Program {
         Check(Named<TextBlock>("DeviceSummary").Text=="ADB · 2560 × 1600","A pending resolution edit must leave the actual stream size on the device card");
         Named<ComboBox>("Resolution").SelectedIndex=0;Invoke("UpdateButtons");
         Capture("dashboard-pending",1060,830);
+        Named<Button>("CancelEdits").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(Named<ComboBox>("FrameRate").SelectedIndex == 0, "Cancel must discard pending FPS edits.");
+        Field("receiverMaxFps", 90);
+        Named<ComboBox>("QuickPreset").SelectedItem = "Gaming";
+        Check(Named<ComboBox>("FrameRate").SelectedIndex == 1 && Named<ComboBox>("Resolution").SelectedIndex == 1 &&
+              Named<TextBlock>("PresetHint").Text.Contains("fallback") && Equals(latencyMethod.SelectedValue,"fast"),
+              "Gaming must show the supported fallback before Apply.");
+        Named<Button>("CancelEdits").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Named<ComboBox>("FrameRate").SelectedIndex=0;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Collapsed,"Reverting settings must hide Apply");
-        qualitySlider.Value=66;Invoke("UpdateButtons");
+        qualityMode.SelectedIndex=3;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Visible && Named<Button>("ApplyButton").IsEnabled,"Quality-only changes must enable Apply");
-        Check(Named<TextBlock>("QualityValue").Text=="66%" && Named<TextBlock>("QualityHint").Text.Contains("80 Mbps"),
-            "A quality edit must update the percentage and target for the negotiated resolution");
-        qualitySlider.Value=33;Invoke("UpdateButtons");
+        Check(Named<TextBlock>("QualityHint").Text.Contains("41 Mbps"),
+            "A quality edit must update the target for the negotiated resolution");
+        qualityMode.SelectedIndex=0;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Collapsed,"Reverting quality must hide Apply");
         bandwidthSlider.Value=11;Invoke("UpdateButtons");
-        Check(apply.Visibility==Visibility.Visible && Named<TextBlock>("BandwidthValue").Text=="11 Mbps" &&
+        Check(apply.Visibility==Visibility.Visible && Named<TextBlock>("BandwidthValue").Text.Contains("11 Mbps") &&
             Named<TextBlock>("QualityHint").Text.Contains("11 Mbps"),"A bandwidth-only edit must enable Apply and cap the target");
         bandwidthSlider.Value=120;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Collapsed,"Reverting the bandwidth must hide Apply");
@@ -309,31 +338,31 @@ internal static class Program {
         Check(!Named<Button>("WifiPairButton").IsEnabled&&Named<StackPanel>("WifiPairingPanel").Visibility==Visibility.Collapsed,"Pairing secrets must stay hidden until a server is started and QR requested");
         Invoke("RestoreProfile","wifi");
         Invoke("UpdateButtons");
-        Check(adaptive.Visibility==Visibility.Visible && adaptive.IsChecked==true && qualitySlider.Value==10 && bandwidthSlider.Value==12 &&
+        Check(adaptive.Visibility==Visibility.Visible && adaptive.IsChecked==true && qualityMode.SelectedIndex==5 && bandwidthSlider.Value==12 &&
             Named<TextBlock>("QualityHint").Text.Contains("8–12 Mbps"),"New Wi-Fi profiles must retain the previous automatic bitrate policy");
-        qualitySlider.Value=54;
+        qualityMode.SelectedIndex=2;
         bandwidthSlider.Value=18;
         latencyMethod.SelectedValue = "adaptive";
         encoderMethod.SelectedValue = "nvenc-p3";
         Invoke("SaveProfile");Invoke("SaveSettings");
         var saved = System.Text.Json.JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(Path.Combine(output,"fixture-settings.json")))!;
-        Check(saved.Profiles!["wifi"].ImageSettings==new StreamQuality(54,18,true),"Wi-Fi sliders and adaptive state must persist together");
+        Check(saved.Profiles!["wifi"].ImageSettings==new StreamQuality(10,18,true,"balanced"),"Wi-Fi sliders and adaptive state must persist together");
         Check(saved.Profiles["wifi"].Encoder == "nvenc-p3", "The preferred encoder must persist with the Wi-Fi profile.");
         Check(saved.Profiles["wifi"].Latency == "adaptive", "Latency must persist per transport.");
         var oldProfile = System.Text.Json.JsonSerializer.Deserialize<DisplayPreferences>("{\"Resolution\":\"native\",\"Fps\":60,\"Quality\":\"wireless\"}")!;
         saved.Profiles["usb"] = oldProfile;
         Field("profiles",saved.Profiles);
         Named<ListBox>("Transport").SelectedIndex=0;Invoke("RestoreProfile","usb");
-        Check(qualitySlider.Value==10 && bandwidthSlider.Value==12 && adaptive.IsChecked==false,
+        Check(qualityMode.SelectedIndex==5 && bandwidthSlider.Value==12 && adaptive.IsChecked==false,
             "An old fixed Wi-Fi preset must migrate to its original target even in a wired profile");
         Check(Equals(encoderMethod.SelectedValue, "auto"), "A wired profile must keep its own encoder selection.");
         Check(Equals(latencyMethod.SelectedValue,"balanced"),"Old profiles default to Balanced.");
         Named<ListBox>("Transport").SelectedIndex=2;Invoke("RestoreProfile","wifi");
-        Check(qualitySlider.Value==54 && bandwidthSlider.Value==18 && adaptive.IsChecked==true,"Switching back must restore the saved Wi-Fi settings");
+        Check(qualityMode.SelectedIndex==2 && bandwidthSlider.Value==18 && adaptive.IsChecked==true,"Switching back must restore the saved Wi-Fi settings");
         Check(Equals(encoderMethod.SelectedValue, "nvenc-p3"), "Restoring Wi-Fi must restore its preferred encoder.");
         Field("host",owner);
         Field("wifiDeviceName","Wi-Fi tablet");
-        Field("activeImageSettings",new StreamQuality(54,18,true));
+        Field("activeImageSettings",new StreamQuality(10,18,true,"balanced"));
         Field("activeDevice",null!);
         Field("activeEncoder","nvenc-p3");
         Field("activeLatency","adaptive");
@@ -433,7 +462,7 @@ internal static class Program {
 
     private static void VerifyStreamingClose(string output)
     {
-        var window = new MainWindow(["--auto-start"])
+        var window = new MainWindow(["--auto-start", "--transport", "usb"])
         {
             ShowInTaskbar = false, ShowActivated = false, WindowState = WindowState.Normal,
             WindowStartupLocation = WindowStartupLocation.Manual, Left = -30000, Top = -30000
@@ -463,6 +492,56 @@ internal static class Program {
             window.Show();
             Pump();
             VerifyEncoderLabels(window);
+            using (var owner = Process.GetCurrentProcess())
+            {
+                Field("host").SetValue(window,owner);
+                Field("rendered").SetValue(window,true);
+                foreach (bool keep in new[]{true,false})
+                {
+                    _ = window.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+                    {
+                        var dialog = window.OwnedWindows.Cast<Window>().Single();
+                        var body = (StackPanel)dialog.Content;
+                        var actions = (WrapPanel)body.Children[^1];
+                        if (keep) ((Button)actions.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        else dialog.Close();
+                    });
+                    var result = typeof(MainWindow).GetMethod("KeepLayout", members)!.Invoke(window, [owner]);
+                    if (!Equals(result,keep) || Field("layoutDialog").GetValue(window) != null)
+                        throw new Exception("Layout confirmation failed or leaked a dialog.");
+                }
+                var previous = new DisplayPreferences(null, "half", 90, ImageSettings: StreamQuality.Automatic, Placement: "below");
+                var saved = new SavedSettings(Working: new() { ["usb"] = previous });
+                Field("settings").SetValue(window, saved);
+                Field("automaticKey").SetValue(window, null);
+                foreach (var reason in new[] { "timeout", "disconnect", "reconnect" })
+                {
+                    Field("activePlacement").SetValue(window, "left");
+                    Field("restartHost").SetValue(window, false);
+                    if (reason != "timeout")
+                        _ = window.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+                        {
+                            bool lost = reason == "disconnect";
+                            typeof(MainWindow).GetMethod("ProcessLine", members)!.Invoke(window,
+                                [lost ? "Session: cable disconnected" : "Connected: 1280x800 @ 60 HEVC", lost, owner]);
+                        });
+                    var elapsed = Stopwatch.StartNew();
+                    typeof(MainWindow).GetMethod("ConfirmRender", members)!.Invoke(window, [owner]);
+                    if (reason == "timeout" && elapsed.ElapsedMilliseconds < 15000 ||
+                        reason != "timeout" && elapsed.ElapsedMilliseconds > 5000 ||
+                        !Equals(Field("restartHost").GetValue(window), true) ||
+                        !Equals(Field("rendered").GetValue(window), false) ||
+                        !Equals(Field("firstFrameDeadline").GetValue(window), 0L) ||
+                        Field("layoutDialog").GetValue(window) != null ||
+                        !Equals(typeof(MainWindow).GetMethod("Preferences", members)!.Invoke(window, null), previous) ||
+                        saved.Working!["usb"] != previous)
+                        throw new Exception("Failed to roll back the display after " + reason);
+                }
+                Field("restartHost").SetValue(window,false);
+                Field("host").SetValue(window,null);
+                Field("rendered").SetValue(window,false);
+            }
+            Console.WriteLine("PASS: layout confirmation, dismissal, 15-second timeout, disconnect and session replacement.");
             var state = Field("connectionState");
             var streaming = Enum.Parse(state.FieldType, "Streaming");
             state.SetValue(window, streaming);
@@ -702,6 +781,9 @@ internal static class Program {
                     || !checks.Any(check => check.GetProperty("check").GetString() == "adbAvailability" && check.GetProperty("state").GetString() == "ready")
                     || !checks.Any(check => check.GetProperty("check").GetString() == "stream" && check.GetProperty("state").GetString() == "idle")
                     || checks.Any(check => check.GetProperty("check").GetString() is "network" or "wifiFirewall")
+                    || report.RootElement.GetProperty("schema").GetInt32() != 3
+                    || !report.RootElement.TryGetProperty("displayDriverVersion",out _)
+                    || !report.RootElement.TryGetProperty("session",out _)
                     || json.Contains("Test_Android") || json.Contains("fixture") || json.Contains("addi-host.exe"))
                     throw new InvalidOperationException("Connection guide must explain ADB authorization and export only allowlisted check results.");
             }
