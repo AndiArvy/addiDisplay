@@ -14,6 +14,7 @@ class PointerTouch final : public TouchOutput {
     std::optional<unsigned> contact_;
     POINT start_{};
     PointerPress press_;
+    GestureCapture capture_;
     Clock::time_point lastInput_{};
     std::mutex lock_;
     std::condition_variable_any changed_;
@@ -44,9 +45,10 @@ class PointerTouch final : public TouchOutput {
             throw std::runtime_error("Windows could not send pointer input (error " + std::to_string(GetLastError()) + ").");
     }
 
-    void release() {
+    void release(bool canceled=true) {
         if (!contact_) return;
         if (press_.pressed()) {
+            if (canceled) capture_.cancel();
             inject(MOUSEEVENTF_LEFTUP);
             press_.up();
         }
@@ -100,11 +102,12 @@ public:
             bool dragging = std::abs(x-start_.x) >= GetSystemMetrics(SM_CXDRAG) ||
                 std::abs(y-start_.y) >= GetSystemMetrics(SM_CYDRAG);
             if (press_.needsDown(contact.phase == 3, dragging)) {
+                capture_.begin(start_);
                 move(start_, MOUSEEVENTF_LEFTDOWN);
                 press_.down();
             }
             if (press_.pressed() || contact.phase == 1) move({x,y}, 0);
-            if (contact.phase == 3) release();
+            if (contact.phase == 3) release(false);
             return;
         }
     }

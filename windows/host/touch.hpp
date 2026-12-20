@@ -16,6 +16,28 @@ public:
     virtual void cancel()=0;
 };
 
+// A mouse button (including one promoted from touch) can still click on
+// release if the original control owns capture. Only cancel capture acquired
+// by the window under this contact, never a pre-existing or unrelated grab.
+class GestureCapture {
+    HWND target_=nullptr;
+    DWORD thread_=0;
+public:
+    void begin(POINT point){
+        target_=WindowFromPoint(point);
+        thread_=target_?GetWindowThreadProcessId(target_,nullptr):0;
+        GUITHREADINFO info{sizeof(info)};
+        if(!thread_||!GetGUIThreadInfo(thread_,&info)||info.hwndCapture)target_=nullptr;
+    }
+    void cancel() const noexcept {
+        GUITHREADINFO info{sizeof(info)};
+        if(target_&&GetGUIThreadInfo(thread_,&info)&&info.hwndCapture==target_){
+            DWORD_PTR ignored=0;
+            SendMessageTimeoutW(target_,WM_CANCELMODE,0,0,SMTO_ABORTIFHUNG|SMTO_BLOCK,40,&ignored);
+        }
+    }
+};
+
 inline void checkTouchDesktop(){
     HDESK input=OpenInputDesktop(0,FALSE,DESKTOP_READOBJECTS);
     if(!input)throw std::runtime_error("Windows interactive desktop is unavailable");

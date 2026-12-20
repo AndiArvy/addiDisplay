@@ -16,6 +16,7 @@ class SoftwareTouch final : public TouchOutput {
     POINT origin_{};
     HSYNTHETICPOINTERDEVICE device_=nullptr;
     std::array<Contact,10> active_{};
+    GestureCapture capture_;
     Clock::time_point lastInput_{};
     Clock::time_point lastReport_{};
     std::mutex lock_;
@@ -56,8 +57,17 @@ class SoftwareTouch final : public TouchOutput {
             if(active_[id].active)contacts[count++]=report(id,active_[id].point,flags);
         inject(std::span(contacts).first(count));
     }
-    void release(){
-        reportActive(POINTER_FLAG_UP|POINTER_FLAG_CANCELED);
+    void createDevice(){
+        device_=CreateSyntheticPointerDevice(PT_TOUCH,static_cast<ULONG>(active_.size()),POINTER_FEEDBACK_NONE);
+        if(!device_)throw std::runtime_error("Cannot start the Windows touch API (error "+std::to_string(GetLastError())+").");
+    }
+    void retireDevice() noexcept {
+        // A canceled UP can still become a mouse click on a legacy button.
+        // End the synthetic device without sending a lift. Normal lifts are
+        // delivered by submit() and keep the device alive.
+        if(any())capture_.cancel();
+        if(device_)DestroySyntheticPointerDevice(device_);
+        device_=nullptr;
         active_={};
     }
     void updateBounds(){
@@ -81,8 +91,9 @@ class SoftwareTouch final : public TouchOutput {
             const auto now=Clock::now();
             try{
                 if(now-lastInput_>=500ms){
+                    retireDevice();
                     updateBounds();
-                    release();
+                    createDevice();
                 }else if(now-lastReport_>=30ms){
                     // Windows can retire a contact after 100 ms without a report.
                     updateBounds();
@@ -90,9 +101,7 @@ class SoftwareTouch final : public TouchOutput {
                 }
             }catch(const std::exception& error){
                 // Retire this device if Windows changed desktops or rejected release.
-                DestroySyntheticPointerDevice(device_);
-                device_=nullptr;
-                active_={};
+                retireDevice();
                 std::cout<<"Touch: "<<error.what()<<std::endl;
             }
         }
@@ -100,8 +109,7 @@ class SoftwareTouch final : public TouchOutput {
 public:
     SoftwareTouch(HMONITOR monitor,const std::wstring& displayName):monitor_(monitor),displayName_(displayName){
         updateBounds();
-        device_=CreateSyntheticPointerDevice(PT_TOUCH,static_cast<ULONG>(active_.size()),POINTER_FEEDBACK_NONE);
-        if(!device_)throw std::runtime_error("Cannot start the Windows touch API (error "+std::to_string(GetLastError())+").");
+        createDevice();
         try{watchdog_=std::jthread([this](std::stop_token stop){watch(stop);});}
         catch(...){DestroySyntheticPointerDevice(device_);throw;}
     }
@@ -109,10 +117,7 @@ public:
     ~SoftwareTouch() override {
         watchdog_.request_stop();
         if(watchdog_.joinable())watchdog_.join();
-        if(device_){
-            try{if(any()){updateBounds();release();}}catch(...){}
-            DestroySyntheticPointerDevice(device_);
-        }
+        retireDevice();
     }
     void submit(AddiTouchFrame& frame) override {
         std::lock_guard lock(lock_);
@@ -133,6 +138,8 @@ public:
                 bounds_.left-origin_.x+MulDiv(contact.x,bounds_.right-bounds_.left-1,65535),
                 bounds_.top-origin_.y+MulDiv(contact.y,bounds_.bottom-bounds_.top-1,65535)
             };
+            if(!count&&!any()&&contact.phase==1)
+                capture_.begin({point.x+origin_.x,point.y+origin_.y});
             POINTER_FLAGS flags=POINTER_FLAG_INRANGE|POINTER_FLAG_INCONTACT|
                 (contact.phase==1?POINTER_FLAG_DOWN:POINTER_FLAG_UPDATE);
             contacts[count++]=report(id,point,flags);
@@ -150,7 +157,11 @@ public:
     }
     void cancel() override {
         std::lock_guard lock(lock_);
-        if(any()){updateBounds();release();}
+        if(any()){
+            retireDevice();
+            updateBounds();
+            createDevice();
+        }
     }
 };
 }
