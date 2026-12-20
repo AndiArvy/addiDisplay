@@ -13,15 +13,18 @@ public final class DecoderRecoveryTest {
         DecoderRecovery recovery = new DecoderRecovery();
         UsbProfileSelection usb = new UsbProfileSelection();
         recovery.beginSession();
+        check(!recovery.hasConfirmedRender());
         check(!recovery.tryRestore(true, "native120", null));
         check(!recovery.tryRestore(false, "native120", "half60"));
         check(!recovery.tryRestore(true, "half60", "half60"));
         check(Arrays.equals(usb.negotiate("pc", 2, 60), new int[]{2, 60}));
         check(recovery.confirmRender());
         check(!recovery.confirmRender());
+        check(recovery.hasConfirmedRender());
 
         usb.selectLocal(1, 120);
         recovery.beginSession();
+        check(!recovery.hasConfirmedRender()); // A STOP before first render still needs backoff.
         check(Arrays.equals(usb.negotiate("pc", 2, 60), new int[]{1, 120}));
         // Force a failed change before any render, then interrupt the transport
         // while reconnecting. Reopening must keep both the fallback and guard.
@@ -29,6 +32,7 @@ public final class DecoderRecoveryTest {
         usb.selectForNextHost(2, 60);
         for (int i = 0; i < 3; i++) {
             recovery.beginSession();
+            check(!recovery.hasConfirmedRender());
             check(Arrays.equals(usb.negotiate("pc", 1, 120), new int[]{2, 60}));
             check(!recovery.tryRestore(true, "half60", "half60"));
             check(!recovery.tryRestore(true, "native120", "half60"));

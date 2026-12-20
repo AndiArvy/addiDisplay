@@ -62,6 +62,10 @@ def read_sessions(path, transport="usb"):
             elif line.startswith("USB accessory ready:"):
                 waiting = True
                 usb_start.setdefault("interface", "switched" if "switched" in line else "existing")
+            elif line.startswith("USB handshake:"):
+                usb_start["handshake_errors"] = usb_start.get("handshake_errors", 0) + 1
+                if re.match(r"USB handshake: USB accessory write: Windows error 121\b", line):
+                    usb_start["write_timeouts"] = usb_start.get("write_timeouts", 0) + 1
             elif line.startswith("USB Android HELLO:"):
                 waiting = False
                 usb_start["hello_ms"] = fields(line).get("after_ready_ms")

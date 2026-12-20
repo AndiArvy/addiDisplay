@@ -7,6 +7,7 @@ public final class DecoderRecovery {
 
     public void reset() { restoring = false; }
     public void beginSession() { confirmed = false; }
+    public boolean hasConfirmedRender() { return confirmed; }
 
     public boolean confirmRender() {
         if (confirmed) return false;

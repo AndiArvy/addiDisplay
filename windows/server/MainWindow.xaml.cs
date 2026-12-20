@@ -43,7 +43,7 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Methods = ["usb", "adb", "wifi"];
     private const int MinimumAndroidVersionCode = 9;
-    internal const int BundledAndroidVersionCode = 20;
+    internal const int BundledAndroidVersionCode = 21;
     internal const string BundledAndroidVersion = "0.8.0";
     private static readonly int[] FrameRates = [60, 90, 120];
     private static readonly ModeChoice[] AutoModes = [

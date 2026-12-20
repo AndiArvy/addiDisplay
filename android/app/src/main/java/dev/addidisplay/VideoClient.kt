@@ -45,7 +45,8 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                   private val quickPreset:Int=0, private val supportedRate:Int=60,
                   private val displayRequest:Long=0,
                   private val onDisplay:(DisplayControls?)->Unit={},
-                  private val onControls:(Int,Boolean,Boolean,Long)->Unit={_,_,_,_->}) {
+                  private val onControls:(Int,Boolean,Boolean,Long)->Unit={_,_,_,_->},
+                  private val onUsbStop:()->Unit={status("PC stopped the display.",false)}) {
     @Volatile private var running = true
     @Volatile private var firstRenderNs = Long.MAX_VALUE
     @Volatile private var socket: Socket? = null
@@ -325,7 +326,11 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                 // A drain failure closes the transport. Keep the codec error even
                 // when USB answers that shutdown with a normal STOP packet.
                 drainFailure.get()?.let { throw IllegalStateException("Decoder stopped",it) }
-                if(packet.type==11){status("PC stopped the display.",false);break}
+                if(packet.type==11){
+                    if(usb && packet.isHostStop()) onUsbStop()
+                    else status("PC stopped the display.",false)
+                    break
+                }
                 if(packet.type == 10) error("PC: " + packet.payload.toString(Charsets.UTF_8).take(1024))
                 require(packet.session == config.session && packet.generation == config.generation && packet.sequence > sequence) { "Stale stream packet" }
                 sequence = packet.sequence

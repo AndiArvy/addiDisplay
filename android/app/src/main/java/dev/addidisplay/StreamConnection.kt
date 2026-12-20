@@ -13,7 +13,11 @@ import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class StreamPacket(val type:Int,val session:Long,val sequence:Long,val generation:Int,val pts:Long,val payload:ByteArray,
-                        val length:Int=payload.size)
+                        val length:Int=payload.size) {
+    // Windows ends a completed USB session before opening the next one.
+    // A truncated stream or a different control packet must keep retry backoff.
+    fun isHostStop() = type == 11 && length == 0 && session == 0L && sequence == 0L && generation == 1 && pts == 0L
+}
 object StreamWire {
     const val NATIVE_TOUCH = 1
     const val WIFI_FEEDBACK = 2

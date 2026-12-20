@@ -69,9 +69,22 @@ USB Android HELLO: after_ready_ms=17000
         data += "USB Android HELLO: after_ready_ms=22\n" + rest + sample()
         first, second = usb.report([self.log(data)])["trials"]
         self.assertEqual(first["usb_start"], dict(interface="switched", request_53="unconfirmed",
-                                                   enumeration_ms=1200, hello_ms=17000, render_feedback_ms=1190))
+                                                   enumeration_ms=1200, handshake_errors=1, write_timeouts=1,
+                                                   hello_ms=17000, render_feedback_ms=1190))
         self.assertEqual(second["usb_start"], {"hello_ms": 22})
         self.assertEqual(first["settings"], second["settings"])
+
+    def test_usb_write_timeouts_are_scoped_to_the_next_session(self):
+        listener, rest = HEADER.split("\n", 1)
+        timeout = "USB handshake: USB accessory write: Windows error 121\n"
+        data = listener + "\n" + timeout + timeout + "USB handshake: USB accessory read: Windows error 121\n"
+        data += "USB handshake: USB accessory write: Windows error 1210\n"
+        data += "USB Android HELLO: after_ready_ms=2900\n" + rest + sample()
+        data += "Session: USB accessory write: Windows error 121\n"
+        data += "USB Android HELLO: after_ready_ms=17\n" + rest + sample()
+        first, second = usb.report([self.log(data)])["trials"]
+        self.assertEqual(first["usb_start"], dict(handshake_errors=4, write_timeouts=2, hello_ms=2900))
+        self.assertEqual(second["usb_start"], dict(hello_ms=17))
 
     def test_last_usb_attempt_determines_startup_guidance(self):
         listener = HEADER.splitlines()[0] + "\n"

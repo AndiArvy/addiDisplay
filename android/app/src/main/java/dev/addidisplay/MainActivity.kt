@@ -296,7 +296,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         return old
     }
 
-    private fun connect() {
+    private fun connect(afterUsbStop: Boolean = false) {
         if (connecting || !surfaceReady || !resumed || !(if (wifiMode) autoWifi else autoUsb)) return
         val old = stopClient()
         connected = false
@@ -348,7 +348,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             displayRequest != null -> ConnectionPhase.APPLYING
             reconnecting -> ConnectionPhase.RECONNECTING
             else -> ConnectionPhase.CONNECTING
-        }, "${transport.label} · ${selected.width} × ${selected.height} · ${selected.fps} FPS target")
+        }, if (afterUsbStop) "Waiting for the PC to start the next USB display session."
+           else "${transport.label} · ${selected.width} × ${selected.height} · ${selected.fps} FPS target")
 
         worker.execute {
             try {
@@ -414,6 +415,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                     quickPreset = quick, supportedRate = rate,
                     displayRequest = if (sessionToken == owner || useOfflineTiming) edits else 0L,
                     onDisplay = { controls -> onRequest(request) { screen.syncDisplay(controls) } },
+                    onUsbStop = { onRequest(request) {
+                        // A Windows mode change sends STOP and immediately opens a new host.
+                        // Only skip failure backoff after this session actually rendered.
+                        if (nativeUsb && autoUsb && connected && decoderRecovery.hasConfirmedRender()) {
+                            logConnection("USB host stopped after render, waiting for the next session")
+                            connect(afterUsbStop = true)
+                        } else sessionStatus("PC stopped the display.", false)
+                    } },
                     onControls = { mode, shared, presets, revision ->
                         onRequest(request) {
                             if (revision != 0L) client?.confirmTouch(revision)

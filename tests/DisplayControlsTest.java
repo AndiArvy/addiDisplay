@@ -53,6 +53,20 @@ public final class DisplayControlsTest {
     }
 
     public static void main(String[] args) throws Exception {
+        // Only the empty Windows STOP on the video stream ends a normal USB session.
+        var wire = StreamWire.INSTANCE;
+        var bytes = new ByteArrayOutputStream();
+        bytes.write(wire.encode(11, 0, 0, 1, new byte[0], 0));
+        bytes.write(wire.stop()); // Android's return STOP uses a different sequence.
+        bytes.write(wire.encode(11, 91, 0, 1, new byte[0], 0));
+        bytes.write(wire.encode(11, 0, 0, 1, new byte[1], 0));
+        bytes.write(wire.encode(11, 0, 0, 1, new byte[0], 1));
+        bytes.write(wire.encode(11, 0, 0, 2, new byte[0], 0));
+        bytes.write(wire.encode(10, 0, 0, 1, new byte[0], 0));
+        var packets = new StreamWire.Reader(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+        check(packets.read().isHostStop());
+        for (int i = 0; i < 6; ++i) check(!packets.read().isHostStop());
+
         var config = new byte[]{5,4,0,120,40,90,120,90};
         var display = DisplayControls.Companion.read(ByteBuffer.wrap(config), Latency.BALANCED);
         check(display.getPreset() == 5 && display.getMaxFps() == 90 && display.getGamingFps() == 120);
