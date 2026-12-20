@@ -72,7 +72,7 @@ Follow the [Ubuntu installation instructions](docs/linux-usb.md#install-the-linu
 
 1. Download the Android APK or copy `addiDisplay.apk` from the Windows bundle to your Android device.
 2. Open the APK from **Downloads** and tap **Install**. Android may ask you to allow installation from the browser or file manager you used.
-3. Open addiDisplay. For an authorized ADB installation, run `adb install -r .\addiDisplay.apk` from the extracted Windows folder. See [ADB setup](#adb).
+3. Open addiDisplay and select **USB**. Leave USB debugging off.
 
 ## Quick start
 
@@ -100,9 +100,11 @@ Use [Network and firewall](docs/wifi-0.7.0.md#first-test) if the devices cannot 
 
 #### ADB
 
+Optional for developers. For normal use, install the APK manually and choose **USB accessory**.
+
 1. Install [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) on Windows and make `adb` available on `PATH`.
 2. Enable **USB debugging** in Android Developer options, connect a data cable, and accept authorization on Android.
-3. In 0.8.0, use **Settings** to install or update the APK on an authorized device. Select **ADB** on the Dashboard to launch the installed receiver.
+3. In 0.8.0, use **Settings > Developer options** to install or update the APK on an authorized device. Select **ADB** on the Dashboard to launch the installed receiver.
 
 ### 2. Use the second display
 
@@ -125,7 +127,7 @@ Windows screenshots use synthetic device names, connection states, and performan
 - Under Android **Settings > Display**, choose the resolution and target frame rate, then select **Apply changes**. Android fits the streamed image to the window while preserving its aspect ratio.
 - Under **Settings > Overlay**, choose **Off**, **FPS only**, or **Details**. The counter shows the FPS measured by Android renderer callbacks and can include repeated images. Details also show the target FPS, resolution, codec, and connection method. Adjust the floating button’s size (28–80 dp) and opacity (10–100%) in the same section. Drag the button during streaming to move it, or use **Reset control position** to return it to the top-right corner.
 - Choose **System**, **Light**, or **Dark** from **Settings > Appearance > Theme** on Android or the theme menu at the bottom of the Windows sidebar.
-- Enable **Settings > Touch input** on Windows. Choose **Windows Touch** for multitouch or **Pointer** to click and drag with one finger. In 0.8.0 these controls work during streaming. Lift your finger and start a new gesture after switching. [Touch testing guide](docs/native-touch-testing.md)
+- Enable **Settings > Touch input** on Windows. Choose **Windows Touch** for multitouch or **Pointer** to click and drag with one finger. In 0.8.0 with Android build 19, the floating controls and Windows share the active touch method and on/off state. Lift your finger and start a new gesture after switching. [Touch testing guide](docs/native-touch-testing.md)
 - Minimize addiDisplay to the system tray to keep streaming. Use **Open addiDisplay** in the tray menu to restore the window. Closing the window while streaming offers **Close and stop streaming**, **Minimize to tray**, and **Cancel**.
 
 ## Troubleshooting
@@ -137,7 +139,7 @@ On Windows, open **Diagnostics**, select your connection method, and click **Run
 | Symptom | What to check |
 | --- | --- |
 | Linux shows only the built-in display | Choose **Ubuntu on Wayland** at login and wait for **Streaming**. Use **Arrange displays** to position the virtual monitor. [Linux display setup](docs/linux-usb.md#extend-on-gnome-wayland) |
-| Windows is waiting for a USB device | Confirm the cable supports data. Unlock Android, approve the accessory or debugging prompt, and check [USB compatibility](docs/usb-vivo-2026-11-19.md). |
+| Windows is waiting for a USB device | Confirm the cable supports data. Unlock Android, approve the accessory prompt, and check [USB compatibility](docs/usb-vivo-2026-11-19.md). |
 | Android cannot find the PC over Wi-Fi | Select Wi-Fi in both apps, check the local network, and scan the PC’s QR. Use the [network and firewall guide](docs/wifi-0.7.0.md#first-test) if pairing stalls. |
 | A display mode fails to start | Choose a lower resolution or frame rate. Run **Diagnostics > Run checks** on Windows or **Need help?** on Android to check HEVC support. |
 | Windows touch or pointer input is interrupted | Return to the interactive Windows desktop and reconnect the stream. [Touch testing guide](docs/native-touch-testing.md) |

@@ -258,9 +258,11 @@ internal static class Program {
             "Replace the setup steps with stream metrics on connection.");
         Check(Grid.GetColumn(Named<Border>("PerformanceCard"))==2 && Grid.GetRow(Named<Border>("PerformanceCard"))==0 &&
             Math.Abs(Named<Border>("DisplayCard").ActualWidth-Named<Border>("PerformanceCard").ActualWidth)<2 &&
-            Math.Abs(Named<Expander>("AdvancedDisplay").TranslatePoint(new Point(), Named<Grid>("DashboardColumns")).Y-
-                Named<Expander>("AdvancedStatistics").TranslatePoint(new Point(), Named<Grid>("DashboardColumns")).Y)<2,
-            "Wide layouts must give the dashboard cards comparable space and align their advanced sections");
+            Named<Expander>("AdvancedStatistics").TranslatePoint(new Point(), Named<Grid>("DashboardColumns")).Y >
+                Named<Expander>("BenchmarkPanel").TranslatePoint(new Point(), Named<Grid>("DashboardColumns")).Y &&
+            Named<Expander>("BenchmarkPanel").TranslatePoint(new Point(), Named<Grid>("DashboardColumns")).Y >
+                Named<Grid>("DashboardColumns").ActualHeight,
+            "Keep the two main cards balanced and place the benchmark and technical statistics below them.");
         Capture("dashboard-light-compact", 640, 520);
         Check(Grid.GetColumn(Named<Border>("PerformanceCard"))==0 && Grid.GetRow(Named<Border>("PerformanceCard"))==1 &&
             Named<TextBlock>("ThemeLabel").Visibility==Visibility.Collapsed && theme.ActualWidth>30 && Named<Button>("ArrangeDisplaysButton").ActualWidth>100,
@@ -304,7 +306,21 @@ internal static class Program {
         Check(!Named<ScrollViewer>("ContentScroll").IsAncestorOf(apply), "Pending actions must stay available when scrolling.");
         Named<Button>("CancelEdits").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(Named<ComboBox>("FrameRate").SelectedIndex == 0, "Cancel must discard pending FPS edits.");
+        Field("receiverMaxFps", 120);
+        var quick = Named<ComboBox>("QuickPreset");
+        quick.SelectedItem = "Max";
+        Check(Named<ComboBox>("FrameRate").SelectedIndex == 2 && Named<ComboBox>("Resolution").SelectedIndex == 0 &&
+            qualityMode.SelectedIndex == 4 && Named<CheckBox>("EcoMode").IsChecked == false,
+            "Max must select Native 120 and Maximum quality.");
+        Named<Button>("CancelEdits").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Field("receiverMaxFps", 90);
+        quick.SelectedItem = "Max";
+        Check(Named<ComboBox>("FrameRate").SelectedIndex == 1 && Named<TextBlock>("PresetHint").Text.Contains("fallback"),
+            "Max must fall back to the receiver ceiling.");
+        quick.SelectedItem = "Office";
+        Check(Named<CheckBox>("EcoMode").IsChecked == true && qualityMode.SelectedIndex == 0, "Office must save power.");
+        quick.SelectedItem = "Creative";
+        Check(Named<CheckBox>("EcoMode").IsChecked == false && qualityMode.SelectedIndex == 3, "Creative must prioritize quality.");
         Named<ComboBox>("QuickPreset").SelectedItem = "Gaming";
         Check(Named<ComboBox>("FrameRate").SelectedIndex == 1 && Named<ComboBox>("Resolution").SelectedIndex == 1 &&
               Named<TextBlock>("PresetHint").Text.Contains("fallback") && Equals(latencyMethod.SelectedValue,"fast"),
@@ -432,25 +448,37 @@ internal static class Program {
         State("Streaming");
         Invoke("ProcessLine","Encoder: backend=NVENC slots=4 quality=auto bitrate_mbps=8",false,owner);
         Invoke("ProcessLine","Wi-Fi metrics: rendered_millifps=57700 bitrate_mbps=6",false,owner);
+        string Rows(string name) => string.Join(" ", Named<ItemsControl>(name).Items.Cast<object>());
+        Check(!Named<Expander>("AdbInstallOptions").IsExpanded &&
+            Named<Button>("ShowApkButton").IsVisible == Named<StackPanel>("SettingsPage").IsVisible,
+            "Manual installation should be available before developer options.");
         Invoke("ProcessLine","Presentation: p95_us=16700 p99_us=33000 drops=7 lead_us=27000 latency=1",false,owner);
         Check(Named<TextBlock>("PresentationStats").Text.Contains("Ultra Low Latency") &&
-              Named<TextBlock>("PresentationStats").Text.Contains("Android drops 7"),"Show the active receiver preset and counters.");
+              Rows("TimingRows").Contains("Android drops, Value = 7"),"Show the active receiver preset and counters.");
         Invoke("ProcessLine","Presentation: p95_us=16667 p99_us=16667 drops=0 lead_us=27777 latency=3 render_roundtrip_us=45200",false,owner);
         Check(Named<TextBlock>("PresentationStats").Text.Contains("Adaptive") &&
-              Named<TextBlock>("PresentationStats").Text.Contains("Render round trip "+45.2.ToString("F1")+" ms"),"Show the acknowledged frame duration.");
+              Rows("TimingRows").Contains("Render round trip, Value = "+45.2.ToString("F1")+" ms"),"Show the acknowledged frame duration.");
         Invoke("ProcessLine","Wi-Fi metrics: rendered_millifps=57700 bitrate_mbps=6",false,owner);
-        Invoke("ProcessLine","Presentation: latency=3 window_us=1000000 cause=decoding fresh_millifps=48200 queue_frames=6 host_drops=1 android_drops=5",false,owner);
+        Field("streamingSize","2560 × 1600");
+        Named<TextBlock>("ActiveTarget").Text = "2560 × 1600 @ 60";
+        Invoke("ProcessLine","Presentation: latency=3 window_us=1000000 cause=decoding fresh_millifps=48200 queue_frames=6 host_drops=1 android_drops=5 drops=7 render_roundtrip_us=45200 max_gap_us=33000 new_missed=1",false,owner);
         Check(Named<TextBlock>("SessionSummaryText").Text.Contains("6 drops") &&
-              Named<TextBlock>("SessionSummaryText").Text.Contains(48.2.ToString("F1")), "Session report must separate fresh FPS and count both kinds of drops.");
-        string usbStats = Named<TextBlock>("PresentationStats").Text;
+              Rows("SessionRows").Contains(48.2.ToString("F1")), "Session report must separate fresh FPS and count both kinds of drops.");
+        Named<Expander>("SessionSummary").IsExpanded = Named<Expander>("AdvancedStatistics").IsExpanded = true;
+        Invoke("NavigateShortcut", System.Windows.Input.Key.D1);
+        Named<ScrollViewer>("ContentScroll").ScrollToBottom();
+        Capture("report-compact", 640, 840, 1.5);
+        Named<ScrollViewer>("ContentScroll").ScrollToTop();
+        Named<Expander>("SessionSummary").IsExpanded = Named<Expander>("AdvancedStatistics").IsExpanded = false;
+        string usbStats = Named<TextBlock>("PresentationStats").Text + Rows("FrameRows") + Rows("TimingRows");
         Check(usbStats.Contains("Likely decoder delay") && usbStats.Contains("6 frames") && usbStats.Contains("Android 5"),
               "Show the USB finding with queue and window drop evidence.");
         Invoke("ProcessLine","Presentation: latency=3 window_us=1001000 cause=uneven missed=241 new_missed=6",false,owner);
         Check(Named<TextBlock>("PresentationStats").Text.Contains("Uneven frame intervals") &&
-              Named<TextBlock>("PresentationStats").Text.Contains("Long intervals 6"),"Show per-window gaps.");
+              Rows("TimingRows").Contains("Long intervals, Value = 6"),"Show per-window gaps.");
         Invoke("ProcessLine","Presentation: latency=3 window_us=1001000 cause=copy copy_us=14760 peak_copy_us=16370",false,owner);
         Check(Named<TextBlock>("PresentationStats").Text.Contains("Likely GPU copy delay") &&
-              Named<TextBlock>("PresentationStats").Text.Contains(14.76.ToString("F1")),"Show GPU copy timing.");
+              Rows("FrameRows").Contains(14.76.ToString("F1")),"Show GPU copy timing.");
         Check(Named<TextBlock>("StreamAdvice").Text.Contains("GPU copy"), "Show actionable copy advice.");
         Invoke("ProcessLine","Presentation: latency=0 window_us=1001000 cause=ok thermal=3",false,owner);
         Check(Named<TextBlock>("StreamAdvice").Text.Contains("temperature"), "Show thermal warnings even with steady delivery.");
@@ -537,6 +565,10 @@ internal static class Program {
             window.Show();
             Pump();
             VerifyEncoderLabels(window);
+            var quick = (ComboBox)window.FindName("QuickPreset");
+            quick.SelectedItem = "Creative";
+            ((ComboBox)window.FindName("QualityMode")).SelectedIndex = 1;
+            if (quick.SelectedIndex != 0) throw new Exception("Editing a preset must select Custom.");
             using (var owner = Process.GetCurrentProcess())
             {
                 Field("host").SetValue(window,owner);

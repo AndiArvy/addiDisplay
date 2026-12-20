@@ -7,6 +7,15 @@
    <ResourceDictionary.MergedDictionaries>
     <ResourceDictionary Source="/addiDisplay;component/Themes/Dark.xaml"/>
    </ResourceDictionary.MergedDictionaries>
+   <DataTemplate x:Key="ReportRow">
+    <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Line}" Padding="0,6">
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,10,0"/>
+      <TextBlock Grid.Column="1" Text="{Binding Value}" TextAlignment="Right" TextWrapping="Wrap" Typography.NumeralAlignment="Tabular"/>
+     </Grid>
+    </Border>
+   </DataTemplate>
    <Style x:Key="MetricLabel" TargetType="TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12"/>
    </Style>
@@ -300,14 +309,14 @@
            <TextBlock x:Name="BandwidthValue" FontWeight="SemiBold" Margin="0,8,0,0"/>
            <Slider x:Name="MaxBandwidth" Minimum="3" Maximum="120" Value="120" AutomationProperties.Name="Maximum encoder target in Mbps" ValueChanged="ConfigurationChanged"/>
            <Slider x:Name="ManualTarget" Minimum="3" Maximum="120" Value="40" AutomationProperties.Name="Custom encoder target in Mbps" ValueChanged="ConfigurationChanged"/>
-           <TextBlock Text="The encoder aims for a constant bitrate. Still images need fewer bits to stay sharp. Video throughput measures actual data and can briefly exceed the target." Style="{StaticResource Description}" Margin="0,4,0,10"/>
+           <TextBlock Text="Still images use less data. Throughput can briefly exceed the target." Style="{StaticResource Description}" Margin="0,4,0,10"/>
            <CheckBox x:Name="AdaptiveQuality" Content="Adjust bitrate automatically on Wi-Fi"
                      Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Visibility="Collapsed" Margin="0,0,0,8"/>
            <Label Content="_Latency preset" Target="{Binding ElementName=LatencyMethod}" Style="{StaticResource FieldLabel}"/>
            <ComboBox x:Name="LatencyMethod" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Latency preset"
                      DisplayMemberPath="Label" SelectedValuePath="Key"/>
            <TextBlock Style="{StaticResource Description}" TextWrapping="Wrap"
-                      Text="Adaptive adjusts timing as delivery changes. Select Follow PC on Android 0.8.0. Older receivers use Balanced for Adaptive."/>
+                      Text="Adaptive adjusts timing as delivery changes."/>
            <CheckBox x:Name="EcoMode" Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Margin="0,10,0,6"
                      Content="Eco mode for static desktops" ToolTip="After a second without new capture frames, send repeats at 10 FPS. New frames resume full speed."/>
            <Label Content="HEVC _encoder" Target="{Binding ElementName=EncoderMethod}" Style="{StaticResource FieldLabel}"/>
@@ -342,7 +351,10 @@
             </DockPanel>
            </DataTemplate></ItemsControl.ItemTemplate>
           </ItemsControl>
-          <Button Content="Check compatibility" Click="Compatibility_Click" HorizontalAlignment="Left"/>
+          <WrapPanel>
+           <Button x:Name="SetupApk" Content="Show Android APK" Click="ShowApk_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6"/>
+           <Button Content="Check compatibility" Click="Compatibility_Click" Margin="0,0,0,6"/>
+          </WrapPanel>
          </StackPanel>
          <StackPanel x:Name="LiveMetrics" Visibility="Collapsed">
           <DockPanel Margin="0,0,0,14">
@@ -396,32 +408,33 @@
             </ContentControl>
            </StackPanel>
           </Grid>
-          <TextBlock x:Name="LiveEncoder" Text="{Binding Text, ElementName=EncodingDetail}" Visibility="Collapsed"
-                     Style="{StaticResource Description}" Margin="0,12,0,0"/>
          </StackPanel>
         </StackPanel>
         <StackPanel Grid.Row="1">
          <Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,8"/>
          <TextBlock x:Name="StreamAdvice" Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-         <Expander x:Name="SessionSummary" Header="Session report" Visibility="Collapsed" Margin="0,0,0,6">
-          <TextBlock x:Name="SessionSummaryText" TextWrapping="Wrap" Style="{StaticResource Description}"/>
-         </Expander>
-         <Expander x:Name="AdvancedStatistics" Header="Advanced statistics" Visibility="{Binding Visibility, ElementName=LiveMetrics}">
-          <StackPanel>
-           <TextBlock x:Name="ActiveTarget" Text="No active stream" Style="{StaticResource Description}"/>
-           <TextBlock x:Name="PipelineStats" Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,8,0,0"/>
-           <TextBlock x:Name="PresentationStats" Style="{StaticResource Description}" TextWrapping="Wrap" Margin="0,8,0,0"
-                      ToolTip="Lead is the scheduling target. Drops are session totals. Render round trip includes the PC frame pipeline, Android render callback and return path. It excludes touch and screen scanout."/>
-          </StackPanel>
-         </Expander>
         </StackPanel>
         </Grid>
        </Border>
       </Grid>
       <Border Style="{StaticResource CardStyle}" Margin="0,0,0,16">
-       <Expander x:Name="ProfilePanel" Header="Automatic benchmark and device profiles">
-        <StackPanel Margin="0,10,0,0">
-         <TextBlock Text="Run a 30–60 second motion test on a connected display. Select Follow PC on Android. The desktop disconnects during testing and returns with your previous settings." Style="{StaticResource Description}" TextWrapping="Wrap"/>
+       <StackPanel>
+        <Expander x:Name="ProfilePanel" Header="Device profiles">
+         <StackPanel Margin="0,8,0,0">
+         <TextBlock x:Name="ProfileHint" Style="{StaticResource Description}" TextWrapping="Wrap"/>
+         <WrapPanel Margin="0,8,0,0">
+          <ComboBox x:Name="ProfileName" IsEditable="True" Width="198" AutomationProperties.Name="Profile name" Margin="0,0,8,6"/>
+          <Button x:Name="SaveNamed" Content="Save profile" Click="SaveNamed_Click" Margin="0,0,8,6"/>
+          <Button x:Name="LoadNamed" Content="Load profile" Click="LoadNamed_Click" Margin="0,0,8,6"/>
+          <Button x:Name="RemoveNamed" Content="Delete profile" Click="RemoveNamed_Click" Margin="0,0,8,6"/>
+         </WrapPanel>
+         </StackPanel>
+        </Expander>
+        <Border Height="1" Background="{DynamicResource Line}" Margin="0,10"/>
+        <Expander x:Name="BenchmarkPanel" Header="Benchmark">
+         <StackPanel Margin="0,8,0,0">
+          <TextBlock x:Name="BenchmarkSummary" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Margin="0,0,0,6"/>
+          <TextBlock Text="Compare display modes in 30–60 seconds. Your desktop pauses during the test." Style="{StaticResource Description}"/>
          <WrapPanel Margin="0,10,0,0">
           <Button x:Name="BenchmarkButton" Content="Run benchmark" Click="Benchmark_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6"/>
           <Button x:Name="CancelBenchmark" Content="Cancel test" Click="CancelBenchmark_Click" Visibility="Collapsed" Margin="0,0,8,6"/>
@@ -431,23 +444,71 @@
          <ProgressBar x:Name="BenchmarkProgress" Maximum="8" Visibility="Collapsed" Height="4" Margin="0,0,0,6" AutomationProperties.Name="Current mode feedback windows"/>
          <TextBlock x:Name="BenchmarkHelp" TextWrapping="Wrap" Style="{StaticResource Description}"/>
          <TextBlock x:Name="BenchmarkStatus" TextWrapping="Wrap" Style="{StaticResource Description}" AutomationProperties.LiveSetting="Polite"/>
-         <TextBlock x:Name="BenchmarkSummary" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" Margin="0,6,0,0"/>
-         <TextBlock x:Name="BenchmarkDetails" TextWrapping="Wrap" Style="{StaticResource Description}"/>
-         <Border Height="1" Background="{DynamicResource Line}" Margin="0,12,0,12"/>
-         <TextBlock Text="Device profiles" FontWeight="SemiBold"/>
-         <TextBlock x:Name="ProfileHint" Style="{StaticResource Description}" TextWrapping="Wrap"/>
-         <WrapPanel Margin="0,8,0,0">
-          <ComboBox x:Name="ProfileName" IsEditable="True" Width="198" AutomationProperties.Name="Profile name" Margin="0,0,8,6"/>
-          <Button x:Name="SaveNamed" Content="Save profile" Click="SaveNamed_Click" Margin="0,0,8,6"/>
-          <Button x:Name="LoadNamed" Content="Load profile" Click="LoadNamed_Click" Margin="0,0,8,6"/>
-          <Button x:Name="RemoveNamed" Content="Delete profile" Click="RemoveNamed_Click" Margin="0,0,8,6"/>
-         </WrapPanel>
-        </StackPanel>
-       </Expander>
+          <Expander x:Name="BenchmarkDetails" Header="Compare results" Margin="0,8,0,0" Visibility="Collapsed">
+           <StackPanel>
+            <TextBlock x:Name="BenchmarkTime" Style="{StaticResource Description}" Margin="0,6"/>
+            <ItemsControl x:Name="BenchmarkRows">
+             <ItemsControl.ItemTemplate><DataTemplate>
+              <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" Padding="0,8">
+               <StackPanel>
+                <DockPanel>
+                 <TextBlock DockPanel.Dock="Right" Text="{Binding Rate}" FontWeight="SemiBold" Margin="12,0,0,0"/>
+                 <TextBlock Text="{Binding Mode}" FontWeight="SemiBold"/>
+                </DockPanel>
+                <Expander Header="{Binding Verdict}" Margin="0,4,0,0">
+                 <ItemsControl ItemsSource="{Binding Details}" ItemTemplate="{StaticResource ReportRow}"/>
+                </Expander>
+               </StackPanel>
+              </Border>
+             </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock x:Name="BenchmarkFailures" Style="{StaticResource Description}"/>
+           </StackPanel>
+          </Expander>
+         </StackPanel>
+        </Expander>
+        <Expander x:Name="SessionSummary" Header="Session report" Visibility="Collapsed" Margin="0,12,0,0">
+         <StackPanel Margin="0,8,0,0">
+          <TextBlock x:Name="SessionSummaryText" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="16"/>
+          <TextBlock x:Name="SessionMode" Style="{StaticResource Description}" Margin="0,4,0,0"/>
+          <ItemsControl x:Name="SessionRows" ItemTemplate="{StaticResource ReportRow}" Margin="0,8,0,0"/>
+         </StackPanel>
+        </Expander>
+        <Expander x:Name="AdvancedStatistics" Header="Advanced statistics" Margin="0,12,0,0" Visibility="{Binding Visibility, ElementName=LiveMetrics}">
+         <StackPanel Margin="0,8,0,0">
+          <TextBlock x:Name="ActiveTarget" Style="{StaticResource Description}"/>
+          <TextBlock x:Name="PresentationStats" Foreground="{DynamicResource Ink}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8"/>
+          <ItemsControl x:Name="TimingRows" ItemTemplate="{StaticResource ReportRow}"/>
+          <Expander Header="Frame timing and encoding" Margin="0,8,0,0">
+           <StackPanel>
+            <TextBlock x:Name="LiveEncoder" Text="{Binding Text, ElementName=EncodingDetail}" Visibility="Collapsed" Style="{StaticResource Description}" Margin="0,8"/>
+            <ItemsControl x:Name="PipelineStats" ItemTemplate="{StaticResource ReportRow}"/>
+            <ItemsControl x:Name="FrameRows" ItemTemplate="{StaticResource ReportRow}"/>
+           </StackPanel>
+          </Expander>
+         </StackPanel>
+        </Expander>
+       </StackPanel>
       </Border>
      </StackPanel>
      <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
       <TextBlock x:Name="SettingsFeedback" Style="{StaticResource Description}" Visibility="Collapsed" Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite"/>
+      <Border Style="{StaticResource CardStyle}" x:Name="AndroidSetupCard">
+       <StackPanel>
+        <TextBlock Text="Install on Android" Style="{StaticResource SectionTitle}"/>
+        <TextBlock Text="Copy addiDisplay.apk to Android 12 or later. Open the file and tap Install. Leave USB debugging off." Style="{StaticResource Description}" Margin="0,0,0,12"/>
+        <WrapPanel>
+         <Button x:Name="ShowApkButton" Content="Show Android APK" Click="ShowApk_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6"/>
+         <Button Content="Recheck compatibility" Click="Compatibility_Click" Margin="0,0,0,6"/>
+        </WrapPanel>
+        <Expander x:Name="AdbInstallOptions" Header="Developer options" Margin="0,6,0,0">
+         <StackPanel>
+          <TextBlock Text="Optional ADB install for an already authorized device. Use the manual installer for everyday setup." Style="{StaticResource Description}" Margin="0,6"/>
+          <Button x:Name="InstallAndroidButton" Content="Install via ADB" Click="InstallAndroid_Click" HorizontalAlignment="Left" ToolTipService.ShowOnDisabled="True"/>
+         </StackPanel>
+        </Expander>
+       </StackPanel>
+      </Border>
       <Border Style="{StaticResource CardStyle}">
        <StackPanel>
         <TextBlock Text="Appearance and startup" Style="{StaticResource SectionTitle}"/>
@@ -461,25 +522,6 @@
         </ListBox>
         <CheckBox x:Name="Startup" Content="Start addiDisplay when I sign in" Click="Startup_Click" Margin="0,0,0,8"/>
         <CheckBox x:Name="AutoTray" Content="Minimize to tray after the first rendered frame" Click="AutoTray_Click" Margin="0,0,0,8"/>
-       </StackPanel>
-      </Border>
-      <Border Style="{StaticResource CardStyle}" x:Name="AndroidSetupCard">
-       <StackPanel>
-        <TextBlock Text="Android setup" Style="{StaticResource SectionTitle}"/>
-        <WrapPanel>
-         <Button Content="Recheck compatibility" Click="Compatibility_Click" Margin="0,0,8,6"/>
-         <Button x:Name="ShowApkButton" Content="Show Android APK" Click="ShowApk_Click" Margin="0,0,0,6"/>
-        </WrapPanel>
-        <TextBlock Text="Copy the APK to Android 12 or later and open it on the device. USB Accessory works without USB debugging. ADB installation is optional." Style="{StaticResource Description}" Margin="0,0,0,12"/>
-        <HeaderedContentControl Style="{StaticResource SettingRow}">
-         <HeaderedContentControl.Header>
-          <StackPanel>
-           <TextBlock Text="Install or update Android app" FontWeight="SemiBold"/>
-           <TextBlock Text="Install the bundled APK using an Android device with authorized USB debugging." Style="{StaticResource Description}" Margin="0,4,0,0"/>
-          </StackPanel>
-         </HeaderedContentControl.Header>
-         <Button x:Name="InstallAndroidButton" Content="Install via ADB" Click="InstallAndroid_Click" ToolTipService.ShowOnDisabled="True"/>
-        </HeaderedContentControl>
        </StackPanel>
       </Border>
       <Border Style="{StaticResource CardStyle}">

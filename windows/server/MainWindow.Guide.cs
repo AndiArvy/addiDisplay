@@ -322,7 +322,7 @@ public partial class MainWindow
             return new(method, title, "permission", "Unlock Android and approve the USB debugging prompt.", "Check again");
         return new(method, title, "waiting", method == "usb"
             ? "Connect a USB data cable. If Android prompts for a USB mode, select File transfer."
-            : "Connect a USB data cable, then enable USB debugging and unlock Android.", "Refresh devices");
+            : "Use an authorized ADB device or switch to USB accessory for normal setup.", "Refresh devices");
     }
 
     private static GuideCheck CheckNetwork() => WifiIdentity.Addresses().Length > 0
@@ -367,7 +367,7 @@ public partial class MainWindow
             return new("client", title, "ready", "Session established. Receiver version unavailable. Update Android for all controls.");
         return new("client", title, connectionState is ConnectionState.Ready or ConnectionState.Connecting ? "waiting" : "idle",
             IsWifi ? "Open addiDisplay on Android and choose Wi-Fi. Scan the QR code for a new pairing."
-                : "Install the bundled APK, use a USB data cable and allow the accessory prompt. USB debugging is optional for USB Accessory.", "Open Settings");
+                : "Copy addiDisplay.apk to Android and tap Install. Choose USB accessory to connect with debugging off.", "Open Settings");
     }
 
     private GuideCheck VirtualDisplayCheck(string method) => method == SelectedMethod && connectionState == ConnectionState.Streaming

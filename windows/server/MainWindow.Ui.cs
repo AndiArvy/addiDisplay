@@ -28,11 +28,12 @@ public partial class MainWindow {
     private StreamQuality qualityBase = StreamQuality.Automatic;
     private string activePlacement = "right", activePreset = "Custom";
     private static readonly string[] Placements = ["right", "left", "above", "below"];
-    private static readonly string[] Presets = ["Custom", "Office", "Balanced", "Gaming", "Creative"];
+    private static readonly string[] Presets = ["Custom", "Office", "Balanced", "Gaming", "Creative", "Max"];
     private int receiverMaxFps, receiverBuild, androidPreset;
     private string SelectedPlacement => Placements[Math.Max(0, Placement.SelectedIndex)];
     private bool IsHostRunning => host is { HasExited: false };
-    private bool HasChanges => SelectedMode.Key != activeResolution || SelectedFps != activeFps ||
+    private bool HasChanges => (QuickPreset.SelectedItem as string ?? "Custom") != activePreset ||
+        SelectedMode.Key != activeResolution || SelectedFps != activeFps ||
         SelectedQuality != activeImageSettings || SelectedDevice?.Serial != activeDevice || SelectedEncoder != activeEncoder ||
         SelectedLatency != activeLatency || SelectedPlacement != activePlacement || (EcoMode.IsChecked == true) != activeEco;
     private int SelectedFps => FrameRates[Math.Clamp(FrameRate.SelectedIndex, 0, FrameRates.Length - 1)];
@@ -177,6 +178,7 @@ public partial class MainWindow {
     {
         if (SetupSteps.ItemsSource != null && Equals(SetupSteps.Tag, SelectedMethod)) return;
         SetupSteps.Tag = SelectedMethod;
+        SetupApk.Visibility = IsUsb ? Visibility.Visible : Visibility.Collapsed;
         StepsTitle.Text = IsWifi ? "Wi-Fi setup · Experimental" : IsUsb ? "Connect with USB" : "Connect with ADB";
         SetupStep[] steps = SelectedMethod switch
         {
@@ -186,12 +188,12 @@ public partial class MainWindow {
                 new(3, "Start the display", "Choose this PC on Android and connect.")
             ],
             "adb" => [
-                new(1, "Enable USB debugging", "ADB is for developers. For everyday use, choose USB accessory instead."),
-                new(2, "Authorize this PC", "Use a data cable. Unlock Android and allow debugging only on a PC you trust."),
-                new(3, "Start the display", "Install the Android app from Settings, then select Connect.")
+                new(1, "Developer connection", "For everyday use, choose USB accessory and leave debugging off."),
+                new(2, "Authorize this PC", "Use ADB only with an authorized development device."),
+                new(3, "Start the display", "Open the APK on Android to install it, then select Connect.")
             ],
             _ => [
-                new(1, "Install the Android app", "In Settings, select Show Android APK. Copy the file to Android and open it to install."),
+                new(1, "Install the Android app", "Copy addiDisplay.apk to Android, open it and tap Install."),
                 new(2, "Plug in a data cable", "Unlock Android and connect it to this PC. USB debugging can stay off."),
                 new(3, "Allow the accessory", "If Android asks, open addiDisplay. Once connected, drag a window to your new screen.")
             ]
@@ -282,7 +284,7 @@ public partial class MainWindow {
         var mode = SelectedMode;
         string fallback = QuickPreset.SelectedItem switch
         {
-            "Gaming" when SelectedFps < 120 => " · fallback from 120 FPS",
+            "Gaming" or "Max" when SelectedFps < 120 => " · fallback from 120 FPS",
             "Balanced" when SelectedFps < 90 => " · fallback from 90 FPS",
             _ => ""
         };
@@ -291,6 +293,7 @@ public partial class MainWindow {
             "Gaming" => "Low latency",
             "Office" => "Eco mode",
             "Creative" => "High quality",
+            "Max" => "Maximum quality",
             "Balanced" => "Everyday use",
             _ => "Manual settings"
         };
@@ -310,24 +313,42 @@ public partial class MainWindow {
 
     private void PresetChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (refreshing || busy || QuickPreset.SelectedIndex <= 0) return;
+        if (refreshing || busy || QuickPreset.SelectedIndex < 0) return;
+        if (QuickPreset.SelectedIndex == 0)
+        {
+            SaveOfflineEdits();
+            UpdateButtons();
+            return;
+        }
         var preset = (string)QuickPreset.SelectedItem;
         var next = PresetOptions(Preferences(), preset);
         int ceiling = receiverMaxFps >= 60 ? receiverMaxFps : LastWorking?.Fps ?? 60;
-        var rejected = report?.Results.Where(r => !r.Stable && r.Mode.Resolution == next.Resolution)
-            .Select(r => r.Mode.Fps).ToArray() ?? [];
-        int fps = FrameRates.LastOrDefault(rate => rate <= next.Fps && rate <= ceiling && !rejected.Contains(rate), 60);
+        int rejected = RejectedRates() >> (next.Resolution == "half" ? 3 : 0);
+        int fps = FrameRates.LastOrDefault(rate => rate <= next.Fps && rate <= ceiling &&
+            (rejected & (1 << (rate / 30 - 2))) == 0, 60);
         ShowPreferences(next with { Fps = fps }, IsWifi);
         SaveOfflineEdits();
         UpdateButtons();
     }
 
+    private int RejectedRates()
+    {
+        int mask = 0;
+        foreach (var result in report?.Results ?? [])
+        {
+            if (result.Stable || result.Mode.Resolution is not ("native" or "half")) continue;
+            int index = Array.IndexOf(FrameRates, result.Mode.Fps);
+            if (index >= 0) mask |= 1 << (index + (result.Mode.Resolution == "half" ? 3 : 0));
+        }
+        return mask;
+    }
+
     private static DisplayPreferences PresetOptions(DisplayPreferences current, string preset) => current with
     {
         Preset = preset, Resolution = preset == "Gaming" ? "half" : "native",
-        Fps = preset switch { "Gaming" => 120, "Balanced" => 90, _ => 60 },
+        Fps = preset switch { "Gaming" or "Max" => 120, "Balanced" => 90, _ => 60 },
         Latency = preset == "Gaming" ? "fast" : "balanced", Eco = preset == "Office",
-        ImageSettings = current.ImageSettings! with { Mode = preset == "Creative" ? "high" : "auto" }
+        ImageSettings = current.ImageSettings! with { Mode = preset switch { "Creative" => "high", "Max" => "maximum", _ => "auto" } }
     };
 
     private void CancelEdits_Click(object sender, RoutedEventArgs e)

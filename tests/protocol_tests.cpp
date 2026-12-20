@@ -1,4 +1,5 @@
 #include "protocol.hpp"
+#include "display-controls.hpp"
 #include "stream_health.hpp"
 #include "touch-input.hpp"
 #include "modes.hpp"
@@ -93,6 +94,39 @@ int main() {
         check(defaults.streamingTarget("maximum",3200,2136,120,0)==120);
         check(addi::requestedPreset(512|(3<<10),true)==3);
         check(!addi::requestedPreset(512|(5<<10),true)&&!addi::requestedPreset(512|(3<<10),false));
+        check(addi::requestedPreset(addi::shared_controls_hello|512|(5<<10),true)==5);
+        check(!addi::requestedPreset(addi::shared_controls_hello|512|(6<<10),true));
+        addi::DisplayControls shared{0,0,false,"auto",120,40};
+        shared.select(1);
+        check(shared.eco&&shared.quality=="auto");
+        shared.select(3);
+        check(!shared.eco&&shared.timingId()==1);
+        shared.select(4);
+        check(!shared.eco&&shared.quality=="high");
+        shared.select(5);
+        check(shared.quality=="maximum"&&shared.timingId()==0);
+        check(shared.encode(120,4)==std::array<unsigned char,8>{5,4,0,120,40,90,120,90});
+        check(shared.encode(90,16)==std::array<unsigned char,8>{5,4,0,120,40,90,60,90});
+        shared.apply((70ull<<41)|(35ull<<48));
+        check(shared.preset==5&&shared.cap==70&&shared.manual==35);
+        shared.apply((4ull<<34)|(6ull<<37)|(1ull<<40)|(90ull<<41)|(36ull<<48));
+        check(!shared.preset&&shared.timing==addi::latency_adaptive&&shared.eco&&shared.quality=="custom"&&shared.cap==90&&shared.manual==36);
+        rejects([&]{shared.apply(7ull<<37);});
+        rejects([&]{shared.apply(6ull<<37);});
+        addi::TouchInput remote(91,1);
+        addi::Header request{addi::Type::capabilities,1,91,1,1};
+        for(unsigned char mode=0;mode<4;++mode){
+            check(remote.acceptMode(request,{&mode,1})==mode);
+            rejects([&]{remote.acceptMode(request,{&mode,1});});
+            ++request.sequence;
+        }
+        unsigned char value=4;
+        rejects([&]{remote.acceptMode(request,{&value,1});});
+        value=1;
+        request.session=90;
+        rejects([&]{remote.acceptMode(request,{&value,1});});
+        check(addi::staleUsbControl({addi::Type::capabilities,1,91}));
+        check(!addi::staleUsbControl({addi::Type::capabilities,2,91}));
         const addi::StreamQuality customQuality{35,32};
         check(customQuality.targetMbps(3200)==32);
         check(customQuality.targetMbps(1600)==26);
@@ -288,6 +322,21 @@ int main() {
         check(!addi::staleUsbControl({addi::Type::touch,85,7}));
         check(!addi::staleUsbControl({addi::Type::stats,105,7}));
         check(!addi::staleUsbControl({addi::Type::hello,48}));
+        addi::PointerPress pointer;
+        check(!pointer.needsDown(false,false)&&!pointer.pressed()); // Cancel before lift sends no mouse buttons.
+        check(pointer.needsDown(true,false)&&pointer.needsDown(false,true));
+        pointer.down();
+        check(pointer.pressed()&&!pointer.needsDown(true,true));
+        pointer.up();
+        check(!pointer.pressed());
+        addi::GestureGate muted;
+        check(!muted.accept(true,1,4)); // Off queued, previous injector still exists.
+        check(!muted.accept(false,1,4));
+        check(!muted.accept(true,4,4)); // Tap while off.
+        muted.switchOutput();
+        check(!muted.accept(false,9,9)); // Lift after re-enabling cannot click.
+        check(muted.accept(true,9,9));
+        check(!muted.accept(false,9,17)); // Rapid off/on, same method.
         addi::GestureGate gate;
         check(gate.accept(true));
         gate.switchOutput();

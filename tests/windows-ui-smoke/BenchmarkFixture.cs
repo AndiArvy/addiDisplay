@@ -109,6 +109,7 @@ internal static class BenchmarkFixture
         Call("ApplyDeviceSnapshot",new List<AndroidDevice>{new("mock","usb","Receiver"), new("other","usb","Phone")});
         Require(Get<ComboBox>("Devices").SelectedIndex == 0, "An explicit device must be honored.");
         Get<Expander>("ProfilePanel").IsExpanded = true;
+        Get<Expander>("BenchmarkPanel").IsExpanded = true;
         var dispatcher = new DispatcherFrame();
         Exception? failure = null;
         Environment.SetEnvironmentVariable(Variable,"1");
@@ -131,7 +132,31 @@ internal static class BenchmarkFixture
                     while (Get<TextBlock>("TouchState").Text != $"{command}/{host.Id}") await Task.Delay(25,timeout.Token);
                     Require(!host.HasExited && Get<Button>("BenchmarkButton").IsEnabled, "Touch changes must keep the same video session.");
                 }
+                foreach (int mode in new[] { 3, 2, 1, 0 })
+                {
+                    Call("ProcessLine", $"Touch mode: {mode}", false, host);
+                    Require(Get<System.Windows.Controls.Primitives.ToggleButton>("TouchQuick").IsChecked == ((mode & 1) != 0) &&
+                        Get<System.Windows.Controls.Primitives.ToggleButton>("NativeTouch").IsChecked == ((mode & 1) != 0) &&
+                        Get<ComboBox>("TouchMethod").SelectedIndex == mode / 2, "Remote touch state did not reach both switches.");
+                }
+                await Task.Delay(100, timeout.Token);
+                Require(Get<TextBlock>("TouchState").Text == $"0/{host.Id}", "Touch acknowledgments echoed into the pipe.");
                 Console.WriteLine("PASS: live Windows Touch, Pointer and Off through a single host pipe.");
+                Call("ProcessLine", "Controls: preset=5 quality=4 eco=0 timing=0 cap=100 manual=40", false, host);
+                Call("ProcessLine", "Connected: 2560x1600 @ 120 HEVC", false, host);
+                Require(Get<ComboBox>("QuickPreset").SelectedIndex == 5 && rate.SelectedIndex == 2 &&
+                    Get<ComboBox>("QualityMode").SelectedIndex == 4 && Get<Slider>("MaxBandwidth").Value == 100,
+                    "Android Max did not reach the dashboard.");
+                Call("ProcessLine", "Controls: preset=0 quality=3 eco=1 timing=3 cap=60 manual=35", false, host);
+                Call("ProcessLine", "Connected: 1280x800 @ 90 HEVC", false, host);
+                Require(Get<ComboBox>("QuickPreset").SelectedIndex == 0 && rate.SelectedIndex == 1 &&
+                    Get<ComboBox>("Resolution").SelectedIndex == 1 && Get<ComboBox>("QualityMode").SelectedIndex == 3 &&
+                    Get<CheckBox>("EcoMode").IsChecked == true && Get<ComboBox>("LatencyMethod").SelectedIndex == 3,
+                    "Android manual changes lost quality, Eco or timing.");
+                Call("ProcessLine", "Connected: 2560x1600 @ 60 HEVC", false, host);
+                Call("ProcessLine", "Display metrics: rendered_millifps=60000 bitrate_mbps=24", false, host);
+                Call("ProcessLine", "Presentation: latency=0 window_us=1000000 cause=ok p99_us=16000 render_roundtrip_us=45000 host_drops=0 android_drops=0 new_missed=0", false, host);
+                await Ready();
                 Click("BenchmarkButton");
                 Click("CancelBenchmark");
                 await Ready();
@@ -149,7 +174,13 @@ internal static class BenchmarkFixture
                 name.Text = "Desk";
                 Click("SaveNamed");
                 capture("benchmark", 1060, 1120, 1);
-                capture("benchmark-compact", 640, 1100, 1);
+                Require(!Get<Expander>("BenchmarkDetails").IsExpanded && Get<ItemsControl>("BenchmarkRows").Items.Count == 4,
+                    "Keep technical results below the recommendation.");
+                Get<Expander>("BenchmarkDetails").IsExpanded = true;
+                Get<ScrollViewer>("ContentScroll").ScrollToBottom();
+                capture("benchmark-compact", 640, 960, 1);
+                Get<ScrollViewer>("ContentScroll").ScrollToTop();
+                Get<Expander>("BenchmarkDetails").IsExpanded = false;
                 Click("ApplyBenchmark");
                 await Ready();
                 Require(rate.SelectedIndex == 1,"Apply should select 90 FPS.");

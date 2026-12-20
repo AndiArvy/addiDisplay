@@ -12,6 +12,8 @@ class PointerTouch final : public TouchOutput {
     HMONITOR monitor_;
     std::wstring displayName_;
     std::optional<unsigned> contact_;
+    POINT start_{};
+    PointerPress press_;
     Clock::time_point lastInput_{};
     std::mutex lock_;
     std::condition_variable_any changed_;
@@ -44,7 +46,10 @@ class PointerTouch final : public TouchOutput {
 
     void release() {
         if (!contact_) return;
-        inject(MOUSEEVENTF_LEFTUP);
+        if (press_.pressed()) {
+            inject(MOUSEEVENTF_LEFTUP);
+            press_.up();
+        }
         contact_.reset();
     }
 
@@ -83,13 +88,23 @@ public:
             const auto bounds = monitorBounds();
             const auto x = bounds.left + MulDiv(contact.x, bounds.right - bounds.left - 1, 65535);
             const auto y = bounds.top + MulDiv(contact.y, bounds.bottom - bounds.top - 1, 65535);
-            DWORD action = contact.phase == 1 ? MOUSEEVENTF_LEFTDOWN :
-                contact.phase == 3 ? MOUSEEVENTF_LEFTUP : 0;
-            inject(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK | action,
-                absoluteCoordinate(x, GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN)),
-                absoluteCoordinate(y, GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN)));
-            if (contact.phase == 1) contact_ = contact.id;
-            if (contact.phase == 3) contact_.reset();
+            if (!contact_) {
+                contact_ = contact.id;
+                start_ = {x,y};
+            }
+            auto move = [](POINT point, DWORD action) {
+                inject(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK | action,
+                    absoluteCoordinate(point.x, GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN)),
+                    absoluteCoordinate(point.y, GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN)));
+            };
+            bool dragging = std::abs(x-start_.x) >= GetSystemMetrics(SM_CXDRAG) ||
+                std::abs(y-start_.y) >= GetSystemMetrics(SM_CYDRAG);
+            if (press_.needsDown(contact.phase == 3, dragging)) {
+                move(start_, MOUSEEVENTF_LEFTDOWN);
+                press_.down();
+            }
+            if (press_.pressed() || contact.phase == 1) move({x,y}, 0);
+            if (contact.phase == 3) release();
             return;
         }
     }

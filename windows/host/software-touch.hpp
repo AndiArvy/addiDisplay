@@ -57,7 +57,7 @@ class SoftwareTouch final : public TouchOutput {
         inject(std::span(contacts).first(count));
     }
     void release(){
-        reportActive(POINTER_FLAG_UP);
+        reportActive(POINTER_FLAG_UP|POINTER_FLAG_CANCELED);
         active_={};
     }
     void updateBounds(){

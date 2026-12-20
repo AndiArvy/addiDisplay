@@ -64,6 +64,16 @@ internal class TouchSender(
         return true
     }
 
+    fun requestMode(mode: Int): Boolean {
+        require(mode in 0..3)
+        // A tap can still be queued after its UP cleared the contact list.
+        // Drop it and explicitly cancel any DOWN already written to the host.
+        contacts.clear()
+        waitingForDown = true
+        return enqueue(Message(4), false) &&
+            enqueue(Message(2, byteArrayOf(mode.toByte())), false)
+    }
+
     fun cancel() {
         val hadContacts = contacts.any()
         contacts.clear()
@@ -73,7 +83,7 @@ internal class TouchSender(
 
     private fun enqueue(message: Message, hasContacts: Boolean): Boolean = synchronized(lock) {
         if (stopped) return false
-        if (message.type == 4) queue.clear()
+        if (message.type == 4) queue.removeAll { it.type != 2 }
         if (message.move && queue.lastOrNull()?.move == true) queue.removeLast()
         if (queue.size >= 32) {
             queue.clear()

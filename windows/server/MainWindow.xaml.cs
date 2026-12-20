@@ -43,7 +43,7 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Methods = ["usb", "adb", "wifi"];
     private const int MinimumAndroidVersionCode = 9;
-    internal const int BundledAndroidVersionCode = 18;
+    internal const int BundledAndroidVersionCode = 19;
     internal const string BundledAndroidVersion = "0.8.0";
     private static readonly int[] FrameRates = [60, 90, 120];
     private static readonly ModeChoice[] AutoModes = [
@@ -141,7 +141,7 @@ public partial class MainWindow : Window
             }
             else if (!settings.SetupComplete && !args.Contains("--auto-start"))
             {
-                OpenConnectionGuide();
+                GuideMethod.SelectedIndex = Transport.SelectedIndex;
                 await RunGuideAsync();
             }
             watcher.Start();
@@ -308,7 +308,7 @@ public partial class MainWindow : Window
             return;
         }
         if (busy || paused || confirmingSetup || layoutDialog != null) return;
-        if (rendered && receiverBuild >= BundledAndroidVersionCode && Environment.TickCount64 - lastPositiveFeedback > 15000)
+        if (rendered && receiverBuild >= 18 && Environment.TickCount64 - lastPositiveFeedback > 15000)
             ScheduleRecovery("feedback-timeout");
         if (await CheckRecoveryAsync()) return;
         if (!IsHostRunning || restartHost)
@@ -564,6 +564,7 @@ public partial class MainWindow : Window
         activePreset = config.Preset;
         receiverBuild = 0;
         androidPreset = 0;
+        sessionControls = null;
         temporaryModesSupported = false;
         var mode = AutoModes.FirstOrDefault(m => m.Key == config.Resolution) ?? SelectedMode;
         int fps = config.Fps;
@@ -602,11 +603,19 @@ public partial class MainWindow : Window
         };
         List<string> args = ["--token", token, "--encoder", encoder, "--latency", latency,
             "--placement", config.Placement, "--live-touch", ..quality.Arguments()];
+        if (trial == null)
+        {
+            args.AddRange(["--quick-preset", Math.Max(0, Array.IndexOf(Presets, config.Preset)).ToString(),
+                "--rejected-rates", RejectedRates().ToString(), "--saved-cap", quality.MaxBandwidth.ToString(),
+                "--saved-manual", quality.Manual.ToString()]);
+            if (!IsUsb) args.AddRange(["--resolution", mode.Key, "--fps", fps.ToString()]);
+        }
         if (eco) args.Add("--eco");
         if (trial != null) args.Add("--test-pattern");
         if (IsUsb) args.AddRange(["--usb", "--usb-path", device!.Serial, "--resolution", mode.Key, "--fps", fps.ToString(), "--usb-auto"]);
         if (IsWifi) args.AddRange(["--port", "0", "--control"]);
         if (settings.NativeTouch) args.Add(settings.UsesPointer ? "--pointer-touch" : "--software-touch");
+        else if (settings.UsesPointer) args.Add("--pointer-default");
         foreach (var arg in args) info.ArgumentList.Add(arg);
 
         var ready = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -690,6 +699,25 @@ public partial class MainWindow : Window
                 if (line.StartsWith("Presentation: "))
                     BenchmarkProgress.Value = trial.Windows;
             }
+            return;
+        }
+        if (line.StartsWith("Touch mode: ") && int.TryParse(line[12..], out int modeId) && modeId is >= 0 and <= 3)
+        {
+            var confirmed = settings with { NativeTouch = (modeId & 1) != 0, TouchMethod = modeId >= 2 ? "pointer" : "windows" };
+            if (confirmed != settings)
+            {
+                settings = confirmed;
+                updatingTouch = true;
+                try { TouchMethod.SelectedIndex = settings.UsesPointer ? 1 : 0; }
+                finally { updatingTouch = false; }
+                SaveSettings();
+                UpdateButtons();
+            }
+            return;
+        }
+        if (line.StartsWith("Controls: "))
+        {
+            ReadSessionControls(line);
             return;
         }
         if (line.StartsWith("Touch: "))
@@ -862,9 +890,10 @@ public partial class MainWindow : Window
         if (installed) await RunConnectionAsync();
     }
 
+    private bool updatingTouch;
     private void NativeTouchChanged(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded || busy) return;
+        if (!IsLoaded || busy || updatingTouch) return;
         var next = settings with
         {
             NativeTouch = sender is ToggleButton toggle ? toggle.IsChecked == true : settings.NativeTouch,

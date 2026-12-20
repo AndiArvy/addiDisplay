@@ -24,9 +24,9 @@ public record BenchmarkResult(DisplayPreferences Mode, string Encoder, double Re
         { Length: > 0 } => char.ToUpperInvariant(key[0]) + key[1..],
         _ => "Unknown"
     };
-    internal string Label => $"{Title(Mode.Resolution)} {Mode.Fps} FPS · {Encoder} · {Title(Mode.Latency)} · {(Mode.ImageSettings?.Mode == "custom" ? $"{Mode.ImageSettings.Manual} Mbps" : Mode.ImageSettings?.Mode)} quality";
-    internal string Description => $"{Label} · {Rejection ?? "stable"}\n" +
-        $"{Rendered:F1} FPS · worst p99 {P99Ms:F1} ms · round trip {RoundTripMs:F1} ms · {Drops:F0} drops · {Missed:F0} long intervals";
+    internal string ModeLabel => $"{Title(Mode.Resolution)} {Mode.Fps} FPS";
+    internal string SettingsLabel => $"{Encoder} · {Title(Mode.Latency)} · " +
+        (Mode.ImageSettings?.Mode == "custom" ? $"{Mode.ImageSettings.Manual} Mbps" : $"{Title(Mode.ImageSettings?.Mode ?? "auto")} quality");
 }
 
 public record BenchmarkReport(DateTimeOffset Time, BenchmarkResult[] Results)

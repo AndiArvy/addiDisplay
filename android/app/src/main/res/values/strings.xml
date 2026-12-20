@@ -10,4 +10,5 @@
     <string name="display_session">Connected via %1$s\n%2$d × %3$d · %4$d FPS target</string>
     <string name="display_details">Connection method · %1$s\n%2$s\n%3$s</string>
     <string name="slider_value">%1$d%2$s</string>
+    <string name="display_session_controls">%1$s\n%2$s quality · %3$s%4$s</string>
 </resources>

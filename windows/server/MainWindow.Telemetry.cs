@@ -8,6 +8,7 @@ namespace AddiDisplay.Server;
 
 public partial class MainWindow
 {
+    private sealed record ReportMetric(string Label, string Value);
     private long telemetryStart = Stopwatch.GetTimestamp();
     private double? telemetryClockOffset;
     private long? lastRenderedSample;
@@ -35,8 +36,11 @@ public partial class MainWindow
         EncodeLatency.Text = DisplayMetric(encode, "F1");
         VideoMbps.Text = DisplayMetric(bandwidth, "F1");
         string Metric(string key, string format = "F1") => DisplayMetric(ReadMetric(line, key), format);
-        PipelineStats.Text = $"Send {Metric("send_ms=")} ms   ·   Copy {Metric("copy_ms=")} ms\n" +
-            $"Repeated {Metric("repeated_fps=")} FPS   ·   Host drops {Metric("dropped_raw=", "F0")}";
+        PipelineStats.ItemsSource = new ReportMetric[] {
+            new("Send / copy", $"{Metric("send_ms=")} / {Metric("copy_ms=")} ms"),
+            new("Repeated frames", $"{Metric("repeated_fps=")} FPS"),
+            new("PC drops", Metric("dropped_raw=", "F0"))
+        };
         FpsGraph.Append(time, sent);
         LatencyGraph.Append(time, encode);
         BandwidthGraph.Append(time, bandwidth);
@@ -50,12 +54,19 @@ public partial class MainWindow
         int preset = (int)(ReadMetric(line, "latency=") ?? -1);
         if (preset < 0 || preset >= LatencyOptions.Length) return;
         string Milliseconds(string key) => ReadMetric(line, key) is double us && us > 0 ? (us / 1000).ToString("F1") : "—";
-        PresentationStats.Text = $"{LatencyOptions[preset].Label}   ·   Lead {Milliseconds("lead_us=")} ms\n" +
-            $"Frame p95 / p99   {Milliseconds("p95_us=")} / {Milliseconds("p99_us=")} ms\n" +
-            $"Android drops {DisplayMetric(ReadMetric(line, "drops="), "F0")}\n" +
-            $"Render round trip {Milliseconds("render_roundtrip_us=")} ms";
+        PresentationStats.Text = LatencyOptions[preset].Label;
+        var timing = new List<ReportMetric> {
+            new("Render round trip", $"{Milliseconds("render_roundtrip_us=")} ms"),
+            new("Android drops", DisplayMetric(ReadMetric(line, "drops="), "F0"))
+        };
+        var frames = new List<ReportMetric> {
+            new("Scheduling lead", $"{Milliseconds("lead_us=")} ms"),
+            new("Frame p95 / p99", $"{Milliseconds("p95_us=")} / {Milliseconds("p99_us=")} ms")
+        };
         if (ReadMetric(line, "window_us=") is not > 0)
         {
+            TimingRows.ItemsSource = timing;
+            FrameRows.ItemsSource = frames;
             StreamAdvice.Text = "Update the receiver for stage diagnostics and benchmarking.";
             return;
         }
@@ -83,16 +94,19 @@ public partial class MainWindow
         lastRenderRate = null;
         string Number(string key) => DisplayMetric(ReadMetric(line, key), "F0");
         string Scaled(string key) => DisplayMetric(ReadMetric(line, key) / 1000, "F1");
-        PresentationStats.Text +=
-            $"\nFirst render {Milliseconds("first_render_us=")} ms   ·   Decoder setup {Milliseconds("decoder_start_us=")} ms\n" +
-            $"\n{ConnectionMethodLabel}   ·   {finding}\n" +
-            $"Fresh / sent {Scaled("fresh_millifps=")} / {Scaled("sent_millifps=")} FPS\n" +
-            $"GPU copy mean / peak {Scaled("copy_us=")} / {Scaled("peak_copy_us=")} ms\n" +
-            $"Peak encode / send {Scaled("peak_encode_us=")} / {Scaled("peak_send_us=")} ms\n" +
-            $"Arrival lag {Number("arrival_ms=")} ms   ·   Peak gap {Scaled("max_gap_us=")} ms\n" +
-            $"Decoder queue {Number("queue_frames=")} frames   ·   Age {Scaled("queue_age_us=")} ms\n" +
-            $"Decode to render {Milliseconds("decode_to_render_us=")} ms   ·   Long intervals {Number("new_missed=")}\n" +
-            $"New drops   PC {Number("host_drops=")}   ·   Android {Number("android_drops=")}";
+        PresentationStats.Text = $"{finding} · {LatencyOptions[preset].Label}";
+        timing.Add(new("Longest gap", $"{Scaled("max_gap_us=")} ms"));
+        timing.Add(new("Long intervals", Number("new_missed=")));
+        timing.Add(new("New drops", $"PC {Number("host_drops=")} · Android {Number("android_drops=")}"));
+        frames.Add(new("First render / decoder setup", $"{Milliseconds("first_render_us=")} / {Milliseconds("decoder_start_us=")} ms"));
+        frames.Add(new("Fresh / sent", $"{Scaled("fresh_millifps=")} / {Scaled("sent_millifps=")} FPS"));
+        frames.Add(new("GPU copy mean / peak", $"{Scaled("copy_us=")} / {Scaled("peak_copy_us=")} ms"));
+        frames.Add(new("Peak encode / send", $"{Scaled("peak_encode_us=")} / {Scaled("peak_send_us=")} ms"));
+        frames.Add(new("Arrival lag", $"{Number("arrival_ms=")} ms"));
+        frames.Add(new("Decoder queue", $"{Number("queue_frames=")} frames · {Scaled("queue_age_us=")} ms"));
+        frames.Add(new("Decode to render", $"{Milliseconds("decode_to_render_us=")} ms"));
+        TimingRows.ItemsSource = timing;
+        FrameRows.ItemsSource = frames;
     }
 
     private void UpdateSessionReport(string line, string? cause)
@@ -111,10 +125,16 @@ public partial class MainWindow
         totalDrops += ReadMetric(line, "host_drops=").GetValueOrDefault() + ReadMetric(line, "android_drops=").GetValueOrDefault();
         SessionSummary.Visibility = System.Windows.Visibility.Visible;
         SessionSummary.Header = "Session report";
-        SessionSummaryText.Text = $"{ConnectionMethodLabel} · {streamingSize} · target {activeFps} FPS\n" +
-            $"{++activeWindows} active reports · {activeSeconds:F1} s sampled\n" +
-            $"Average fresh / rendered · {freshFrames / activeSeconds:F1} / {renderedFrames / activeSeconds:F1} FPS\n" +
-            $"Longest gap {peakGap:F1} ms · {longIntervals:F0} long intervals · {totalDrops:F0} drops";
+        ++activeWindows;
+        SessionSummaryText.Text = $"{renderedFrames / activeSeconds:F1} FPS rendered · {totalDrops:F0} drops";
+        string mode = streamingSize == null ? ConnectionMethodLabel : $"{ConnectionMethodLabel} · {streamingSize}";
+        SessionMode.Text = $"{mode} · {activeFps} FPS target";
+        SessionRows.ItemsSource = new ReportMetric[] {
+            new("Active sample", $"{activeSeconds:F1} s"),
+            new("Average fresh frames", $"{freshFrames / activeSeconds:F1} FPS"),
+            new("Longest gap", $"{peakGap:F1} ms"),
+            new("Long intervals", $"{longIntervals:F0}")
+        };
     }
 
     internal static double? ReadMetric(string line, string key)
@@ -143,7 +163,7 @@ public partial class MainWindow
     private void ClearStreamMetrics()
     {
         ActualFps.Text = CapturedFps.Text = "—";
-        PipelineStats.Text = "";
+        PipelineStats.ItemsSource = null;
         UpdateRenderedFps(null);
         TargetFps.Text = "Target — FPS";
         EncodeLatency.Text = VideoMbps.Text = "—";
@@ -170,6 +190,7 @@ public partial class MainWindow
         lastRenderedSample = fps.HasValue ? Environment.TickCount64 : null;
         if (!fps.HasValue)
         {
+            TimingRows.ItemsSource = FrameRows.ItemsSource = null;
             pipelineAvailable = false;
             PresentationStats.Text = StreamAdvice.Text = "";
         }

@@ -146,17 +146,20 @@ public:
     struct Report : addi::WifiFeedback { std::chrono::steady_clock::time_point received; };
     std::atomic<bool> stopped=false;
     std::atomic<bool> ready=false;
+    std::atomic<bool> touchFailed=false;
 private:
     Channel& channel_;
     std::mutex touchMutex_;
     std::unique_ptr<addi::TouchOutput> device_;
     addi::GestureGate gesture_;
+    unsigned installedMode_=0;
     std::mutex feedbackMutex_;
     std::optional<Report> feedback_;
     std::thread worker_;
 public:
-    SessionControl(Channel& channel,std::uint64_t session,bool touchNegotiated,bool feedback,bool extended,bool render,bool pipeline):
-        channel_(channel),worker_([this,session,feedback,extended,render,pipeline,touchNegotiated]() {
+    SessionControl(Channel& channel,std::uint64_t session,bool touchNegotiated,bool feedback,bool extended,bool render,bool pipeline,
+        std::atomic<unsigned>& liveMode,bool remoteControl):
+        channel_(channel),worker_([this,session,feedback,extended,render,pipeline,touchNegotiated,&liveMode,remoteControl]() {
         addi::TouchInput input(session,1);
         std::uint32_t previousFeedback=0;
         std::chrono::steady_clock::time_point lastFeedback{};
@@ -190,16 +193,22 @@ public:
                 std::array<unsigned char,addi::max_touch_payload> bytes{};
                 auto payload=std::span(bytes).first(header.payload_size);
                 channel_.receive(payload);
+                if(remoteControl&&header.type==addi::Type::capabilities){
+                    auto mode=input.acceptMode(header,payload);
+                    auto previous=liveMode.load();
+                    while(!liveMode.compare_exchange_weak(previous,((previous&~3u)+4u)|mode)){}
+                    continue;
+                }
                 auto frame=input.accept(header,payload);
                 std::lock_guard lock(touchMutex_);
-                if(!gesture_.accept(input.any())||!device_)continue;
+                if(!gesture_.accept(input.any(),installedMode_,liveMode.load())||!device_)continue;
                 try{
                     if(header.type==addi::Type::touch)device_->submit(frame);
                     if(header.type==addi::Type::cancel)device_->cancel();
                     if(header.type==addi::Type::heartbeat&&input.any())device_->heartbeat();
                 }catch(const std::exception& error){
                     std::cout<<"Touch: "<<error.what()<<std::endl;
-                    // Keep video running. Discard the remainder of this session's input.
+                    touchFailed=true;
                     device_.reset();
                 }
             }
@@ -209,12 +218,13 @@ public:
         setTouch(nullptr);
         stopped=true;
     }){}
-    void setTouch(std::unique_ptr<addi::TouchOutput> next){
+    void setTouch(std::unique_ptr<addi::TouchOutput> next,unsigned revision=0){
         std::lock_guard lock(touchMutex_);
         // Destroy the previous injector (including its watchdog and held
         // contacts) before accepting another gesture on the new output.
         device_.reset();
         gesture_.switchOutput();
+        installedMode_=revision;
         device_=std::move(next);
     }
     std::optional<Report> takeFeedback(){

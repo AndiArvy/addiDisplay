@@ -20,9 +20,11 @@ constexpr std::uint32_t pipeline_feedback = 128;
 constexpr std::uint32_t temporary_mode = 256;
 constexpr std::uint32_t quick_presets = 512, live_touch_config = 1024;
 constexpr std::uint64_t live_touch_hello = 1ull << 32;
+constexpr std::uint64_t shared_controls_hello = 1ull << 33;
+constexpr std::uint32_t shared_controls_config = 1u << 11;
 inline unsigned requestedPreset(std::uint64_t hello,bool enabled){
     const unsigned id=(hello>>10)&7;
-    return enabled && (hello&quick_presets) && id<=4?id:0;
+    return enabled && (hello&quick_presets) && id<=((hello&shared_controls_hello)?5u:4u)?id:0;
 }
 inline std::uint32_t timingFeatures(std::uint64_t hello, std::uint32_t preset) {
     if (!(hello & stream_metrics)) return 0;
@@ -71,7 +73,8 @@ inline bool staleUsbControl(const Header& h) {
     if(h.type==Type::stop)return !h.payload_size;
     if(!h.session)return false;
     switch(h.type){
-        case Type::capabilities: case Type::cancel: case Type::heartbeat:return !h.payload_size;
+        case Type::capabilities:return h.payload_size<=1;
+        case Type::cancel: case Type::heartbeat:return !h.payload_size;
         case Type::touch:return h.payload_size<=max_touch_payload;
         case Type::stats:return h.payload_size==12||h.payload_size==32||h.payload_size==44||h.payload_size==104;
         default:return false;

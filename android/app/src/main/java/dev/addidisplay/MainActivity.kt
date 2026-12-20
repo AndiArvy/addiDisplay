@@ -51,13 +51,16 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private var retryNeeded = false
     private var presetToken: String? = null
     private var requestedPreset = 0
+    private var requestedControls = 0L
+    private var offlineTiming = false
     private var activeToken: String? = null
     internal val supportedRate get() = StreamProfile.rates.lastOrNull { rate ->
         display?.supportedModes?.any { it.refreshRate >= rate - 1f } == true
     } ?: 60
 
-    internal fun applyQuickPreset(id: Int, divisor: Int, fps: Int) {
-        if (!connected || !nativeUsb || activeToken == null) return
+    internal fun applyQuickPreset(id: Int, divisor: Int, fps: Int, active: DisplayControls?) {
+        if (!connected || activeToken == null) return
+        requestedControls = active?.bitrateSettings() ?: 0L
         requestedPreset = id
         presetToken = activeToken
         applyDisplaySelection(divisor, fps, true, quick = true)
@@ -211,9 +214,18 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     internal fun cancelRemoteTouch() { client?.cancelTouch() }
 
-    internal fun applyDisplaySelection(divisor: Int, fps: Int, timingChanged: Boolean, quick: Boolean = false) {
-        if (!quick) presetToken = null
-        if (connecting || (!timingChanged && profile.divisor == divisor && profile.fps == fps)) return
+    internal fun requestTouch(mode: Int) = connected && client?.requestTouch(mode) == true
+
+    internal fun applyDisplaySelection(divisor: Int, fps: Int, timingChanged: Boolean, quick: Boolean = false,
+                                       controls: DisplayControls? = null) {
+        if (connecting || (!timingChanged && controls == null && profile.divisor == divisor && profile.fps == fps)) return
+        if (!quick) {
+            requestedPreset = 0
+            presetToken = if (connected) activeToken else null
+            offlineTiming = !connected && timingChanged
+            val timing = screen.latencyOverride ?: controls?.timing?.takeUnless { timingChanged }
+            requestedControls = (controls?.customRequest() ?: 0L) or (((timing?.ordinal ?: -1) + 1L) shl 34)
+        }
         decoderRecovery.reset()
         val wasConnected = connected
         profile = profile.copy(divisor = divisor, fps = fps)
@@ -315,6 +327,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val latencyOverride = screen.latencyOverride
         val preset = requestedPreset
         val owner = presetToken
+        val edits = requestedControls
+        val useOfflineTiming = offlineTiming
         val rate = supportedRate
         val surface = surfaceView.holder.surface
         val reconnectCount = wifiFailures
@@ -383,14 +397,20 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                         }
                     } }, if (quick == 0) latencyOverride else null, link, appContext = applicationContext,
                     quickPreset = quick, supportedRate = rate,
-                    onControls = { touch, presets -> onRequest(request) { screen.enableControls(touch, presets && nativeUsb) } },
+                    displayRequest = if (sessionToken == owner || useOfflineTiming) edits else 0L,
+                    onDisplay = { controls -> onRequest(request) { screen.syncDisplay(controls) } },
+                    onControls = { mode, shared, presets ->
+                        onRequest(request) { screen.enableControls(mode, shared, presets) }
+                    },
                     onDecoderPreparing = { onRequest(request) {
                         if (displayRequest == null) present(ConnectionPhase.INITIALIZING, "Starting the hardware HEVC decoder.")
                     } }, onModeFailure = { reason, retry -> onRequest(request) { modeFailure(reason, retry) } })
                 runOnUiThread {
                     if (!isDestroyed && generation.get() == request) {
                         activeToken = sessionToken
-                        if (quick == 0) presetToken = null
+                        if (useOfflineTiming) presetToken = sessionToken
+                        offlineTiming = false
+                        if (presetToken != sessionToken) presetToken = null
                         updateNegotiatedProfile(chosen)
                         decoderRecovery.beginSession()
                         client = connection

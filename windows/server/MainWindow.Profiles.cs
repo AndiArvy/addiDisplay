@@ -134,8 +134,8 @@ public partial class MainWindow
         ProfileName.IsEnabled = SaveNamed.IsEnabled = !busy;
         LoadNamed.IsEnabled = RemoveNamed.IsEnabled = !busy && ProfileName.Items.Count > 0;
         ProfileHint.Text = automaticKey != null
-            ? $"Settings and results follow this {ConnectionMethodLabel} device. Type a name to save an additional copy."
-            : $"Type a name to save settings and results for {ConnectionMethodLabel}. Load by name when switching devices.";
+            ? $"Saved automatically for this {ConnectionMethodLabel} device."
+            : $"Name your {ConnectionMethodLabel} settings to reuse them later.";
         BenchmarkHelp.Visibility = ready || testing ? Visibility.Collapsed : Visibility.Visible;
         BenchmarkHelp.Text =
             IsHostRunning && HasChanges ? "Apply pending display changes before testing." :

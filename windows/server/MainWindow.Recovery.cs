@@ -27,15 +27,43 @@ public partial class MainWindow
         SaveSettings();
     }
 
+    private DisplayPreferences? sessionControls;
+
+    private void ReadSessionControls(string line)
+    {
+        sessionControls = null;
+        int Field(string name) => (int)(ReadMetric(line, name + "=") ?? -1);
+        int preset = Field("preset"), timing = Field("timing"), quality = Field("quality");
+        int cap = Field("cap"), manual = Field("manual"), eco = Field("eco");
+        if ((uint)preset >= Presets.Length || (uint)timing >= LatencyOptions.Length ||
+            (uint)quality >= StreamQuality.Modes.Length || cap is < 3 or > 120 ||
+            manual is < 3 or > 120 || eco is < 0 or > 1) return;
+        var current = launched ?? ActivePreferences();
+        sessionControls = current with {
+            Preset = Presets[preset], Latency = LatencyOptions[timing].Key, Eco = eco == 1,
+            ImageSettings = current.ImageSettings! with {
+                Mode = StreamQuality.Modes[quality], MaxBandwidth = cap, Manual = manual
+            }
+        };
+    }
+
     private void ResolveSession(ModeChoice? mode, int width, int height, int fps, bool pending)
     {
         var next = launched ?? ActivePreferences();
-        if (androidPreset > 0 && androidPreset < Presets.Length)
-            next = PresetOptions(next, Presets[androidPreset]);
-        if ((mode != null && mode.Key != next.Resolution) || (fps != next.Fps && androidPreset == 0))
-            next = next with { Preset = "Custom" };
-        if (androidPreset != 0 && launched?.ImageSettings?.Mode == "custom")
-            next = next with { ImageSettings = next.ImageSettings! with { MaxBandwidth = StreamQuality.MaxBandwidthLimit } };
+        if (sessionControls != null)
+        {
+            next = sessionControls;
+            sessionControls = null;
+        }
+        else
+        {
+            if (androidPreset > 0 && androidPreset < Presets.Length)
+                next = PresetOptions(next, Presets[androidPreset]);
+            if ((mode != null && mode.Key != next.Resolution) || (fps != next.Fps && androidPreset == 0))
+                next = next with { Preset = "Custom" };
+            if (androidPreset != 0 && launched?.ImageSettings?.Mode == "custom")
+                next = next with { ImageSettings = next.ImageSettings! with { MaxBandwidth = StreamQuality.MaxBandwidthLimit } };
+        }
         activePreset = next.Preset;
         activeLatency = next.Latency;
         activeEco = next.Eco;

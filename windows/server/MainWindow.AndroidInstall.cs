@@ -56,7 +56,7 @@ public partial class MainWindow
                     ? "Unlock Android and approve the USB debugging prompt, then try again."
                     : devices.Any(device => device.State == "offline")
                         ? "ADB reports the device offline. Reconnect the USB cable and try again."
-                        : "Connect Android with a USB data cable and enable USB debugging, then try again.");
+                        : "No authorized ADB device. Choose Show Android APK to install manually.");
                 return;
             }
             if (AndroidInstallRequiresDisconnect)

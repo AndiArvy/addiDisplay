@@ -19,11 +19,27 @@ public partial class MainWindow
         report = value;
         BenchmarkButton.Content = value == null ? "Run benchmark" : "Retest";
         BenchmarkSummary.Text = value == null ? "" : value.Best is { } best
-            ? $"Recommended · {best.Label}"
-            : "No mode met the stability threshold. Keep your settings and retest.";
+            ? $"Recommended · {best.ModeLabel}"
+            : "Keep your current settings. No stable mode found.";
         BenchmarkDetails.Visibility = BenchmarkSummary.Visibility = value == null ? Visibility.Collapsed : Visibility.Visible;
-        BenchmarkDetails.Text = value == null ? "" : $"Motion test · {value.Time.LocalDateTime:g}\n" +
-            string.Join("\n\n", value.Results.Select(r => r.Description));
+        BenchmarkDetails.IsExpanded = false;
+        BenchmarkFailures.Text = "";
+        BenchmarkTime.Text = value == null ? "" : $"Tested {value.Time.LocalDateTime:g}";
+        BenchmarkRows.ItemsSource = value?.Results.OrderByDescending(r => r == value.Best).Select(r => new {
+            Mode = r.ModeLabel, Rate = $"{r.Rendered:F1} FPS rendered",
+            Verdict = r.Rejection switch {
+                null => "Stable",
+                "below 95% of target" => "Below target",
+                "p99 over two frames" => "Uneven timing",
+                _ => "Too many dropped or late frames"
+            },
+            Details = new ReportMetric[] {
+                new("Settings", r.SettingsLabel),
+                new("Worst p99", $"{r.P99Ms:F1} ms"),
+                new("Render round trip", $"{r.RoundTripMs:F1} ms"),
+                new("Drops / long intervals", $"{r.Drops:F0} / {r.Missed:F0}")
+            }
+        }).ToArray();
     }
 
     private void CancelBenchmark_Click(object sender, RoutedEventArgs e) => benchmarkCancellation?.Cancel();
@@ -106,7 +122,12 @@ public partial class MainWindow
                 else BenchmarkStatus.Text += " Save a named profile to keep these results.";
             }
             else BenchmarkStatus.Text = "Not enough complete modes to compare. Previous results are unchanged.";
-            if (failures.Count > 0) BenchmarkStatus.Text += "\n" + string.Join("\n", failures);
+            if (failures.Count > 0)
+            {
+                BenchmarkStatus.Text += $" Incomplete tests: {failures.Count}.";
+                BenchmarkFailures.Text = string.Join("\n", failures);
+                BenchmarkDetails.Visibility = Visibility.Visible;
+            }
         }
         catch (OperationCanceledException)
         {

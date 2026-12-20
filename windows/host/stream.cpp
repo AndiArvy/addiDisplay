@@ -11,7 +11,7 @@
 #include "software-touch.hpp"
 #include "pointer-touch.hpp"
 #include "../common/protocol.hpp"
-#include "../common/modes.hpp"
+#include "../common/display-controls.hpp"
 #include <dxgi1_4.h>
 #include <chrono>
 #include <thread>
@@ -104,7 +104,8 @@ int main(int argc,char** argv){
         bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false,pointerTouch=false,softwareTouch=false,touchStatus=false,encoderCheck=false,displayStatus=false;
         int seconds=0,targetFps=120,port=27183;
         unsigned manual=0,qualityPercent=0,maxBandwidth=0,latency=0;
-        bool eco=false,liveTouch=false;
+        bool eco=false,liveTouch=false,pointerDefault=false,sharedControls=false;
+        unsigned selectedPreset=0,rejectedRates=0,savedCap=120,savedManual=40;
         for(int i=1;i<argc;++i){std::string a=argv[i];
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
@@ -122,6 +123,14 @@ int main(int argc,char** argv){
             else if(a=="--quality"&&i+1<argc)quality=argv[++i];
             else if(a=="--live-touch")liveTouch=true;
             else if(a=="--eco")eco=true;
+            else if(a=="--pointer-default")pointerDefault=true;
+            else if(a=="--quick-preset"&&i+1<argc){
+                selectedPreset=parseQualityOption(argv[++i],0,5,a);
+                sharedControls=true;
+            }
+            else if(a=="--rejected-rates"&&i+1<argc)rejectedRates=parseQualityOption(argv[++i],0,63,a);
+            else if(a=="--saved-manual"&&i+1<argc)savedManual=parseQualityOption(argv[++i],3,120,a);
+            else if(a=="--saved-cap"&&i+1<argc)savedCap=parseQualityOption(argv[++i],3,120,a);
             else if(a=="--latency"&&i+1<argc){
                 std::string mode=argv[++i];
                 if(mode=="fast")latency=addi::latency_fast;
@@ -215,7 +224,8 @@ int main(int argc,char** argv){
         // A private pipe inherited only from the owning controller. EOF
         // also retires the virtual display if the controller exits unexpectedly.
         // Include a revision so rapid Off/On still retires a held gesture.
-        std::atomic<unsigned> touchMode=softwareTouch?'W':pointerTouch?'P':'0';
+        // Bit 0 enables injection. Bit 1 remembers Pointer even while disabled.
+        std::atomic<unsigned> touchMode=softwareTouch?1u:pointerTouch?3u:pointerDefault?2u:0u;
         std::jthread stopWatcher([stopEvent,liveTouch,&touchMode](std::stop_token stop){
             while(!stop.stop_requested()&&!stopping){
                 if(liveTouch){
@@ -225,10 +235,14 @@ int main(int argc,char** argv){
                     if(available){
                         char command=0;
                         if(!ReadFile(pipe,&command,1,&read,nullptr)||read!=1){stopping=true;break;}
-                        if(command=='0'||command=='W'||command=='P')touchMode=((touchMode.load()&~255u)+256u)|static_cast<unsigned>(command);
+                        if(command=='0'||command=='W'||command=='P'){
+                            auto old=touchMode.load();
+                            while(!touchMode.compare_exchange_weak(old,((old&~3u)+4u)|
+                                (command=='0'?(old&2u):command=='P'?3u:1u))){}
+                        }
                     }
                 }
-                if(WaitForSingleObject(stopEvent,liveTouch?25:200)==WAIT_OBJECT_0){stopping=true;break;}
+                if(WaitForSingleObject(stopEvent,liveTouch?5:200)==WAIT_OBJECT_0){stopping=true;break;}
             }
             CloseHandle(stopEvent);
         });
@@ -307,18 +321,32 @@ int main(int argc,char** argv){
                     if(setsockopt(client.socket,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<const char*>(&idleTimeout),sizeof(idleTimeout)))
                         throw std::runtime_error("Cannot clear authenticated TCP control idle timeout");
                 }
-                const bool quick=directUsb&&!pattern&&(hello.timestamp_us&addi::quick_presets);
+                const bool sync=sharedControls&&!pattern&&(hello.timestamp_us&addi::shared_controls_hello);
+                const bool quick=(directUsb||sync)&&!pattern&&(hello.timestamp_us&addi::quick_presets);
                 const auto preset=addi::requestedPreset(hello.timestamp_us,quick);
-                const auto sessionQuality=preset?(preset==4?"high":"auto"):streaming;
-                const auto sessionLatency=preset?(preset==3?addi::latency_fast:0u):latency;
-                const bool sessionEco=preset?preset==1:eco;
+                unsigned initialDivisor=resolution=="native"?1:resolution=="half"?2:4;
+                bool changed=requested.divisor!=initialDivisor||requested.fps!=static_cast<unsigned>(targetFps);
+                addi::DisplayControls display{changed?0u:selectedPreset,latency,eco,streaming,
+                    manual?savedCap:imageSettings.bandwidth,manual?manual:savedManual};
+                if(preset)display.select(preset);
+                if(sync)display.apply(hello.timestamp_us);
+                auto sessionSettings=imageSettings;
+                sessionSettings.bandwidth=display.cap;
+                if(sync&&display.quality=="legacy"){
+                    display.manual=sessionSettings.targetMbps(requested.width);
+                    display.quality="custom";
+                }
+                const auto sessionQuality=display.quality;
+                const auto sessionLatency=display.timing;
+                const bool sessionEco=display.eco;
+                const auto controls=display.encode(((hello.timestamp_us>>13)&7)*30,rejectedRates);
                 std::cout<<"Device: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight
                     <<" temporary_modes="<<((hello.timestamp_us&addi::temporary_mode)?1:0)
                     <<" max_fps="<<((hello.timestamp_us>>13)&7)*30<<" quick="<<preset
                     <<" android_build="<<((hello.timestamp_us>>16)&65535)<<std::endl;
                 UINT width=requested.width,height=requested.height,fps=requested.fps;
                 if(!pattern)addi::configureDriver(requested.nativeWidth,requested.nativeHeight);
-                const auto targetMbps=imageSettings.streamingTarget(sessionQuality,width,height,fps,manual);
+                const auto targetMbps=sessionSettings.streamingTarget(sessionQuality,width,height,fps,display.manual);
                 addi::StreamEncoder encoder(width,height,fps,targetMbps*1000000u,controlledTcp,preferredEncoder);
                 auto& device=encoder.device;
                 auto& context=encoder.context;
@@ -336,19 +364,20 @@ int main(int argc,char** argv){
                 const bool notifyTouch=touchEnabled&&liveTouch&&(hello.timestamp_us&addi::live_touch_hello);
                 if(touchRequested&&!touchEnabled)std::cout<<"Touch: Update the Android receiver for touch input."<<std::endl;
                 const bool feedbackEnabled=controlledTcp&&!directUsb&&(hello.timestamp_us&addi::wifi_feedback);
-                const auto features=(notifyTouch?addi::live_touch_config:0u)|(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0)|
+                const auto features=(sync?addi::shared_controls_config:0u)|(notifyTouch?addi::live_touch_config:0u)|(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0)|
                     (pattern && (hello.timestamp_us&addi::temporary_mode)?addi::temporary_mode:0)|
                     (quick?addi::quick_presets:0)|addi::timingFeatures(hello.timestamp_us,sessionLatency);
                 const bool pipeline=(features&addi::pipeline_feedback)!=0;
-                auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(features?4:0));
+                auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(features?4:0)+(sync?controls.size():0));
                 addi::put(config,0,1,4);addi::put(config,4,width,4);addi::put(config,8,height,4);addi::put(config,12,fps,4);addi::put(config,16,csd.size(),4);
                 std::copy(csd.begin(),csd.end(),config.begin()+20);
                 if(features)addi::put(config,20+csd.size(),features,4);
+                if(sync)std::copy(controls.begin(),controls.end(),config.end()-controls.size());
                 UINT64 session=GetTickCount64();UINT sequence=1;
                 std::unique_ptr<SessionControl> control;
                 if(directUsb||controlledTcp||touchEnabled||metrics)
                     control=std::make_unique<SessionControl>(client,session,touchEnabled,feedbackEnabled||metrics,metrics,
-                        (features&addi::render_feedback)!=0,pipeline);
+                        (features&addi::render_feedback)!=0,pipeline,touchMode,sync&&notifyTouch);
                 sendPacket(client,addi::Type::config,config,session,sequence++,0);
                 const auto configured=Clock::now();
                 // Older receivers start immediately. A pipeline-capable receiver signals
@@ -360,25 +389,36 @@ int main(int argc,char** argv){
                     if(control->stopped)throw std::runtime_error("Receiver stopped during decoder setup");
                 }
                 const auto decoderWait=Clock::now()-configured;
-                auto enabled=std::make_shared<std::atomic<bool>>(false);
-                unsigned applied=0;
+                auto touchState=std::make_shared<std::atomic<unsigned>>(0);
+                unsigned applied=~0u;
                 auto updateTouch=[&]{
+                    if(!touchEnabled)return;
+                    if(control->touchFailed.exchange(false)){
+                        auto old=applied;
+                        touchMode.compare_exchange_strong(old,(applied+4u)&~1u);
+                    }
                     const unsigned revision=touchMode.load();
-                    if(!touchEnabled||revision==applied)return;
+                    if(revision==applied)return;
                     applied=revision;
-                    const auto mode=static_cast<char>(revision&255u);
+                    auto mode=revision&3u;
                     control->setTouch(nullptr);
                     try{
-                        if(mode=='W')control->setTouch(std::make_unique<addi::SoftwareTouch>(currentMonitor(detach.name),detach.name));
-                        if(mode=='P')control->setTouch(std::make_unique<addi::PointerTouch>(currentMonitor(detach.name),detach.name));
-                        *enabled=mode!='0';
-                        std::cout<<"Touch: "<<(mode=='W'?"Windows Touch is active.":mode=='P'?"Pointer is active.":"Off")<<std::endl;
+                        if(mode==1)control->setTouch(std::make_unique<addi::SoftwareTouch>(currentMonitor(detach.name),detach.name),revision);
+                        if(mode==3)control->setTouch(std::make_unique<addi::PointerTouch>(currentMonitor(detach.name),detach.name),revision);
+                        std::cout<<"Touch: "<<(mode==1?"Windows Touch is active.":mode==3?"Pointer is active.":"Off")<<std::endl;
                     }catch(const std::exception& error){
-                        *enabled=false;
+                        mode&=~1u;
+                        auto old=revision;
+                        if(touchMode.compare_exchange_strong(old,revision&~1u))applied=revision&~1u;
                         std::cout<<"Touch: "<<error.what()<<std::endl;
                     }
+                    *touchState=(revision&~3u)|mode;
+                    std::cout<<"Touch mode: "<<mode<<std::endl;
                 };
                 updateTouch();
+                if(sync)std::cout<<"Controls: preset="<<display.preset<<" quality="<<display.qualityId()
+                    <<" eco="<<display.eco<<" timing="<<display.timingId()<<" cap="<<display.cap
+                    <<" manual="<<display.manual<<std::endl;
                 std::cout<<"Connected: "<<width<<'x'<<height<<" @ "<<fps<<" HEVC"<<std::endl;
                 std::cout<<"Encoder: backend="<<encoder.backend<<" slots="<<encoder.capacity();
                 if(!encoder.preset.empty())std::cout<<" preset="<<encoder.preset<<" multi_pass="<<encoder.multiPass<<" gop=infinite";
@@ -395,12 +435,12 @@ int main(int argc,char** argv){
                 auto stats=std::make_shared<Statistics>();
                 // The encoder owns this callback until its output thread is joined.
                 const unsigned encoderId=encoder.backend=="NVENC"?(encoder.preset=="P1"?1u:2u):encoder.backend=="Intel"?3u:4u;
-                encoder.startOutput([stats,session,sequence,channel=&client,metrics,encoderId,pipeline,notifyTouch,enabled,last=-1](addi::Encoder::Output&& output) mutable {
+                encoder.startOutput([stats,session,sequence,channel=&client,metrics,encoderId,pipeline,notifyTouch,sync,touchState,last=~0u](addi::Encoder::Output&& output) mutable {
                     // Serialize the update on the sole video writer.
                     if(notifyTouch){
-                        int state=enabled->load();
+                        unsigned state=touchState->load();
                         if(last!=state){
-                            const unsigned char value=static_cast<unsigned char>(state);
+                            const unsigned char value=static_cast<unsigned char>(state&(sync?3u:1u));
                             sendPacket(*channel,addi::Type::capabilities,{&value,1},session,sequence++,0);
                             last=state;
                         }

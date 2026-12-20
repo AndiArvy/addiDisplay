@@ -47,6 +47,18 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     private lateinit var lockOrientation: Switch
     private lateinit var touch: Switch
     private lateinit var presets: Button
+    private lateinit var touchMethod: RadioGroup
+    private var confirmedTouch = 0
+    private var syncTouch = false
+    private var updatingTouch = false
+    private var shared: DisplayControls? = null
+    private lateinit var sharedSettings: LinearLayout
+    private lateinit var quality: Spinner
+    private lateinit var eco: Switch
+    private lateinit var capPanel: LinearLayout
+    private lateinit var manualPanel: LinearLayout
+    private val cap get() = capPanel.findViewWithTag<SeekBar>("qualityCap")
+    private val manual get() = manualPanel.findViewWithTag<SeekBar>("manualTarget")
     private var hidden = false
 
     fun restoreTemporaryControls() {
@@ -56,11 +68,52 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         hidden = false
     }
 
-    fun enableControls(hasTouch: Boolean, hasPresets: Boolean) {
-        if (!hasTouch) activity.cancelRemoteTouch()
-        touch.visibility = if (hasTouch) View.VISIBLE else View.GONE
+    fun enableControls(mode: Int, synchronized: Boolean, hasPresets: Boolean) {
+        if (mode != confirmedTouch) activity.cancelRemoteTouch()
+        confirmedTouch = mode
+        syncTouch = synchronized
+        touch.visibility = if (synchronized || mode == 1) View.VISIBLE else View.GONE
+        touchMethod.visibility = if (synchronized && mode and 1 != 0) View.VISIBLE else View.GONE
         presets.visibility = if (hasPresets) View.VISIBLE else View.GONE
+        if (synchronized) {
+            updatingTouch = true
+            forwardTouch = mode and 1 != 0
+            touch.isChecked = forwardTouch
+            touchMethod.check(if (mode >= 2) 2 else 1)
+            updatingTouch = false
+        }
     }
+
+    private fun changeTouch(mode: Int) {
+        if (updatingTouch) return
+        activity.cancelRemoteTouch()
+        forwardTouch = mode and 1 != 0
+        if (syncTouch && !activity.requestTouch(mode)) {
+            enableControls(confirmedTouch, true, presets.visibility == View.VISIBLE)
+            Toast.makeText(activity, "Could not update touch. Reconnect and try again.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun syncDisplay(controls: DisplayControls?) {
+        shared = controls
+        sharedSettings.visibility = if (controls == null) View.GONE else View.VISIBLE
+        if (controls != null && latencyOverride != null && latencyOverride != controls.timing) {
+            prefs.edit().remove(latencyKey).apply()
+            latency.setSelection(0)
+        }
+        controls?.let {
+            quality.setSelection(it.quality)
+            eco.isChecked = it.eco
+            cap.progress = it.cap
+            manual.progress = it.manual
+        }
+        presets.text = if (controls == null) "Quick Preset" else
+            "Quick Preset · " + DisplayControls.names[controls.preset]
+        updateApply()
+    }
+
+    private fun editedControls() = shared?.copy(quality = quality.selectedItemPosition,
+        eco = eco.isChecked, cap = cap.progress, manual = manual.progress)
 
     private val floating = FloatingControl(activity, ui, prefs, layers)
     private var page = Page.HOME
@@ -308,7 +361,20 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         addView(divider())
         latency = spinner(listOf("Follow PC") + Latency.entries.map { it.label },
             (latencyOverride?.ordinal ?: -1) + 1, "Latency preset").apply { tag = "latencyPreset" }
-        add(settingSelector("Latency preset", "Adaptive adjusts timing as delivery changes. Ultra Low Latency can skip late frames. Smooth allows more time for jitter. Follow PC uses Balanced with older hosts.", latency))
+        add(settingSelector("Latency preset", "Follow PC uses the Windows timing setting.", latency))
+        sharedSettings = column().apply {
+            visibility = View.GONE
+            addView(divider())
+            quality = spinner(DisplayControls.qualities, 0, "Streaming Quality").apply { tag = "streamQuality" }
+            add(settingSelector("Streaming Quality", "Adjust compression without changing resolution or FPS.", quality))
+            capPanel = controlSlider("Maximum target", "qualityCap", 3..120, 120, " Mbps") { updateApply() }
+            manualPanel = controlSlider("Custom target", "manualTarget", 3..120, 40, " Mbps") { updateApply() }
+            add(capPanel)
+            add(manualPanel)
+            eco = settingSwitch("Eco mode", false) { updateApply() }.apply { tag = "streamEco" }
+            add(eco)
+        }
+        add(sharedSettings)
         displayFeedback = text("", 13f, secondary = true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         add(displayFeedback)
         applyButton = button("Apply changes", DisplayUi.Action.PRIMARY).apply {
@@ -318,7 +384,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
                 val fps = StreamProfile.rates.getOrNull(frameRate.selectedItemPosition) ?: return@setOnClickListener
                 val timingChanged = latency.selectedItemPosition != (latencyOverride?.ordinal ?: -1) + 1
                 prefs.edit().putInt(latencyKey, latency.selectedItemPosition - 1).apply()
-                activity.applyDisplaySelection(divisor, fps, timingChanged)
+                activity.applyDisplaySelection(divisor, fps, timingChanged, controls = editedControls())
             }
         }
         add(applyButton, top = 8)
@@ -326,6 +392,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
             tag = "discardDisplay"
             setOnClickListener {
                 latency.setSelection((latencyOverride?.ordinal ?: -1) + 1)
+                syncDisplay(shared)
                 updateProfile(profile, follow = true)
                 displayFeedback("")
             }
@@ -347,6 +414,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         resolution.onItemSelectedListener = selections
         frameRate.onItemSelectedListener = selections
         latency.onItemSelectedListener = selections
+        quality.onItemSelectedListener = selections
     }
 
     private fun DisplayUi.appearanceSettings() = section("Appearance").apply {
@@ -530,10 +598,14 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         content.add(quickOverlay, top = 8)
         content.addView(divider())
         touch = settingSwitch("Forward touch to Windows", forwardTouch) {
-            activity.cancelRemoteTouch()
-            forwardTouch = it
+            changeTouch((confirmedTouch and 2) or (if (it) 1 else 0))
         }.apply { tag = "quickTouch" }
         content.add(touch)
+        touchMethod = segments("Touch method", listOf(Triple(1, "Windows Touch", 0), Triple(2, "Pointer", 0))).apply {
+            tag = "quickTouchMethod"
+            onSegmentSelected { changeTouch(if (it == 2) 3 else 1) }
+        }
+        content.add(touchMethod)
         lockOrientation = settingSwitch("Lock current orientation", false) {
             activity.cancelRemoteTouch()
             activity.requestedOrientation = if (it) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
@@ -550,27 +622,38 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         presets = button("Quick Preset").apply {
             tag = "quickPreset"
             setOnClickListener {
-                dialog("Quick Preset", "Selecting a preset restarts the display and follows PC timing.") { box, popup ->
-                    listOf("Office", "Balanced", "Gaming", "Creative").forEachIndexed { index, name ->
-                        val divisor = if (index == 2) 2 else 1
-                        val target = listOf(60, 90, 120, 60)[index]
-                        val fps = minOf(target, activity.supportedRate)
+                dialog("Quick Preset", "Choosing a preset briefly restarts the display.") { box, popup ->
+                    val active = shared
+                    if (active != null) box.add(button("Custom · Edit display settings").apply {
+                        setOnClickListener { popup.dismiss(); openSettings(Category.DISPLAY) }
+                    }, top = 6)
+                    val details = listOf("", "Eco on", "Auto quality", "Ultra Low Latency", "High quality", "Maximum quality")
+                    for (id in 1..(if (active == null) 4 else 5)) {
+                        val divisor = if (id == 3) 2 else 1
+                        val target = when (id) { 2 -> 90; 3, 5 -> 120; else -> 60 }
+                        val fps = when (id) {
+                            2 -> active?.balancedFps
+                            3 -> active?.gamingFps
+                            5 -> active?.maxFps
+                            else -> null
+                        } ?: minOf(target, activity.supportedRate)
                         val mode = profile.copy(divisor = divisor, fps = fps)
                         val fallback = if (fps != target) " (fallback)" else ""
-                        box.add(button("$name · " + mode.label + fallback).apply {
+                        val title = DisplayControls.names[id] + " · " + details[id]
+                        box.add(button("$title\n" + mode.label + fallback).apply {
                             setOnClickListener {
                                 popup.dismiss()
                                 prefs.edit().remove(latencyKey).apply()
                                 latency.setSelection(0)
-                                activity.applyQuickPreset(index + 1, divisor, fps)
+                                activity.applyQuickPreset(id, divisor, fps, active)
                             }
                         }, top = 6)
                     }
                 }
             }
         }
-        content.add(presets, top = 8)
-        enableControls(false, false)
+        content.addView(presets, content.indexOfChild(shortcuts))
+        enableControls(0, false, false)
         content.add(button("Hide controls · Back to reveal", DisplayUi.Action.QUIET).apply {
             tag = "quickHide"
             setOnClickListener { hidden = true; show(Page.DISPLAY) }
@@ -800,7 +883,11 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         technicalDetail = rawDetail
         reconnectingNow = connecting && next == ConnectionPhase.RECONNECTING
         val wasActive = phase == ConnectionPhase.CONNECTED
-        if (wasActive && next != phase) restoreTemporaryControls()
+        if (wasActive && next != phase) {
+            restoreTemporaryControls()
+            syncDisplay(null)
+            enableControls(0, false, false)
+        }
         if (phase != next) {
             phase = next
             linkTitle.text = phase.label
@@ -827,7 +914,11 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         resolution.isEnabled = !busy
         frameRate.isEnabled = !busy
         latency.isEnabled = !busy
-        quickSession.text = activity.getString(R.string.display_session, method.label, profile.width, profile.height, profile.fps)
+        val session = activity.getString(R.string.display_session, method.label, profile.width, profile.height, profile.fps)
+        quickSession.text = shared?.let {
+            activity.getString(R.string.display_session_controls, session, DisplayControls.qualities[it.quality],
+                it.timing.label, if (it.eco) " · Eco" else "")
+        } ?: session
         updateApply()
         if (page == Page.HELP) refreshHelp()
     }
@@ -836,6 +927,9 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         phase == ConnectionPhase.INITIALIZING || phase == ConnectionPhase.APPLYING
 
     private fun updateApply(clearFeedback: Boolean = false) {
+        val custom = quality.selectedItemPosition == DisplayControls.qualities.lastIndex
+        capPanel.visibility = if (custom) View.GONE else View.VISIBLE
+        manualPanel.visibility = if (custom) View.VISIBLE else View.GONE
         val changed = !followsProfile()
         applyButton.visibility = if (changed) View.VISIBLE else View.GONE
         applyButton.isEnabled = !isBusy()
@@ -863,7 +957,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
 
     fun followsProfile() = StreamProfile.divisors.getOrNull(resolution.selectedItemPosition) == profile.divisor &&
         StreamProfile.rates.getOrNull(frameRate.selectedItemPosition) == profile.fps &&
-        latency.selectedItemPosition == (latencyOverride?.ordinal ?: -1) + 1
+        latency.selectedItemPosition == (latencyOverride?.ordinal ?: -1) + 1 && editedControls() == shared
 
     fun displayFeedback(message: String) {
         savedMessage = message
@@ -895,9 +989,9 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
                 "Select Scan pairing QR here. If the camera is unavailable, open Wi-Fi options and paste the pairing code."
             )
             Transport.ADB -> listOf(
-                "Enable USB debugging in Android Developer options.",
-                "Connect a USB data cable. Approve the debugging request only for a PC you trust.",
-                "Choose ADB on the PC and select Connect. For regular use, USB accessory works without debugging."
+                "For everyday use, choose USB accessory and leave debugging off.",
+                "For development, use an authorized PC and a USB data cable.",
+                "Choose ADB on the PC and select Connect."
             )
         }
         helpSteps.forEachIndexed { index, label -> label.text = instructions[index] }

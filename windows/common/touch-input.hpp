@@ -9,12 +9,28 @@ class GestureGate {
     bool held_=false, blocked_=false;
 public:
     void switchOutput(){blocked_=held_;}
+    bool accept(bool held,unsigned installed,unsigned requested){
+        // A pending command invalidates the current injector immediately, even
+        // before the capture thread has had time to replace it.
+        return accept(held) && installed==requested && (requested&1u);
+    }
     bool accept(bool held){
         held_=held;
         if(!blocked_)return true;
         blocked_=held;
         return false;
     }
+};
+
+// A stationary finger is a tentative tap. Commit it on lift or when a
+// drag starts, so cancelling a held tap never generates a mouse click.
+class PointerPress {
+    bool pressed_=false;
+public:
+    bool needsDown(bool lifted,bool dragging) const {return !pressed_&&(lifted||dragging);}
+    void down(){pressed_=true;}
+    bool pressed() const {return pressed_;}
+    void up(){pressed_=false;}
 };
 
 class TouchInput {
@@ -27,6 +43,13 @@ public:
         contacts_.reset(session,generation);
     }
     bool any() const {return contacts_.any();}
+    unsigned acceptMode(const Header& h,std::span<const std::uint8_t> payload){
+        if(h.type!=Type::capabilities||h.session!=session_||h.generation!=generation_||
+           h.sequence<=sequence_||h.timestamp_us||h.payload_size!=1||payload.size()!=1||payload[0]>3)
+            throw std::invalid_argument("Invalid touch mode request");
+        sequence_=h.sequence;
+        return payload[0];
+    }
     AddiTouchFrame accept(const Header& header,std::span<const std::uint8_t> payload){
         if(header.session!=session_||header.generation!=generation_||header.sequence<=sequence_||
             header.payload_size!=payload.size())
