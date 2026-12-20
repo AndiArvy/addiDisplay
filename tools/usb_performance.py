@@ -36,6 +36,8 @@ def read_sessions(path, transport="usb"):
     native = {}
     sessions = []
     waiting = False
+    usb_start = {}
+    switch_timeout = False
     for raw in data.decode(encoding, errors="replace").splitlines():
         line = re.sub(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ", "", raw)
         if line.startswith("Listening on "):
@@ -43,8 +45,28 @@ def read_sessions(path, transport="usb"):
             source = line.partition("source=")[2] if line.startswith(listener) else None
             session = metrics = None
             native = {}
+            if source:
+                usb_start = {}
+                waiting = switch_timeout = False
         if not source:
             continue
+        if transport == "usb":
+            if line.startswith("AOA start request 53 completed"):
+                usb_start = {"request_53": "completed"}
+            elif line.startswith("AOA start request 53 unconfirmed"):
+                usb_start = {"request_53": "unconfirmed"}
+            elif line.startswith("USB accessory switch timed out"):
+                switch_timeout = True
+            elif line.startswith("USB accessory enumerated:"):
+                usb_start["enumeration_ms"] = fields(line).get("after_start_ms")
+            elif line.startswith("USB accessory ready:"):
+                waiting = True
+                usb_start.setdefault("interface", "switched" if "switched" in line else "existing")
+            elif line.startswith("USB Android HELLO:"):
+                waiting = False
+                usb_start["hello_ms"] = fields(line).get("after_ready_ms")
+            elif line.startswith("USB first render feedback:") and session is not None:
+                session.setdefault("usb_start", {})["render_feedback_ms"] = fields(line).get("after_hello_ms")
         if line.startswith("Waiting for Android USB accessory permission/connection"):
             waiting = True
         if line.startswith("Device: "):
@@ -56,6 +78,9 @@ def read_sessions(path, transport="usb"):
             width, height, fps = map(int, connected.groups())
             mode = dict(native, source=source, width=width, height=height, fps=fps)
             session = dict(log=path.name, settings=mode, feedback=[], host=[])
+            if usb_start:
+                session["usb_start"] = usb_start
+                usb_start = {}
             sessions.append(session)
             metrics = None
         if session is None:
@@ -88,6 +113,11 @@ def read_sessions(path, transport="usb"):
         if not sessions:
             raise ValueError(f"{path}: no {transport} session with receiver feedback")
     if not sessions:
+        if switch_timeout:
+            raise ValueError(f"{path}: Windows did not detect the accessory. Reconnect the data cable "
+                             "and select File transfer on Android.")
+        if "hello_ms" in usb_start:
+            raise ValueError(f"{path}: Android responded but video did not start. Check the host and encoder logs.")
         if waiting:
             raise ValueError(f"{path}: Android did not connect. Unlock the tablet, open addiDisplay "
                              "in USB mode and accept the accessory prompt if shown. Retry in a new output directory.")
@@ -156,6 +186,8 @@ def summarize_session(session):
                   steady=steady_delivery(rows, session["settings"]["fps"]),
                   after_startup=summarize(active), idle_or_static=summarize([r for r in later if idle(r)]),
                   host_intervals=summarize(host))
+    if "usb_start" in session:
+        result["usb_start"] = session["usb_start"]
     if rows and "elapsed_us" in rows[-1]:
         longest = duration = 0
         for row in later:
@@ -238,9 +270,13 @@ def run_trials(args):
             except subprocess.TimeoutExpired:
                 raise ValueError(f"Host timed out. Inspect {log}") from None
         if process.returncode:
-            if b"Open USB interface: Windows error 5" in log.read_bytes():
+            data = log.read_bytes()
+            if b"Open USB interface: Windows error 5" in data:
                 raise ValueError(f"Windows denied USB access. Close other controllers and check "
                                  f"USB driver access before retrying. Inspect {log}")
+            if b"USB accessory switch timed out" in data:
+                raise ValueError(f"Windows did not detect the accessory. Reconnect the data cable "
+                                 f"and select File transfer on Android. Inspect {log}")
             raise ValueError(f"Host exited with {process.returncode}. Inspect {log}")
         sessions = read_sessions(log)
         if len(sessions) != 1 or len(sessions[0]["feedback"]) < STARTUP:

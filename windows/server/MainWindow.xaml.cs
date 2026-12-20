@@ -559,6 +559,7 @@ public partial class MainWindow : Window
         var config = trial?.Mode ?? Preferences();
         rendered = false;
         firstFrameDeadline = 0;
+        waitingForUsbHello = false;
         launched = config;
         activePlacement = config.Placement;
         activePreset = config.Preset;
@@ -681,10 +682,6 @@ public partial class MainWindow : Window
                 "--ez", "temporaryMode", trial != null ? "true" : "false"]);
             if (connectionState == ConnectionState.Connecting) Status.Text = "Unlock your Android device to show the display.";
         }
-        else if (connectionState == ConnectionState.Connecting)
-        {
-            Status.Text = "Allow the USB accessory prompt on Android if it appears.";
-        }
     }
 
     private void ProcessLine(string line, bool error, Process owner)
@@ -729,16 +726,36 @@ public partial class MainWindow : Window
         {
             layoutDialog?.Close();
             ResetMetrics();
-            if (!IsWifi) ScheduleRecovery("stream");
+            var reason = IsUsb && (line.StartsWith("USB accessory switch timed out") ||
+                line.StartsWith("AOA start request 53 failed")) ? "usb-switch" : "stream";
+            if (!IsWifi) ScheduleRecovery(reason);
             DiagnosticDetail.Text = line.Replace("Session: ", "");
             Status.Text = IsWifi ? "Wi-Fi stream interrupted. The server is ready for a reconnect."
-                : "Connection interrupted. Open addiDisplay on Android or reconnect the cable.";
+                : UsbRecoveryHint(reason) ?? "Connection interrupted. Open addiDisplay on Android or reconnect the cable.";
             SetConnection(ConnectionState.Error);
             UpdateButtons();
             return;
         }
+        if (IsUsb && line.StartsWith("AOA start request 53 "))
+        {
+            Status.Text = "Waiting for Windows to detect the USB accessory…";
+            return;
+        }
+        if (IsUsb && line.StartsWith("USB Android HELLO:"))
+        {
+            waitingForUsbHello = false;
+            Status.Text = "Android responded. Starting video…";
+            return;
+        }
+        if (IsUsb && line.StartsWith("USB accessory ready:"))
+        {
+            waitingForUsbHello = true;
+            Status.Text = UsbRecoveryHint("usb-handshake");
+            return;
+        }
         if (line.StartsWith("Waiting for Android USB accessory"))
         {
+            waitingForUsbHello = true;
             if (!rendered && connectionState == ConnectionState.Connecting && firstFrameDeadline != 0) return;
             layoutDialog?.Close();
             ResetMetrics();
@@ -799,6 +816,7 @@ public partial class MainWindow : Window
         }
         if (line.StartsWith("Connected: "))
         {
+            waitingForUsbHello = false;
             // A new session on the same host invalidates a pending layout decision.
             layoutDialog?.Close();
             ClearStreamMetrics();
@@ -837,6 +855,7 @@ public partial class MainWindow : Window
     {
         layoutDialog?.Close();
         firstFrameDeadline = 0;
+        waitingForUsbHello = false;
         HidePairing();
         wifiDeviceName = null;
         WifiStatus.Text = "";

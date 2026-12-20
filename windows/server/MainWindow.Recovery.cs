@@ -14,6 +14,14 @@ public partial class MainWindow
     private bool autoTrayApplied;
     private Window? layoutDialog;
     private string? recentFailure;
+    private bool waitingForUsbHello;
+
+    private static string? UsbRecoveryHint(string? reason) => reason switch
+    {
+        "usb-switch" => "Windows did not detect the accessory. Reconnect the data cable and select File transfer on Android.",
+        "usb-handshake" => "Windows detected the accessory. Unlock Android, open addiDisplay and allow USB access if prompted.",
+        _ => null
+    };
     private string WorkingKey => automaticKey ?? SelectedMethod;
     private DisplayPreferences? LastWorking => settings.Working?.GetValueOrDefault(WorkingKey);
     private DisplayPreferences ActivePreferences() => new(null, activeResolution ?? "native", activeFps,
@@ -169,9 +177,10 @@ public partial class MainWindow
     {
         if (host is { HasExited: true } && !restartHost) ScheduleRecovery("host-exit");
         if (firstFrameDeadline > 0 && Environment.TickCount64 >= firstFrameDeadline)
-            ScheduleRecovery("first-frame-timeout");
+            ScheduleRecovery(waitingForUsbHello ? "usb-handshake" : "first-frame-timeout");
         if (!recoveryScheduled) return false;
-        bool restore = LastWorking is { } last && last != ActivePreferences() && !retriedWorking;
+        var usbHint = UsbRecoveryHint(recentFailure);
+        bool restore = usbHint == null && LastWorking is { } last && last != ActivePreferences() && !retriedWorking;
         bool stop = failures >= 4 || retriedWorking;
         if (stop)
         {
@@ -179,14 +188,14 @@ public partial class MainWindow
             recoveryScheduled = false;
             await RunConnectionAsync();
             SetConnection(ConnectionState.Error);
-            Status.Text = "Automatic retries stopped. Check the cable and Android permission, then retry or choose Half at 60 FPS.";
+            Status.Text = "Automatic retries stopped. " + (usbHint ?? "Check the cable and Android permission, then retry or choose Half at 60 FPS.");
             RestoreFromTray();
             UpdateButtons();
             return true;
         }
         SetConnection(ConnectionState.Error);
         Status.Text = restore ? "Retrying the last working mode once…" :
-            $"Waiting for Android. Retry {failures} of 3. Check the cable and allow USB accessory access.";
+            $"Retry {failures} of 3. " + (usbHint ?? "Check the cable and allow USB accessory access.");
         UpdateButtons();
         if (Environment.TickCount64 < retryAfter) return true;
         recoveryScheduled = false;

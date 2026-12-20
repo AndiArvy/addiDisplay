@@ -114,32 +114,53 @@ inline std::shared_ptr<addi::usb::Device> connectNativeUsb(std::wstring& selecte
         }
         if(chosen!=paths.end()){
             auto path=*chosen;auto device=std::make_shared<addi::usb::Device>(path,&stopping);
-            if(addi::usb::accessoryPath(path)){device->configurePipes();return device;}
+            if(addi::usb::accessoryPath(path)){
+                device->configurePipes();
+                std::cout<<"USB accessory ready: existing interface"<<std::endl;
+                return device;
+            }
             std::cout<<"Switching the selected device to Android accessory mode..."<<std::endl;
+            const auto resultCode=device->startAccessory();
+            const auto returned=std::chrono::steady_clock::now();
+            auto elapsedMs=[returned]{
+                return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-returned).count();
+            };
+            if(resultCode==ERROR_SUCCESS)std::cout<<"AOA start request 53 completed"<<std::endl;
+            else std::cout<<"AOA start request 53 unconfirmed: Windows error "<<resultCode<<std::endl;
+            device.reset();
             if(automatic)deadline=std::chrono::steady_clock::now()+std::chrono::seconds(8);
-            device->startAccessory();device.reset();
             // The bootstrap interface is removed and the accessory is enumerated anew.
+            bool bootstrapSeen=true;
             while(std::chrono::steady_clock::now()<deadline&&!stopping){
                 auto accessories=addi::usb::paths(addi::usb::accessoryInterface);
+                const bool present=std::find(accessories.begin(),accessories.end(),path)!=accessories.end();
+                if(bootstrapSeen!=present){
+                    bootstrapSeen=present;
+                    std::cout<<"USB bootstrap "<<(present?"visible":"not listed")<<" after_start_ms="<<elapsedMs()<<std::endl;
+                }
                 std::erase_if(accessories,[&](const auto& candidate){
                     return !addi::usb::accessoryPath(candidate)||(automatic&&std::find(paths.begin(),paths.end(),candidate)!=paths.end());
                 });
                 if(accessories.size()>1)throw std::runtime_error("Multiple USB accessories found after the mode switch");
                 if(accessories.size()==1){
+                    std::cout<<"USB accessory enumerated: after_start_ms="<<elapsedMs()<<std::endl;
                     auto result=std::make_shared<addi::usb::Device>(accessories.front(),&stopping);
                     result->configurePipes();
+                    std::cout<<"USB accessory ready: switched interface"<<std::endl;
                     if(automatic)selected=accessories.front();
                     return result;
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(200));
             }
-            break;
+            if(stopping)return {};
+            throw std::runtime_error("USB accessory switch timed out. Windows did not list a new accessory after "+
+                std::to_string(elapsedMs())+" ms. Unplug the cable, select File transfer and reconnect.");
         }
         if(std::chrono::steady_clock::now()>deadline)break;
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
     if(stopping)return {};
-    throw std::runtime_error("USB accessory switch timed out. Unplug the cable, reopen addiDisplay on Android, reconnect and allow USB access.");
+    throw std::runtime_error("USB device not found. Reconnect the selected device with a data cable.");
 }
 class SessionControl {
 public:

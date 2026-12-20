@@ -197,6 +197,28 @@ internal static class BenchmarkFixture
                 Console.WriteLine("PASS: device isolation, cancel, benchmark sampling, scoring, persistence, apply and revert.");
                 async Task Watch() => await (Task)typeof(MainWindow).GetMethod("WatchConnectionAsync", flags)!.Invoke(window,null)!;
                 object? Read(string key) => typeof(MainWindow).GetField(key, flags)!.GetValue(window);
+                var usbHost = (System.Diagnostics.Process)Read("host")!;
+                Call("ProcessLine", "Waiting for Android USB accessory permission/connection...", false, usbHost);
+                Call("ProcessLine", "AOA start request 53 unconfirmed: Windows error 31", false, usbHost);
+                Require(Get<TextBlock>("Status").Text.Contains("Windows to detect"), "An uncertain switch must wait for enumeration.");
+                Call("ProcessLine", "USB accessory switch timed out. Windows did not list a new accessory.", true, usbHost);
+                await Watch();
+                Require(Equals(Read("recentFailure"), "usb-switch") && Get<TextBlock>("Status").Text.Contains("File transfer"),
+                    "A switch failure should identify the cable and startup mode.");
+                Field("retryAfter", 0L);
+                await Watch();
+                await Ready();
+                usbHost = (System.Diagnostics.Process)Read("host")!;
+                Call("ProcessLine", "Waiting for Android USB accessory permission/connection...", false, usbHost);
+                Call("ProcessLine", "USB accessory ready: existing interface", false, usbHost);
+                Field("firstFrameDeadline", Environment.TickCount64 - 1);
+                await Watch();
+                Require(Equals(Read("recentFailure"), "usb-handshake") && Get<TextBlock>("Status").Text.Contains("Unlock Android"),
+                    "A missing HELLO should not be classified as a missing render.");
+                Field("retryAfter", 0L);
+                await Watch();
+                await Ready();
+                Console.WriteLine("PASS: USB enumeration and handshake failures have separate recovery instructions.");
                 rate.SelectedIndex = 2;
                 Click("ApplyButton");
                 while ((bool)Read("busy")! || !Equals(Read("activeFps"),120)) await Task.Delay(25,timeout.Token);

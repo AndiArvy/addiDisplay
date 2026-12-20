@@ -65,7 +65,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         presetToken = activeToken
         applyDisplaySelection(divisor, fps, true, quick = true)
     }
-    private var permissionPending = false
+    private val usbPermission = UsbPermissionRequest()
     private var searchingWifi = false
     private var searchRevision = 0
     private var wifiFailures = 0
@@ -91,18 +91,27 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == permissionAction) {
-                permissionPending = false
+                if (!usbPermission.complete(intent.identifier)) return
                 if (!nativeUsb || !autoUsb) return
-                if (usbManager.accessoryList?.any { UsbAccessoryLink.matches(it) && usbManager.hasPermission(it) } == true) {
+                val accessory = usbManager.accessoryList?.firstOrNull { UsbAccessoryLink.matches(it) }
+                if (accessory == null) {
+                    // A late permission response after detach must not pause the next connection.
+                    logConnection("USB permission response without an attached accessory")
+                    return
+                }
+                if (usbManager.hasPermission(accessory)) {
+                    logConnection("USB permission granted")
                     connect()
                 } else {
+                    logConnection("USB permission not granted")
                     autoUsb = false
                     present(ConnectionPhase.PAUSED, "Allow USB access in the Android prompt to use this accessory.")
                 }
             }
             if (intent.action == UsbManager.ACTION_USB_ACCESSORY_DETACHED && nativeUsb &&
                 usbManager.accessoryList?.any { UsbAccessoryLink.matches(it) } != true) {
-                permissionPending = false
+                logConnection("USB accessory detached")
+                usbPermission.cancel()
                 stopClient()
                 closeUsbLink()
                 connected = false
@@ -118,7 +127,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             if (resumed && surfaceReady && !connected && !connecting) {
                 val networkRetry = SystemClock.elapsedRealtime() >= nextWifiAttempt
                 val available = when (transport) {
-                    Transport.USB -> autoUsb && networkRetry && !permissionPending &&
+                    Transport.USB -> autoUsb && networkRetry && !usbPermission.isPending &&
                         usbManager.accessoryList?.any { UsbAccessoryLink.matches(it) } == true
                     Transport.WIFI -> autoWifi && !searchingWifi && wifiPairing != null && networkRetry
                     Transport.ADB -> autoUsb && retryNeeded && networkRetry
@@ -293,6 +302,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         connected = false
         val accessory = if (nativeUsb) usbManager.accessoryList?.firstOrNull { UsbAccessoryLink.matches(it) } else null
         if (nativeUsb && accessory == null) {
+            usbPermission.cancel()
             if (displayRequest != null) {
                 displayRequest = null
                 present(ConnectionPhase.FAILED, "Reconnect the USB accessory, then try the display settings again.")
@@ -300,10 +310,11 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
             return
         }
         if (accessory != null && !usbManager.hasPermission(accessory)) {
-            if (!permissionPending) {
-                permissionPending = true
-                usbManager.requestPermission(accessory, PendingIntent.getBroadcast(this, 0, Intent(permissionAction)
-                    .setPackage(packageName), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            if (!usbPermission.isPending) {
+                val response = Intent(permissionAction).setPackage(packageName).setIdentifier(usbPermission.begin())
+                logConnection("USB permission requested")
+                usbManager.requestPermission(accessory, PendingIntent.getBroadcast(this, 0, response,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT))
             }
             present(ConnectionPhase.WAITING, "Unlock Android and allow addiDisplay to use the USB accessory.")
             return
@@ -375,7 +386,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 if (accessory != null) {
                     val descriptor = synchronized(usbLinkLock) {
                         if (generation.get() != request) return@execute
-                        usbLink?.takeIf { it.isOpen } ?: UsbAccessoryLink(usbManager, accessory).also { usbLink = it }
+                        usbLink?.takeIf { it.isOpen } ?: UsbAccessoryLink(usbManager, accessory).also {
+                            usbLink = it
+                            logConnection("USB permission available, accessory opened")
+                        }
                     }
                     val session = descriptor.begin(selected, usbSelection)
                     chosen = session.profile
@@ -390,6 +404,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                     { sample -> onRequest(request) {
                         screen.sampleFps(sample)
                         if (sample.timing.firstNs > 0 && decoderRecovery.confirmRender()) {
+                            if (accessory != null) logConnection("USB first render confirmed")
                             wifiFailures = 0
                             if (sample.temporary || temporaryAdbMode()) return@onRequest
                             prefs.edit().putString(workingModeKey, chosen.id)
@@ -514,6 +529,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
 
     internal fun selectTransport(newTransport: Transport) {
+        if (newTransport != Transport.USB) usbPermission.cancel()
         decoderRecovery.reset()
         stopClient()
         closeUsbLink()
@@ -542,6 +558,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     }
 
     internal fun pauseConnection() {
+        usbPermission.cancel()
         autoUsb = false
         autoWifi = false
         stopClient()

@@ -259,12 +259,14 @@ int main(int argc,char** argv){
         std::shared_ptr<addi::usb::Device> usbDevice;
         std::wstring selectedUsbPath(usbPath.begin(),usbPath.end());
         auto hostStart=Clock::now();
+        std::optional<Clock::time_point> usbReady;
         while(!stopping){
             if(seconds>0&&Clock::now()-hostStart>std::chrono::seconds(seconds))break;
             std::unique_ptr<Channel> connection;
             if(directUsb){
                 if(!usbDevice)usbDevice=connectNativeUsb(selectedUsbPath,stopping,usbAuto);
                 if(!usbDevice)break;
+                if(!usbReady)usbReady=Clock::now();
                 connection=std::make_unique<Channel>(usbDevice);
             }else{
                 fd_set readable;FD_ZERO(&readable);FD_SET(listener.value,&readable);timeval timeout{0,250000};
@@ -310,7 +312,12 @@ int main(int argc,char** argv){
                 if(mismatch)throw std::runtime_error("Pairing token mismatch");
                 paired=true;
                 const auto authenticated=Clock::now();
-                if(directUsb)client.usb->handshakeRead(false);
+                if(directUsb){
+                    client.usb->handshakeRead(false);
+                    std::cout<<"USB Android HELLO: after_ready_ms="
+                        <<std::chrono::duration_cast<std::chrono::milliseconds>(authenticated-*usbReady).count()<<std::endl;
+                    usbReady.reset();
+                }
                 auto requested=addi::requestedMode(std::span(body).subspan(32));
                 const bool touchRequested=!pattern&&(liveTouch||pointerTouch||softwareTouch);
                 const bool metrics=(hello.timestamp_us&addi::stream_metrics)!=0;
@@ -491,12 +498,19 @@ int main(int argc,char** argv){
                 addi::IdleCadence idleCadence;
                 addi::WifiQuality adaptive(width,targetMbps);
                 bool adjusting=feedbackEnabled&&quality=="auto";
+                bool awaitingUsbRender=directUsb;
                 if(quality=="auto"&&!feedbackEnabled)std::cout<<"Wi-Fi quality: feedback unavailable"<<std::endl;
                 while(!stopping&&(!control||!control->stopped)){
                     updateTouch();
                     encoder.check();
                     if(seconds>0&&Clock::now()-hostStart>std::chrono::seconds(seconds))break;
                     if(feedbackEnabled||metrics)if(auto feedback=control->takeFeedback()){
+                        if(awaitingUsbRender&&feedback->renderedMilliFps>0){
+                            awaitingUsbRender=false;
+                            std::cout<<"USB first render feedback: after_hello_ms="
+                                <<std::chrono::duration_cast<std::chrono::milliseconds>(feedback->received-authenticated).count()
+                                <<" first_render_us="<<feedback->firstRenderUs<<std::endl;
+                        }
                         unsigned current=encoder.bitrate()/1000000;
                         auto next=current;
                         if(idleCadence.idle())adaptive.resetSamples();

@@ -55,6 +55,35 @@ class UsbTest(unittest.TestCase):
         self.assertIsNone(second["steady"])
         self.assertEqual(second["startup"]["android_drops"], 10)
 
+    def test_usb_start_tracks_switch_and_handshake_retries_separately(self):
+        listener, rest = HEADER.split("\n", 1)
+        data = listener + """
+AOA start request 53 unconfirmed: Windows error 31
+USB accessory enumerated: after_start_ms=1200
+USB accessory ready: switched interface
+USB handshake: USB accessory write: Windows error 121
+Waiting for Android USB accessory permission/connection...
+USB accessory ready: existing interface
+USB Android HELLO: after_ready_ms=17000
+""" + rest + "USB first render feedback: after_hello_ms=1190 first_render_us=23000\n" + sample()
+        data += "USB Android HELLO: after_ready_ms=22\n" + rest + sample()
+        first, second = usb.report([self.log(data)])["trials"]
+        self.assertEqual(first["usb_start"], dict(interface="switched", request_53="unconfirmed",
+                                                   enumeration_ms=1200, hello_ms=17000, render_feedback_ms=1190))
+        self.assertEqual(second["usb_start"], {"hello_ms": 22})
+        self.assertEqual(first["settings"], second["settings"])
+
+    def test_last_usb_attempt_determines_startup_guidance(self):
+        listener = HEADER.splitlines()[0] + "\n"
+        switched = listener + "USB accessory switch timed out. Windows did not list a new accessory.\n"
+        ready = listener + "USB accessory ready: existing interface\n"
+        with self.assertRaisesRegex(ValueError, "File transfer"):
+            usb.report([self.log(ready + switched)])
+        with self.assertRaisesRegex(ValueError, "Unlock the tablet"):
+            usb.report([self.log(switched + ready)])
+        with self.assertRaisesRegex(ValueError, "Android responded"):
+            usb.report([self.log(ready + "USB Android HELLO: after_ready_ms=15\n")])
+
     def test_pipeline_with_idle_periods_and_feedback_gap(self):
         data = HEADER
         for i, cause in enumerate(["startup"] + ["ok"] * 7 + ["idle", "static", "unknown", "transport"], 1):

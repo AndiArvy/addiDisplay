@@ -56,7 +56,9 @@ public:
             throw std::runtime_error("AOA protocol query: Windows error "+std::to_string(GetLastError()));
         if(read!=2)throw std::runtime_error("Short AOA protocol response");return data[0]|(UINT(data[1])<<8);
     }
-    void startAccessory(){
+    // A device can disappear during request 53. Only enumeration can tell
+    // whether the switch succeeded in that case.
+    DWORD startAccessory(){
         if(!protocol())throw std::runtime_error("The device did not advertise Android accessory protocol support");
         const std::array<std::string,6> strings={"addiDisplay","USB Display","addiDisplay direct USB display","1","","addiDisplay-USB-v1"};
         for(USHORT index=0;index<strings.size();++index){
@@ -66,9 +68,12 @@ public:
         }
         ULONG transferred=0;WINUSB_SETUP_PACKET setup{0x40,53,0,0,0};
         if(!WinUsb_ControlTransfer(interface_,setup,nullptr,0,&transferred,nullptr)){
-            auto error=GetLastError();if(error!=ERROR_DEVICE_NOT_CONNECTED&&error!=ERROR_GEN_FAILURE&&error!=ERROR_OPERATION_ABORTED)
-                throw std::runtime_error("Start accessory mode: Windows error "+std::to_string(error));
+            auto error=GetLastError();
+            if(error!=ERROR_DEVICE_NOT_CONNECTED&&error!=ERROR_GEN_FAILURE&&error!=ERROR_OPERATION_ABORTED)
+                throw std::runtime_error("AOA start request 53 failed: Windows error "+std::to_string(error));
+            return error;
         }
+        return ERROR_SUCCESS;
     }
     void configurePipes(){
         USB_INTERFACE_DESCRIPTOR descriptor{};
