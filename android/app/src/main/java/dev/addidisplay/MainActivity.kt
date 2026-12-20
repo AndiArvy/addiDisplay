@@ -414,8 +414,11 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                     quickPreset = quick, supportedRate = rate,
                     displayRequest = if (sessionToken == owner || useOfflineTiming) edits else 0L,
                     onDisplay = { controls -> onRequest(request) { screen.syncDisplay(controls) } },
-                    onControls = { mode, shared, presets ->
-                        onRequest(request) { screen.enableControls(mode, shared, presets) }
+                    onControls = { mode, shared, presets, revision ->
+                        onRequest(request) {
+                            if (revision != 0L) client?.confirmTouch(revision)
+                            screen.enableControls(mode, shared, presets)
+                        }
                     },
                     onDecoderPreparing = { onRequest(request) {
                         if (displayRequest == null) present(ConnectionPhase.INITIALIZING, "Starting the hardware HEVC decoder.")

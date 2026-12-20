@@ -8,6 +8,7 @@
 #include <iostream>
 #include <mutex>
 #include <optional>
+#include <sstream>
 #include <utility>
 
 struct Channel {
@@ -173,14 +174,16 @@ private:
     std::mutex touchMutex_;
     std::unique_ptr<addi::TouchOutput> device_;
     addi::GestureGate gesture_;
+    const bool touchAck_;
     unsigned installedMode_=0;
+    unsigned downs_=0,ups_=0,blockedDowns_=0;
     std::mutex feedbackMutex_;
     std::optional<Report> feedback_;
     std::thread worker_;
 public:
     SessionControl(Channel& channel,std::uint64_t session,bool touchNegotiated,bool feedback,bool extended,bool render,bool pipeline,
-        std::atomic<unsigned>& liveMode,bool remoteControl):
-        channel_(channel),worker_([this,session,feedback,extended,render,pipeline,touchNegotiated,&liveMode,remoteControl]() {
+        std::atomic<unsigned>& liveMode,bool remoteControl,bool touchAck):
+        channel_(channel),touchAck_(touchAck),worker_([this,session,feedback,extended,render,pipeline,touchNegotiated,&liveMode,remoteControl]() {
         addi::TouchInput input(session,1);
         std::uint32_t previousFeedback=0;
         std::chrono::steady_clock::time_point lastFeedback{};
@@ -222,7 +225,13 @@ public:
                 }
                 auto frame=input.accept(header,payload);
                 std::lock_guard lock(touchMutex_);
-                if(!gesture_.accept(input.any(),installedMode_,liveMode.load())||!device_)continue;
+                if(header.type==addi::Type::cancel)gesture_.cancel(header.timestamp_us);
+                const bool forward=gesture_.accept(input.any(),installedMode_,liveMode.load())&&device_;
+                for(const auto& contact:std::span(frame.contacts).first(frame.count)){
+                    if(contact.phase==1)++(forward?downs_:blockedDowns_);
+                    if(contact.phase==3&&forward)++ups_;
+                }
+                if(!forward)continue;
                 try{
                     if(header.type==addi::Type::touch)device_->submit(frame);
                     if(header.type==addi::Type::cancel)device_->cancel();
@@ -244,7 +253,14 @@ public:
         // Destroy the previous injector (including its watchdog and held
         // contacts) before accepting another gesture on the new output.
         device_.reset();
-        gesture_.switchOutput();
+        if(installedMode_&1u){
+            std::ostringstream summary;
+            summary<<"Touch input: mode="<<(installedMode_&3u)<<" down="<<downs_<<" up="<<ups_
+                <<" blocked_down="<<blockedDowns_<<" awaiting_ack="<<gesture_.awaiting();
+            std::cout<<summary.str()<<std::endl;
+        }
+        downs_=ups_=blockedDowns_=0;
+        gesture_.switchOutput(next&&touchAck_?addi::touchRevision(revision):0);
         installedMode_=revision;
         device_=std::move(next);
     }

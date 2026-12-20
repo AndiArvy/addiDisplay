@@ -337,6 +337,47 @@ int main() {
         check(!muted.accept(false,9,9)); // Lift after re-enabling cannot click.
         check(muted.accept(true,9,9));
         check(!muted.accept(false,9,17)); // Rapid off/on, same method.
+        check(addi::touchRevision(0)==1&&addi::touchRevision(3)==1);
+        check(addi::touchRevision(17)==5&&addi::touchRevision(0xffffffffu)==(1ull<<30));
+        addi::GestureGate confirmed;
+        confirmed.switchOutput(addi::touchRevision(1));
+        check(!confirmed.accept(true,1,1)); // Late tap before first confirmation.
+        check(!confirmed.accept(false,1,1));
+        confirmed.cancel(1);
+        check(confirmed.accept(true,1,1));
+        confirmed.switchOutput(addi::touchRevision(9)); // Off/on coalesced on the video writer.
+        check(!confirmed.accept(false,9,9));
+        for(auto stale:{0u,1u,2u}){
+            confirmed.cancel(stale);
+            check(confirmed.awaiting());
+            check(!confirmed.accept(true,9,9)&&!confirmed.accept(false,9,9));
+        }
+        check(!confirmed.accept(true,9,9)); // Old DOWN already on the wire, its UP discarded.
+        confirmed.cancel(3);
+        check(!confirmed.awaiting()&&confirmed.accept(true,9,9)&&confirmed.accept(false,9,9));
+        confirmed.switchOutput(addi::touchRevision(15));
+        confirmed.cancel(4);
+        check(!confirmed.accept(true,15,19)); // A newer switch is already pending.
+        confirmed.switchOutput(); // Legacy peer still waits for lift.
+        check(!confirmed.accept(false,19,19)&&confirmed.accept(true,19,19));
+        // Replay a delayed complete tap and an interrupted one on the same
+        // session. Only the first fresh pair after the matching cancel passes.
+        addi::TouchInput delayed(91,1);
+        addi::GestureGate switched;
+        switched.switchOutput(addi::touchRevision(9));
+        unsigned serial=0;
+        auto replay=[&](unsigned char phase,std::uint64_t revision=0){
+            std::array<std::uint8_t,12> bytes{1,0,0,0,0,phase};
+            auto packet=addi::decode(addi::encode({phase?addi::Type::touch:addi::Type::cancel,
+                phase?12u:0u,91,++serial,1,revision}));
+            delayed.accept(packet,std::span(bytes).first(packet.payload_size));
+            if(packet.type==addi::Type::cancel)switched.cancel(packet.timestamp_us);
+            return switched.accept(delayed.any(),9,9);
+        };
+        check(!replay(1)&&!replay(3));
+        check(!replay(0,1)&&!replay(1));
+        check(replay(0,3)&&!delayed.any());
+        check(replay(1)&&replay(3));
         addi::GestureGate gate;
         check(gate.accept(true));
         gate.switchOutput();

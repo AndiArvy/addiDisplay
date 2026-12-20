@@ -369,10 +369,11 @@ int main(int argc,char** argv){
                         <<" interval_control="<<(capture->intervalSupported()?"supported":"unavailable")<<std::endl;}
                 const bool touchEnabled=touchRequested&&(hello.timestamp_us&addi::native_touch);
                 const bool notifyTouch=touchEnabled&&liveTouch&&(hello.timestamp_us&addi::live_touch_hello);
+                const bool touchAck=notifyTouch&&(hello.timestamp_us&addi::touch_ack_hello);
                 if(touchRequested&&!touchEnabled)std::cout<<"Touch: Update the Android receiver for touch input."<<std::endl;
                 const bool feedbackEnabled=controlledTcp&&!directUsb&&(hello.timestamp_us&addi::wifi_feedback);
                 const auto features=(sync?addi::shared_controls_config:0u)|(notifyTouch?addi::live_touch_config:0u)|(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0)|
-                    (pattern && (hello.timestamp_us&addi::temporary_mode)?addi::temporary_mode:0)|
+                    (touchAck?addi::touch_ack_config:0u)|(pattern && (hello.timestamp_us&addi::temporary_mode)?addi::temporary_mode:0)|
                     (quick?addi::quick_presets:0)|addi::timingFeatures(hello.timestamp_us,sessionLatency);
                 const bool pipeline=(features&addi::pipeline_feedback)!=0;
                 auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(features?4:0)+(sync?controls.size():0));
@@ -384,7 +385,7 @@ int main(int argc,char** argv){
                 std::unique_ptr<SessionControl> control;
                 if(directUsb||controlledTcp||touchEnabled||metrics)
                     control=std::make_unique<SessionControl>(client,session,touchEnabled,feedbackEnabled||metrics,metrics,
-                        (features&addi::render_feedback)!=0,pipeline,touchMode,sync&&notifyTouch);
+                        (features&addi::render_feedback)!=0,pipeline,touchMode,sync&&notifyTouch,touchAck);
                 sendPacket(client,addi::Type::config,config,session,sequence++,0);
                 const auto configured=Clock::now();
                 // Older receivers start immediately. A pipeline-capable receiver signals
@@ -442,13 +443,13 @@ int main(int argc,char** argv){
                 auto stats=std::make_shared<Statistics>();
                 // The encoder owns this callback until its output thread is joined.
                 const unsigned encoderId=encoder.backend=="NVENC"?(encoder.preset=="P1"?1u:2u):encoder.backend=="Intel"?3u:4u;
-                encoder.startOutput([stats,session,sequence,channel=&client,metrics,encoderId,pipeline,notifyTouch,sync,touchState,last=~0u](addi::Encoder::Output&& output) mutable {
+                encoder.startOutput([stats,session,sequence,channel=&client,metrics,encoderId,pipeline,notifyTouch,sync,touchAck,touchState,last=~0u](addi::Encoder::Output&& output) mutable {
                     // Serialize the update on the sole video writer.
                     if(notifyTouch){
                         unsigned state=touchState->load();
                         if(last!=state){
                             const unsigned char value=static_cast<unsigned char>(state&(sync?3u:1u));
-                            sendPacket(*channel,addi::Type::capabilities,{&value,1},session,sequence++,0);
+                            sendPacket(*channel,addi::Type::capabilities,{&value,1},session,sequence++,touchAck?addi::touchRevision(state):0);
                             last=state;
                         }
                     }

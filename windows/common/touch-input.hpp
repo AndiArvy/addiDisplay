@@ -7,8 +7,19 @@ namespace addi {
 // A switch consumes the rest of the old gesture, including its final UP.
 class GestureGate {
     bool held_=false, blocked_=false;
+    std::uint64_t awaiting_=0;
 public:
-    void switchOutput(){blocked_=held_;}
+    void switchOutput(std::uint64_t revision=0){
+        blocked_=held_;
+        awaiting_=revision;
+    }
+    // Android serializes the matching cancel after all input from the old
+    // mode. Until then even a complete DOWN/UP can belong to the old mode.
+    void cancel(std::uint64_t revision){
+        held_=blocked_=false;
+        if(revision==awaiting_)awaiting_=0;
+    }
+    bool awaiting() const {return awaiting_!=0;}
     bool accept(bool held,unsigned installed,unsigned requested){
         // A pending command invalidates the current injector immediately, even
         // before the capture thread has had time to replace it.
@@ -16,7 +27,7 @@ public:
     }
     bool accept(bool held){
         held_=held;
-        if(!blocked_)return true;
+        if(!blocked_)return !awaiting();
         blocked_=held;
         return false;
     }

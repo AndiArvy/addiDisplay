@@ -12,6 +12,46 @@ public final class DisplayControlsTest {
         if (!ok) throw new AssertionError();
     }
 
+    static void delayedWriter(boolean overflow) throws Exception {
+        var writing = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var done = new CountDownLatch(2);
+        var output = new ByteArrayOutputStream() {
+            public void flush() throws IOException {
+                writing.countDown();
+                try {
+                    if (!resume.await(5, TimeUnit.SECONDS)) throw new IOException("Writer timeout");
+                } catch (InterruptedException e) { throw new IOException(e); }
+                done.countDown();
+            }
+        };
+        var sender = new TouchSender(new StreamConnection(new DataInputStream(InputStream.nullInputStream()),
+            output, "test", () -> Unit.INSTANCE), 91, 1);
+        try {
+            sender.confirmMode(1);
+            check(writing.await(2, TimeUnit.SECONDS));
+            // The first cancel is already in flight. Replace queued confirmations.
+            sender.confirmMode(2);
+            sender.confirmMode(3);
+            if (overflow) {
+                for (int i = 0; i < 31; ++i) check(sender.requestMode(i % 4));
+                check(!sender.requestMode(0));
+            }
+            resume.countDown();
+            check(done.await(2, TimeUnit.SECONDS));
+            var reader = new StreamWire.Reader(new DataInputStream(new ByteArrayInputStream(output.toByteArray())));
+            var first = reader.read();
+            var last = reader.read();
+            check(first.getType()==4 && first.getPts()==1 && first.getLength()==0);
+            check(last.getType()==4 && last.getPts()==3 && last.getLength()==0);
+            check(last.getSession()==91 && last.getSequence()==first.getSequence()+1);
+        } finally {
+            resume.countDown();
+            sender.finish();
+            sender.awaitStop();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         var config = new byte[]{5,4,0,120,40,90,120,90};
         var display = DisplayControls.Companion.read(ByteBuffer.wrap(config), Latency.BALANCED);
@@ -41,7 +81,7 @@ public final class DisplayControlsTest {
             var reader = new StreamWire.Reader(new DataInputStream(new ByteArrayInputStream(output.toByteArray())));
             var cancel = reader.read();
             var off = reader.read();
-            check(cancel.getType()==4 && cancel.getSession()==63 && cancel.getLength()==0);
+            check(cancel.getType()==4 && cancel.getSession()==63 && cancel.getLength()==0 && cancel.getPts()==0);
             check(off.getSequence()==cancel.getSequence()+1 && off.getSession()==63);
             check(off.getType()==2 && off.getLength()==1 && off.getPayload()[0]==2);
         } finally {
@@ -49,6 +89,8 @@ public final class DisplayControlsTest {
             sender.awaitStop();
         }
         check(!sender.requestMode(1));
-        System.out.println("PASS: Android controls, Max fallback, custom request, validation and cancel before Off.");
+        delayedWriter(false);
+        delayedWriter(true);
+        System.out.println("PASS: Android controls, Max fallback, custom request, legacy cancel and touch acknowledgements under backpressure.");
     }
 }

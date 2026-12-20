@@ -22,6 +22,10 @@ constexpr std::uint32_t quick_presets = 512, live_touch_config = 1024;
 constexpr std::uint64_t live_touch_hello = 1ull << 32;
 constexpr std::uint64_t shared_controls_hello = 1ull << 33;
 constexpr std::uint32_t shared_controls_config = 1u << 11;
+constexpr std::uint64_t touch_ack_hello = 1ull << 55;
+constexpr std::uint32_t touch_ack_config = 1u << 12;
+// The low two bits encode the mode. Reserve zero for legacy cancel packets.
+constexpr std::uint64_t touchRevision(unsigned state){return (state>>2)+1ull;}
 inline unsigned requestedPreset(std::uint64_t hello,bool enabled){
     const unsigned id=(hello>>10)&7;
     return enabled && (hello&quick_presets) && id<=((hello&shared_controls_hello)?5u:4u)?id:0;

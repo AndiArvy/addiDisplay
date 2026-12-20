@@ -9,7 +9,8 @@ internal class TouchSender(
     private val session: Long,
     private val generation: Int
 ) {
-    private data class Message(val type: Int, val payload: ByteArray = byteArrayOf(), val move: Boolean = false)
+    private data class Message(val type: Int, val payload: ByteArray = byteArrayOf(), val move: Boolean = false,
+                               val revision: Long = 0)
     private val lock = Object()
     private val queue = ArrayDeque<Message>()
     private val contacts = TouchContacts()
@@ -19,6 +20,7 @@ internal class TouchSender(
     private var active = false
     private var stopped = false
     private var waitingForDown = true
+    private var revision = 0L
     private val thread = Thread(::write, "addi-touch-send").apply { start() }
 
     // Called on the UI thread. A fresh gesture must begin on the stream surface.
@@ -64,21 +66,29 @@ internal class TouchSender(
         return true
     }
 
-    fun requestMode(mode: Int): Boolean {
-        require(mode in 0..3)
+    // Called on the UI thread, serialized with touch(). Even an unchanged
+    // mode may represent a rapid off/on that superseded an entire queued tap.
+    fun confirmMode(value: Long) {
+        require(value in 1..(1L shl 30))
+        revision = value
+        resetGesture()
+    }
+
+    private fun resetGesture(): Boolean {
         // A tap can still be queued after its UP cleared the contact list.
         // Drop it and explicitly cancel any DOWN already written to the host.
         contacts.clear()
         waitingForDown = true
-        return enqueue(Message(4), false) &&
-            enqueue(Message(2, byteArrayOf(mode.toByte())), false)
+        return enqueue(Message(4, revision = revision), false)
+    }
+
+    fun requestMode(mode: Int): Boolean {
+        require(mode in 0..3)
+        return resetGesture() && enqueue(Message(2, byteArrayOf(mode.toByte())), false)
     }
 
     fun cancel() {
-        val hadContacts = contacts.any()
-        contacts.clear()
-        waitingForDown = true
-        if (hadContacts) enqueue(Message(4), false)
+        if (contacts.any()) resetGesture() else waitingForDown = true
     }
 
     private fun enqueue(message: Message, hasContacts: Boolean): Boolean = synchronized(lock) {
@@ -87,7 +97,8 @@ internal class TouchSender(
         if (message.move && queue.lastOrNull()?.move == true) queue.removeLast()
         if (queue.size >= 32) {
             queue.clear()
-            queue.addLast(Message(4))
+            // A replacement cancel must still acknowledge the latest mode.
+            queue.addLast(Message(4, revision = revision))
             active = false
             lock.notifyAll()
             return false
@@ -116,7 +127,7 @@ internal class TouchSender(
         try {
             while (true) {
                 val message = next(heartbeatAt) ?: return
-                connection.write(StreamWire.encode(message.type, session, ++sequence, generation, message.payload))
+                connection.write(StreamWire.encode(message.type, session, ++sequence, generation, message.payload, message.revision))
                 heartbeatAt = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(120)
             }
         } catch (error: Exception) {

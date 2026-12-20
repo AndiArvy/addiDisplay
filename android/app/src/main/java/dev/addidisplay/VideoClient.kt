@@ -45,7 +45,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                   private val quickPreset:Int=0, private val supportedRate:Int=60,
                   private val displayRequest:Long=0,
                   private val onDisplay:(DisplayControls?)->Unit={},
-                  private val onControls:(Int,Boolean,Boolean)->Unit={_,_,_->}) {
+                  private val onControls:(Int,Boolean,Boolean,Long)->Unit={_,_,_,_->}) {
     @Volatile private var running = true
     @Volatile private var firstRenderNs = Long.MAX_VALUE
     @Volatile private var socket: Socket? = null
@@ -58,6 +58,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
     fun stop() { running = false; touchSender?.finish(); closeTransport() }
     fun touch(event:MotionEvent,width:Int,height:Int)=hostTouch && touchSender?.touch(event,width,height)==true
     fun cancelTouch(){touchSender?.cancel()}
+    fun confirmTouch(revision:Long){touchSender?.confirmMode(revision)}
     fun requestTouch(mode:Int) = touchSender?.requestMode(mode) == true
     fun awaitStop() { if(thread.isAlive) thread.join(5000);check(!thread.isAlive){"Previous stream is still stopping. Try reconnecting."} }
     private fun closeTransport():Thread? {
@@ -85,7 +86,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
             ((supportedRate / 30) shl 13) or (BuildConfig.VERSION_CODE shl 16) or
             (if(usbConnection?.name=="wifi-tls") StreamWire.WIFI_FEEDBACK else 0)
         return StreamWire.encode(1,0,1,1,b.array(),(features.toLong() and 0xffffffffL) or StreamWire.LIVE_TOUCH_HELLO or
-            DisplayControls.HELLO or displayRequest)
+            StreamWire.TOUCH_ACK_HELLO or DisplayControls.HELLO or displayRequest)
     }
     private fun writeDiagnostic(name:String,data:JSONObject) {
         try { File(files,name).writeText(data.toString(2)) }
@@ -159,6 +160,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
             val touchEnabled=features and StreamWire.NATIVE_TOUCH != 0
             val temporaryMode=features and StreamWire.TEMPORARY_MODE != 0
             val liveTouch=touchEnabled && features and StreamWire.LIVE_TOUCH_CONFIG != 0
+            val touchAck=liveTouch && features and StreamWire.TOUCH_ACK_CONFIG != 0
             val quickControls=!temporaryMode && features and StreamWire.QUICK_PRESETS != 0
             hostTouch=touchEnabled && !liveTouch
             val detailed=features and StreamWire.METRICS != 0
@@ -173,7 +175,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                 else -> Latency.BALANCED
             }
             onDisplay(if (shared) DisplayControls.read(b, preset) else null)
-            onControls(if (hostTouch) 1 else 0, false, quickControls)
+            onControls(if (hostTouch) 1 else 0, false, quickControls, 0)
             val presentation=PresentationClock(profile.fps, connection.name=="usb-accessory",preset.ordinal)
             val rendered=RenderTiming(presentation.periodNs)
             if (running) onDecoderPreparing()
@@ -331,7 +333,8 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                     require(packet.length == 1 && packet.payload[0].toInt() in 0..(if(shared) 3 else 1))
                     val mode = packet.payload[0].toInt()
                     hostTouch = mode and 1 != 0
-                    onControls(mode, shared, quickControls)
+                    if(touchAck) require(packet.pts in 1..(1L shl 30)) { "Invalid touch revision" }
+                    onControls(mode, shared, quickControls, if(touchAck) packet.pts else 0)
                     continue
                 }
                 if (packet.type == 5) continue

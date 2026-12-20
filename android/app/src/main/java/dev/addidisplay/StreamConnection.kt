@@ -27,10 +27,12 @@ object StreamWire {
     const val QUICK_PRESETS = 512
     const val LIVE_TOUCH_CONFIG = 1024
     const val LIVE_TOUCH_HELLO = 1L shl 32
-    fun encode(type:Int,session:Long,sequence:Int,generation:Int,payload:ByteArray,helloFeatures:Long=0) =
+    const val TOUCH_ACK_HELLO = 1L shl 55
+    const val TOUCH_ACK_CONFIG = 1 shl 12
+    fun encode(type:Int,session:Long,sequence:Int,generation:Int,payload:ByteArray,headerValue:Long=0) =
         ByteBuffer.allocate(40+payload.size).order(ByteOrder.LITTLE_ENDIAN).apply {
             putInt(0x31494441);putShort(1);putShort(type.toShort());putInt(payload.size);putInt(0)
-            putLong(session);putInt(sequence);putInt(generation);putLong(helloFeatures);put(payload)
+            putLong(session);putInt(sequence);putInt(generation);putLong(headerValue);put(payload)
         }.array()
     // Only video borrows storage. Its bytes are copied into MediaCodec before the next read.
     class Reader(private val input:DataInputStream) {
