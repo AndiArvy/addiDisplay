@@ -28,7 +28,13 @@
   <a href="#support-addidisplay">Support</a>
 </p>
 
-> **Version 0.8.0 · Android build 22** is in preparation. There are no official downloads yet. This guide covers the Windows and Android packages. For a local Linux build, see [addiDisplay on Linux](linux/README.md).
+## Downloads
+
+**[addiDisplay 0.8.0](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.8.0) · Android build 22**
+
+[Windows Setup](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.0/addiDisplay-v0.8.0-win-x64-Setup.exe) · [Windows Portable](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.0/addiDisplay-v0.8.0-win-x64-Portable.zip) · [Android APK](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.0/addiDisplay-v0.8.0-android.apk) · [SHA-256 checksums](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.0/SHA256SUMS.txt)
+
+Both Windows packages include the Android APK. Review the [development driver requirements](#requirements) before installing. If you used a preview, read the [Android upgrade instructions](#install-on-android) first. For a local Linux build, see [addiDisplay on Linux](linux/README.md).
 
 ## Requirements
 
