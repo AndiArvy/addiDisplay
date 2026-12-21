@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="139" height="30" viewBox="0 0 139 30" role="img" aria-label="Windows 11 x64">
+  <title>Windows 11 x64</title>
+  <rect width="139" height="30" rx="6" fill="#1762AD"/>
+  <g transform="translate(9 5)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2 2h7v7H2zm9 0h7v7h-7zM2 11h7v7H2zm9 0h7v7h-7z" fill="white" stroke="none"/>
+  </g>
+  <text x="81.5" y="20" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">Windows 11 x64</text>
+</svg>

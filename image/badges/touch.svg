@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="162" height="30" viewBox="0 0 162 30" role="img" aria-label="Touch and pointer">
+  <title>Touch and pointer</title>
+  <rect width="162" height="30" rx="6" fill="#08745D"/>
+  <g transform="translate(9 5)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 2 17 9l-6 1 5 6-2.5 2-5-6-2 5z"/>
+  </g>
+  <text x="93" y="20" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">Touch and pointer</text>
+</svg>

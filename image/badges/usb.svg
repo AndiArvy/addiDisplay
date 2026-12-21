@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="137" height="30" viewBox="0 0 137 30" role="img" aria-label="USB accessory">
+  <title>USB accessory</title>
+  <rect width="137" height="30" rx="6" fill="#185ABA"/>
+  <g transform="translate(9 5)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 17V2m-2 2 2-2 2 2m-2 10-5-4V8m5 3 5-4V5"/><circle cx="10" cy="17" r="1.5"/><circle cx="5" cy="7" r="1"/><path d="M14 3h2v2h-2z"/>
+  </g>
+  <text x="80.5" y="20" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">USB accessory</text>
+</svg>

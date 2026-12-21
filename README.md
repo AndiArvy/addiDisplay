@@ -1,133 +1,225 @@
 <p align="center">
-  <img src="image/banner.png" alt="addiDisplay" width="760">
+  <img src="image/banner.png" width="100%" alt="addiDisplay — a laptop and Android tablet sharing an extended desktop over USB">
+</p>
+
+<h1 align="center">Use Android as a second monitor</h1>
+
+<p align="center">
+  With addiDisplay, you can drag a window onto your tablet or phone and control Windows by touch.
 </p>
 
 <p align="center">
-  <strong>Extend your Windows or Linux desktop to an Android phone or tablet.</strong><br>
-  Connect over USB Accessory, ADB, or encrypted local Wi-Fi.
+  <a href="#requirements"><img src="image/badges/windows.svg" alt="Windows 11 x64"></a>
+  <a href="#install-on-android"><img src="image/badges/android.svg" alt="Android 12+"></a>
+  <a href="linux/README.md"><img src="image/badges/linux.svg" alt="Linux guide"></a>
 </p>
 
 <p align="center">
-  <a href="#requirements"><img src="https://img.shields.io/badge/Windows-11%20x64-1768C2?style=for-the-badge" alt="Windows 11 x64"></a>
-  <a href="#requirements"><img src="https://img.shields.io/badge/Android-12%2B-2A7CBB?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Android 12 or later"></a>
-  <a href="LICENSE">License</a>
-  <a href="https://github.com/sponsors/AndiArvy"><img src="https://img.shields.io/badge/GitHub%20Sponsors-C93E82?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=white" alt="Sponsor AndiArvy on GitHub"></a>
-  <a href="https://ko-fi.com/andiarvy"><img src="https://img.shields.io/badge/Support%20on%20Ko--fi-1768C2?style=for-the-badge&amp;logo=kofi&amp;logoColor=white" alt="Support AndiArvy on Ko-fi"></a>
+  <a href="https://github.com/sponsors/AndiArvy"><img src="image/badges/github-sponsors.svg" width="144" alt="Sponsor AndiArvy on GitHub"></a>
+  <a href="https://ko-fi.com/andiarvy"><img src="image/badges/ko-fi.svg" width="144" alt="Support AndiArvy on Ko-fi"></a>
 </p>
 
 <p align="center">
-  <a href="#installation">Installation</a> ·
-  <a href="linux/README.md">Linux setup</a> ·
-  <a href="#quick-start">Windows quick start</a> ·
+  <a href="#installation">First setup</a> ·
+  <a href="#quick-start">Connect over USB</a> ·
+  <a href="#use-the-second-screen">Display controls</a> ·
+  <a href="#other-connections">Wi-Fi and ADB</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
-  <a href="#support-addidisplay">Support addiDisplay</a>
+  <a href="#support-addidisplay">Support</a>
 </p>
 
-> **Release status** — Version 0.8.0 is being prepared for Windows 11 x64 and Android 12+ over USB Accessory. Wi-Fi is experimental. Linux is available as a separate source build. There are currently no official downloads.
+> **Version 0.8.0 · Android build 22** is in preparation. There are no official downloads yet. This guide covers the Windows and Android packages. For a local Linux build, see [addiDisplay on Linux](linux/README.md).
 
 ## Requirements
 
-| | What you need |
+For the first connection, use **USB accessory**. You need a data cable and an unlocked Android device. USB debugging can stay off.
+
+| Component | What you need |
 | --- | --- |
-| **Windows** | Windows 11 x64, hardware HEVC encoding (NVIDIA NVENC or Intel/AMD hardware through Media Foundation), [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0), and [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/). Display driver setup requires administrator approval. |
-| **Linux** | Ubuntu 22.04 x86-64 and a compatible Android device. GNOME Wayland and PipeWire enable the virtual display. The [Linux guide](linux/README.md#run-a-local-build) lists the runtime packages. |
-| **Android** | Android 12 or later with hardware HEVC decoding. |
-| **Connection** | A USB data cable for wired use or a reachable local network for Wi-Fi. USB accessory support varies by device. Wi-Fi works without USB debugging. |
+| PC | Windows 11 x64 with hardware HEVC encoding through NVIDIA NVENC or Intel/AMD Media Foundation |
+| Windows runtimes | [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) and [Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/) |
+| Phone or tablet | Android 12 or later, hardware HEVC decoding and USB accessory support for wired use |
+| Driver setup | Administrator access on a compatible test PC you control |
+
+**Before installing drivers**, review the trust prompt. The Windows app, Setup and drivers use a self-signed development certificate. Installing the display driver adds it to the machine's Root and Trusted Publishers stores. Windows may show an unknown publisher or block the driver. If blocked, keep security settings enabled and use a compatible PC.
 
 ## Installation
 
-Use matching builds of the desktop host and Android receiver. The 0.8.0 release package includes the same signed Android APK in Setup, the Portable ZIP and the standalone APK.
+![Setup or Portable](image/badges/setup.svg)
 
-**Windows signing** — Setup, the Windows app and its drivers use a self-signed addiDisplay development certificate. Windows may show an unknown publisher or block the drivers. Use a compatible test PC where you can approve machine-wide trust for this certificate. Keep Windows security settings enabled. Portable requires the same drivers as Setup.
+Start with Windows, copy the APK to Android, then set up the drivers. **Copy the APK before enabling the USB accessory service** if you use USB file transfer.
 
 ### Install on Windows
 
-1. Install the x64 runtimes listed under [Requirements](#requirements) and quit any running copy of addiDisplay from the tray.
-2. Run Setup for a per-user installation, or extract the entire Portable ZIP to a writable folder and open `addiDisplay.exe`.
-3. Open **Settings > Windows display driver**, select **Install driver** or **Repair driver** and approve the administrator prompt. This installs the virtual display driver and trusts the bundled development certificate. If Windows blocks the driver, use a compatible test PC.
+Install both runtimes and quit any running copy of addiDisplay from the tray. Choose one package.
 
-![Windows Settings with USB accessory, Wi-Fi pairing, and Windows display driver setup](image/windows-display-driver.png)
+- **Setup** — Run `addiDisplay-v0.8.0-win-x64-Setup.exe`. Leave **Open Settings to check compatibility and set up drivers** selected. Click **Install**. The app opens **Settings** with auto-connect paused.
+- **Portable** — Extract `addiDisplay-v0.8.0-win-x64-Portable.zip` to a writable folder and open `addiDisplay.exe`. A fresh copy checks compatibility automatically. Open **Settings** from the sidebar.
+
+Both packages include the same Android app and require the same Windows drivers. Setup installs the app for the current user. Driver installation is a separate step.
+
+<p align="center">
+  <img src="image/windows-setup.png" width="542" alt="Setup with the option to open Settings selected and optional desktop shortcut and sign-in startup unchecked">
+</p>
 
 ### Install on Android
 
-**Upgrading from a preview or debug build?** Android cannot install the release APK over an app signed with a different key. Record any settings you want to keep before uninstalling the old receiver. **Uninstalling deletes its local data and saved Wi-Fi pairings.** After installing the release APK, set your preferences again and pair again if you use Wi-Fi. Future updates signed with the same release key can install in place.
+> **Moving from a preview or debug APK?** Android blocks updates signed with a different key. Record your preferences before removing the old receiver. **Uninstalling deletes its local settings and saved Wi-Fi pairings.** Install the new APK and pair again if you use Wi-Fi. Updates signed with the same release key can install in place.
 
-1. Copy `addiDisplay-v0.8.0-android.apk` to your device or choose **Show Android APK** in the Windows app and copy `addiDisplay.apk`. If you use USB file transfer, copy the APK before enabling the USB accessory service.
-2. Open the APK from **Downloads** and tap **Install**. Android may ask you to allow installation from the browser or file manager you used.
-3. Open addiDisplay and choose **USB** or **Wi-Fi** to match your PC. Leave USB debugging off for either method.
+1. On Windows, choose **Settings → Install on Android → Show Android APK**. Copy `addiDisplay.apk` to the Android **Downloads** folder. The standalone `addiDisplay-v0.8.0-android.apk` is identical.
+2. On Android, open the APK in your file manager. If prompted, allow that app to install the APK, then tap **Install**.
+3. Open addiDisplay and select **USB**. If you copied the file by cable, unplug it for now.
+
+![Windows Settings showing Show Android APK, Recheck compatibility and the disabled USB accessory service](image/windows-android-install.png)
+
+### Set up the Windows display driver
+
+1. Scroll down in **Settings** to **Windows display driver**. This driver creates the extra monitor in Windows.
+2. If the status is **Not installed**, select **Install driver**. Review the certificate prompt and approve the administrator request if you accept the change.
+3. Wait for **Installed**. If it already says **Installed**, continue to [Quick start](#quick-start). Use **Update driver** when offered or **Repair driver** if the installed driver stops working.
+
+<details>
+<summary>Show the driver controls in Settings</summary>
+
+![Windows display driver showing Not installed and the Install driver button above Touch input](image/windows-display-driver.png)
+
+</details>
 
 ## Quick start
 
-For Linux, follow [Extend on GNOME Wayland](linux/README.md#extend-on-gnome-wayland). The steps below describe the Windows host.
+![USB accessory](image/badges/usb.svg)
 
-### 1. Connect Android
+1. On the Windows **Dashboard**, select **USB accessory**. If you see **Enable USB accessory**, select it and approve the service setup. If auto-connect is paused, select **Connect**.
+2. Unlock Android, keep addiDisplay on **USB** and connect the data cable. Choose **File transfer** if Android asks for a USB mode.
+3. Approve the Android accessory prompt and open addiDisplay when asked. If several devices are connected, choose yours from the device list on the Windows Dashboard.
+4. Wait for **Streaming** and **First frame displayed**. Drag a window past the right edge of your desktop onto Android. You can [change the screen position](#position-the-display) to match your desk.
 
-Choose one method on the Windows **Dashboard** and follow the matching instructions.
+![Dashboard with USB accessory selected, the Enable USB accessory button and the three connection steps](image/windows-usb-setup.png)
 
-#### USB accessory
+**To restore USB file transfer**, disconnect the stream and turn off **Settings → USB connection → USB accessory service**. Approve the change and reconnect the cable. File transfer stays unavailable while this service is enabled, even if you close the app.
 
-1. Open addiDisplay on Android. Select **USB** on Android and **USB accessory** on Windows.
-2. Select **Enable USB accessory** on the Windows Dashboard if it appears, then approve setup. Unlock Android and connect a USB data cable. If Android asks for a USB mode, choose **File transfer**.
-3. Approve the USB accessory prompt on Android. Streaming starts when both sides are ready.
+## Use the second screen
 
-USB file transfer is unavailable while the **USB accessory service** is enabled. To restore it, open **Settings**, turn off the service under **USB connection**, approve the change, and reconnect the cable.
+![Extended desktop](image/badges/display.svg)
 
-#### Wi-Fi
+The Dashboard replaces the connection steps with **Performance** once the stream starts. **Fresh** counts new desktop frames, **Sent** includes repeated frames, and **Rendered** shows Android's display feedback. A still document can have a low Fresh rate while the display stays connected.
 
-1. Connect both devices to the same local network. Select **Wi-Fi** on the Windows Dashboard and wait for **Listening**.
-2. Click **Pair an Android device** on Windows. On Android, select **Wi-Fi > Scan pairing QR** and scan the PC’s QR. Android saves the pairing for later connections.
-3. You can also use **Find nearby PCs** on Android. To pair by text, select **Copy pairing code** on Windows and **Wi-Fi options > Paste pairing code** on Android.
+![Streaming over USB with Native resolution, 60 FPS, Auto quality and separate Fresh, Sent and Rendered counters](image/windows-streaming-light.png)
 
-If pairing stalls, open **Network and firewall** and choose the PC address on the same network as Android. Guest networks and VPNs can prevent the devices from reaching each other. Keep the pairing code private. Reset Wi-Fi pairing in Settings to revoke access for all paired devices.
+*Screenshots show the 0.8.0 Windows interface with example devices and readings. Your available modes and frame rates depend on both devices.*
 
-#### ADB (optional)
+### Position the display
 
-If you already use [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools), enable **USB debugging**, connect a data cable and authorize your PC on Android. Choose **ADB** on the Windows Dashboard to launch the installed receiver.
+Open **Dashboard → Display management → Extend desktop**. Choose **Right**, **Left**, **Above** or **Below**, then select **Apply changes**. The stream briefly restarts. Choose **Keep changes** within **15 seconds** or the previous position returns.
 
-### 2. Use the second display
+Use **Arrange displays** to open Windows Display Settings for finer alignment. Changing scaling, rotation or duplication can interrupt video or touch mapping.
 
-1. Wait for **Streaming**. Select **Arrange displays** to position the second screen, then drag a window onto it.
-2. Start at **60 FPS**. Choose a **Quick Preset** and **Streaming Quality**, then select **Apply changes**. If the picture stutters, lower the resolution or frame rate.
-3. Select **Disconnect** to pause automatic connections or switch methods. Select **Connect** to resume.
+<details>
+<summary>Show how to move the Android display to the left</summary>
 
-To get a recommendation, set Android latency to **Follow PC** and run **Benchmark** on Windows. A test pattern temporarily replaces the desktop on Android.
+![Display management expanded with Left selected and Apply changes in the pending changes bar](image/windows-layout.png)
 
-![Windows Dashboard in Light mode showing resolution and quality controls and performance charts](image/windows-streaming-light.png)
+</details>
 
-### 3. Control the display
+### Control Windows from Android
 
-- On Android, tap the floating monitor icon or press **Back** for **Display controls**. From there you can change display settings, toggle the FPS overlay or disconnect.
-- On Windows, open **Settings > Touch input**. Choose **Windows Touch** for multitouch or **Pointer** to tap and drag with one finger. Lift your finger before switching modes.
-- To keep streaming in the background, choose **Minimize to tray**. Select **Open addiDisplay** from the tray menu to return.
+![Touch and pointer](image/badges/touch.svg)
+
+Tap the floating monitor icon on Android to open **Display controls**. Press **Back** to open them even when the icon is hidden.
+
+- Turn on **Forward touch to Windows**, or enable **Touch input** on the Windows Dashboard. Select **Windows Touch** for multitouch or **Pointer** for single-finger clicks and drags. Lift your finger before switching methods.
+- Use **Display settings** to adjust resolution, frame rate and quality. **Show FPS** toggles the counter. For more detail, choose **Settings → Overlay → Details**.
+- **Lock current orientation** and **App brightness** affect Android only. Set brightness to **0** to follow the system.
+
+<details>
+<summary>Show where to choose the touch method in Windows</summary>
+
+![Windows Settings with Enable touch input on and Windows Touch selected under Touch method](image/windows-touch.png)
+
+</details>
+
+### Choose a preset
+
+![Up to 120 FPS](image/badges/performance.svg)
+
+Start with **Native**, **60 FPS** and **Auto** quality. To change several settings at once, choose **Quick Preset** on either device. On Windows, select **Apply changes**. Choosing a preset on Android briefly restarts the stream.
+
+| Preset | Target | Best for |
+| --- | --- | --- |
+| Office | Native · 60 FPS | Reading and writing with Eco mode |
+| Balanced | Native · 90 FPS | Everyday scrolling and window movement |
+| Gaming | Half · 120 FPS | Lower processing load and Ultra Low Latency |
+| Creative | Native · 60 FPS | Fine detail with High quality |
+| Max | Native · 120 FPS | Maximum quality on capable hardware |
+
+Higher targets can fall back to a supported rate. If motion stutters, try **Half** resolution at **60 FPS**. Manual edits switch the preset to **Custom**. To reuse a configuration, open **Device profiles**, enter a name and select **Save profile**.
+
+For a recommendation, set **Settings → Display → Latency preset → Follow PC** on Android. On Windows, choose **Benchmark → Run benchmark**. A test pattern temporarily replaces the desktop on Android. Review **Compare results** before choosing **Apply recommendation**. Use **Revert settings** to undo it.
+
+### Pause or finish
+
+- Choose **Minimize to tray** to keep streaming. Use **Open addiDisplay** in the tray to return.
+- Select **Disconnect** on Windows to stop streaming and pause automatic reconnection. Select **Connect** to resume. If you paused on Android, tap **Resume connection** there.
+- To close the Windows app completely, choose **Quit** from the tray.
+
+## Other connections
+
+Disconnect the current stream before changing connection methods.
+
+### Wi-Fi
+
+![Experimental Wi-Fi](image/badges/wifi.svg)
+
+1. Join the same trusted local network on both devices. Select **Wi-Fi** on the Windows Dashboard and choose **Connect** if paused.
+2. When Windows shows **Listening**, click **Pair an Android device**. On Android, select **Wi-Fi → Scan pairing QR** and scan the private code.
+3. Choose the paired PC on Android. Use **Find nearby PCs** to locate it again. If the camera is unavailable, use **Copy pairing code** on Windows and **Wi-Fi options → Paste pairing code** on Android.
+
+Keep the QR and pairing code private. **Settings → Reset pairing** on Windows revokes access for all paired devices.
+
+<details>
+<summary>Show pairing and network controls before displaying a private QR code</summary>
+
+![Wi-Fi Dashboard listening for Android with Pair an Android device and Network and firewall](image/windows-wifi.png)
+
+</details>
+
+### ADB for developers
+
+Install [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools), enable **USB debugging** and authorize the PC on Android. Choose **ADB** on the Windows Dashboard and select **Connect**. For an authorized device, **Settings → Install on Android → Developer options → Install via ADB** is an alternative to copying the APK manually.
 
 ## Troubleshooting
 
-On Windows, open **Diagnostics**, select your connection method, and click **Run checks**. Expand a result to see its details and corrective actions. You can copy a diagnostic summary or export its JSON under **Troubleshooting data**. The shareable report excludes raw logs, device IDs, private addresses, and pairing details by default.
+On Windows, open **Diagnostics**, choose the connection method and select **Run checks**. Expand the first failed or waiting result. **Settings → Recheck compatibility** also runs these checks. On Android, open **Connection guide** for instructions specific to the selected method.
 
-![Windows Diagnostics showing connection health and ADB check results from a test fixture](image/windows-diagnostics.png)
+![USB diagnostics with the driver, encoder and accessory service passing and Android device waiting for a cable](image/windows-diagnostics.png)
 
-| Symptom | What to check |
+| Symptom | Try this |
 | --- | --- |
-| Linux shows only the built-in display | Choose **Ubuntu on Wayland** at login and wait for **Streaming**. Use **Arrange displays** to position the virtual monitor. [Linux display setup](linux/README.md#extend-on-gnome-wayland) |
-| Windows is waiting for a USB device | Unlock Android, use a data cable, choose **File transfer** if prompted and approve accessory access. Try **Settings > Repair USB accessory service**. If your device is unsupported, use Wi-Fi. |
-| Android cannot find the PC over Wi-Fi | Select Wi-Fi in both apps and scan the PC's QR. On a trusted network, check **Network and firewall > Allow Wi-Fi through Firewall**. |
-| A display mode fails to start | Lower the resolution or frame rate. Run **Diagnostics > Run checks** on Windows or **Need help?** on Android to check HEVC support. |
-| The tablet goes blank when switching fullscreen apps | Wait for the display to recover. If it stays blank, leave fullscreen and select **Disconnect**, then **Connect**. |
-| An extra display remains after a crash | Reconnect and select **Disconnect**. If needed, disconnect the addiDisplay monitor in Windows Display Settings. |
-| Touch or pointer input stops | Return to the Windows desktop and reconnect the stream. |
+| **Waiting for device** | Unlock Android, check the data cable and accept the accessory prompt. If needed, choose **Settings → USB connection → Repair USB accessory service → Repair**, then reconnect. |
+| **Hardware HEVC** fails | Check the GPU driver and set **Advanced display settings → HEVC encoder** to **Auto**. Verify that Android supports hardware HEVC decoding. |
+| Wi-Fi cannot find the PC | Check the selected address under **Network and firewall**. Guest networks and VPNs can isolate devices. On a trusted network, review **Allow Wi-Fi through Firewall**. |
+| The picture goes blank after switching apps or changing modes | Leave fullscreen, wait for recovery, then disconnect and reconnect if needed. Retry at **Half** and **60 FPS**. |
+| Touch stops responding | Return to the Windows desktop, check touch forwarding and try **Pointer**. Reconnect if the problem persists. |
+| An extra monitor remains after a crash | Reconnect and choose **Disconnect**. If necessary, disconnect the addiDisplay monitor in Windows Display Settings. |
+| Linux shows only the built-in screen | Follow [Extend on GNOME Wayland](linux/README.md#extend-on-gnome-wayland). |
 
-When [reporting an issue](https://github.com/AndiArvy/addiDisplay/issues), include the app versions, Android model, connection method, and steps to reproduce. Review raw session logs for private data before sharing them.
+[![Report an issue](image/badges/diagnostics.svg)](https://github.com/AndiArvy/addiDisplay/issues)
+
+Include the app versions, Android model, connection method and steps to reproduce. In **Diagnostics → Troubleshooting data**, choose **Copy diagnostic summary** or **Export diagnostic report**. Review the report before sharing and keep private codes and raw logs out of public issues.
 
 ## Uninstall on Windows
 
-To restore USB file transfer, disable the USB accessory service in Settings and reconnect the cable before removing the app. Disable startup and quit addiDisplay from the tray. Remove an installed copy from **Windows Settings > Apps > Installed apps**. For a portable copy, delete the extracted folder. App settings, drivers, trusted certificates, firewall rules and the Android app can remain after removal.
+Restore USB file transfer first if needed. Disable **Start addiDisplay when I sign in** and quit from the tray. Remove Setup installations through **Windows Settings → Apps → Installed apps**. For Portable, delete the extracted folder. Settings, drivers, trusted certificates, firewall rules and the Android app can remain after removal.
 
 ## Support addiDisplay
 
-You can support [AndiArvy](https://github.com/AndiArvy) through [GitHub Sponsors](https://github.com/sponsors/AndiArvy) or [Ko-fi](https://ko-fi.com/andiarvy). Both options are also available in **About** on Windows and **Settings > About** on Android.
+If addiDisplay helps you work, you can support [AndiArvy](https://github.com/AndiArvy) using either platform. Both options are also in **About** on Windows and **Settings → About** on Android.
+
+[![Sponsor AndiArvy on GitHub](image/badges/github-sponsors.svg)](https://github.com/sponsors/AndiArvy)
+[![Support AndiArvy on Ko-fi](image/badges/ko-fi.svg)](https://ko-fi.com/andiarvy)
 
 ## License
 
-The [addiDisplay proprietary license](LICENSE) covers the original Windows, Linux and Android code, including the drivers, shared code, themes and artwork. You may use, build and modify addiDisplay for free for yourself or within your organization. External redistribution, resale, bundling or reuse in other projects requires prior written permission from AndiArvy.
+[![Personal and internal use](image/badges/license.svg)](LICENSE)
 
-[Third-party components](LICENSES/third-party/README.md) keep their own licenses.
+The [addiDisplay proprietary license](LICENSE) allows free personal and internal use, including local builds and modifications. External redistribution, resale, bundling and reuse in other projects require prior written permission unless separately permitted. [Third-party components](LICENSES/third-party/README.md) retain their own licenses.

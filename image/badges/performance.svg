@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="135" height="30" viewBox="0 0 135 30" role="img" aria-label="Up to 120 FPS">
+  <title>Up to 120 FPS</title>
+  <rect width="135" height="30" rx="6" fill="#1762AD"/>
+  <g transform="translate(9 5)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2 15a8.5 8.5 0 1 1 16 0M10 12l4-5"/><circle cx="10" cy="12" r="1.5"/>
+  </g>
+  <text x="79.5" y="20" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">Up to 120 FPS</text>
+</svg>

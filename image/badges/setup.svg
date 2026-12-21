@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="154" height="30" viewBox="0 0 154 30" role="img" aria-label="Setup or Portable">
+  <title>Setup or Portable</title>
+  <rect width="154" height="30" rx="6" fill="#2655A8"/>
+  <g transform="translate(9 5)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/>
+  </g>
+  <text x="89" y="20" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">Setup or Portable</text>
+</svg>

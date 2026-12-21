@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="124" height="30" viewBox="0 0 124 30" role="img" aria-label="Android 12+">
+  <title>Android 12+</title>
+  <rect width="124" height="30" rx="6" fill="#08745D"/>
+  <g transform="translate(9 5)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4.5" y="1.5" width="11" height="17" rx="2.5"/><path d="M9 15.5h2"/>
+  </g>
+  <text x="74" y="20" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">Android 12+</text>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="161" height="30" viewBox="0 0 161 30" role="img" aria-label="Extended desktop">
+  <title>Extended desktop</title>
+  <rect width="161" height="30" rx="6" fill="#2655A8"/>
+  <g transform="translate(9 5)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="1" y="3" width="18" height="12" rx="2"/><path d="M10 15v3m-4 0h8"/>
+  </g>
+  <text x="92.5" y="20" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">Extended desktop</text>
+</svg>

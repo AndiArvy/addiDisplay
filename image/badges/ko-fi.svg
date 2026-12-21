@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="30" viewBox="0 0 152 30" role="img" aria-label="Support on Ko-fi">
+  <title>Support on Ko-fi</title>
+  <rect width="152" height="30" rx="6" fill="#135880"/>
+  <g transform="translate(9 5)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13 5h2a4 4 0 0 1 0 8h-2" stroke-width="2.5"/><path d="M1 4h14v8q0 5-5 5H6q-5 0-5-5z" fill="white" stroke="none"/><path d="M8 14 4.2 10.3C2 7.2 6 5.2 8 8c2-2.8 6-.8 3.8 2.3Z" fill="#F34458" stroke="none"/>
+  </g>
+  <text x="88" y="20" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">Support on Ko-fi</text>
+</svg>

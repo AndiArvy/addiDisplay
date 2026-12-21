@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="143" height="30" viewBox="0 0 143 30" role="img" aria-label="Report an issue">
+  <title>Report an issue</title>
+  <rect width="143" height="30" rx="6" fill="#47556B"/>
+  <g transform="translate(9 5)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 3h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM10 6v4m0 3h.1"/>
+  </g>
+  <text x="83.5" y="20" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">Report an issue</text>
+</svg>

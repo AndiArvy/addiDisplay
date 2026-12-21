@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="166" height="30" viewBox="0 0 166 30" role="img" aria-label="Wi-Fi experimental">
+  <title>Wi-Fi experimental</title>
+  <rect width="166" height="30" rx="6" fill="#965016"/>
+  <g transform="translate(9 5)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M1 7q9-8 18 0M4 10q6-5 12 0M7 13q3-2.5 6 0"/><circle cx="10" cy="16" r=".8"/>
+  </g>
+  <text x="95" y="20" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">Wi-Fi experimental</text>
+</svg>
