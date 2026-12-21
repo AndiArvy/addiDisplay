@@ -8,7 +8,7 @@ Linux host
 
 The project-owned files in linux/, tools/package-linux.sh,
 .github/workflows/linux-preview-release.yml, tests/linux_connections.py,
-docs/linux-usb.md and docs/third-party/linux.md are licensed under the GNU
+linux/README.md and LICENSES/third-party/linux.md are licensed under the GNU
 General Public License, version 3 only (SPDX identifier GPL-3.0-only).
 The full text is in LICENSES/GPL-3.0-only.txt and in COPYING in Linux
 binary distributions. The linked Linux executable is distributed under
@@ -68,5 +68,5 @@ provides those notices. The word "by" may be translated, and contributors
 may add their own credits.
 
 Third-party components retain their own licenses and copyright notices.
-See docs/third-party/. The proprietary terms apply only to material covered
+See LICENSES/third-party/. The proprietary terms apply only to material covered
 by that grant and do not restrict rights under any other applicable license.

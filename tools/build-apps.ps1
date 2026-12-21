@@ -9,6 +9,15 @@ $env:NUGET_PACKAGES=Join-Path $root '.tools\nuget'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
 $env:DOTNET_GENERATE_ASPNET_CERTIFICATE='false'
 $destination=if($DestinationDirectory){[System.IO.Path]::GetFullPath($DestinationDirectory)}else{Join-Path $root 'out\app\addiDisplay'}
+# Older development builds left local notes and reports in the publish directory.
+$localFiles = Get-ChildItem -LiteralPath $destination -Force -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^(docs|AGENTS\.md|PROGRESS\.md|(?:.*-)?plans?\.md|androidRedesign\.md)$' }
+if ($localFiles) {
+    if ($DestinationDirectory) { throw 'The destination contains local documentation. Choose a clean output directory.' }
+    $backup = Join-Path $root ('out\app\previous-' + [Guid]::NewGuid().ToString('N'))
+    Write-Output "Preserving the legacy build with local documentation in $backup"
+    Move-Item -LiteralPath $destination -Destination $backup
+}
 New-Item -ItemType Directory -Force $destination | Out-Null
 $publishArguments = @('publish', (Join-Path $root 'windows\server\AddiDisplay.Server.csproj'), '-c', 'Release',
                       '-o', $destination, '--nologo', '--self-contained', 'false')
@@ -48,33 +57,9 @@ Copy-Item -LiteralPath (Join-Path $root 'out\build\Release\addi-touch-check.exe'
 foreach($file in @('LICENSE','README.md')){Copy-Item -LiteralPath (Join-Path $root $file) -Destination $destination}
 Copy-Item -LiteralPath (Join-Path $root 'LICENSES') -Destination $destination -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $root 'image') -Destination $destination -Recurse -Force
-$docs=Join-Path $destination 'docs';$reports=Join-Path $docs 'reports'
-New-Item -ItemType Directory -Force $docs,$reports | Out-Null
-foreach($file in @('linux-usb.md','protocol.md','driver-status.md','testing-summary-2026-10-30.md','120-fps-optimization-2026-10-30.md','usb-accessory-2026-10-30.md','android-profile-fix-2026-10-30.md','ui-refresh-2026-10-30.md','stutter-investigation-2026-10-30.md','presentation-pacing-2026-10-30.md','image-quality-2026-10-30.md')){Copy-Item -LiteralPath (Join-Path $root "docs\$file") -Destination $docs}
-Copy-Item -LiteralPath (Join-Path $root 'docs\native-touch-testing.md') -Destination $docs
-Copy-Item -LiteralPath (Join-Path $root 'docs\usb-performance.md') -Destination $docs
-Copy-Item -LiteralPath (Join-Path $root 'docs\releasing.md') -Destination $docs
-Copy-Item -LiteralPath (Join-Path $root 'docs\releases') -Destination $docs -Recurse -Force
-Copy-Item -LiteralPath (Join-Path $root 'docs\images') -Destination $docs -Recurse -Force
-Copy-Item -LiteralPath (Join-Path $root 'docs\usb-vivo-2026-11-19.md') -Destination $docs
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\usb-vivo-2026-11-19.json') -Destination $reports
-Copy-Item -LiteralPath (Join-Path $root 'docs\wifi-0.7.0.md') -Destination $docs
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\wifi-0.7.0.json') -Destination $reports
-Copy-Item -LiteralPath (Join-Path $root 'docs\wifi-repair-2026-11-19.md') -Destination $docs
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\wifi-repair-2026-11-19.json') -Destination $reports
-Copy-Item -LiteralPath (Join-Path $root 'docs\wifi-performance-2026-11-19.md') -Destination $docs
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\wifi-performance-2026-11-19.json') -Destination $reports
-Copy-Item -LiteralPath (Join-Path $root 'docs\third-party') -Destination $docs -Recurse -Force
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\app-modes-0.2.0.json') -Destination $reports
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\capture-fps-2026-10-30.json') -Destination $reports
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\capture-host-samples-2026-10-30.log') -Destination $reports
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\fps120-optimization-2026-10-30.json') -Destination $reports
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\fps120-host-samples-2026-10-30.log') -Destination $reports
-foreach($file in @('usb-accessory-2026-10-30.json','usb-accessory-host-2026-10-30.log')){Copy-Item -LiteralPath (Join-Path $root "docs\reports\$file") -Destination $reports}
-foreach($file in @('android-profile-fix-2026-10-30.json','android-profile-host-2026-10-30.log','android-profile-connection-events-2026-10-30.log')){Copy-Item -LiteralPath (Join-Path $root "docs\reports\$file") -Destination $reports}
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\presentation-pacing-2026-10-30.json') -Destination $reports
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\image-quality-2026-10-30.json') -Destination $reports
-Copy-Item -LiteralPath (Join-Path $root 'docs\reports\usb-cable-2026-10-30.json') -Destination $reports
+$linux=Join-Path $destination 'linux'
+New-Item -ItemType Directory -Force $linux | Out-Null
+Copy-Item -LiteralPath (Join-Path $root 'linux\README.md') -Destination $linux
 $windowsVersion=([xml](Get-Content -LiteralPath (Join-Path $root 'windows\server\AddiDisplay.Server.csproj') -Raw)).Project.PropertyGroup.Version
 $manifest=@{version=$windowsVersion;androidVersion=$androidVersion;androidVersionCode=$androidCode;usbDriverVersion='0.3.3';touchDriverVersion='0.1.1';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
 if ($SourceRevision) { $manifest.sourceRevision = $SourceRevision }

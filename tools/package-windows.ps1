@@ -37,7 +37,7 @@ Move-Item -LiteralPath "$copy\self-test.json" -Destination "$work\portable-test.
 $manifest = Get-Content -LiteralPath "$copy\manifest.json" -Raw | ConvertFrom-Json
 if ($manifest.version -ne $version -or $manifest.androidVersion -ne $version) { throw 'Version mismatch' }
 if ($SourceRevision -and $manifest.sourceRevision -ne $SourceRevision) { throw 'Source revision mismatch' }
-foreach ($required in 'LICENSE', 'LICENSES\GPL-3.0-only.txt', 'docs\third-party\README.md', "docs\releases\v$version.md") {
+foreach ($required in 'LICENSE', 'LICENSES\GPL-3.0-only.txt', 'LICENSES\third-party\README.md', 'README.md', 'linux\README.md') {
     if (!(Test-Path -LiteralPath (Join-Path $copy $required) -PathType Leaf)) { throw "Missing $required" }
 }
 foreach ($file in $manifest.files) {

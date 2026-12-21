@@ -32,7 +32,8 @@ jobs:
           apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
             git build-essential cmake pkg-config qtbase5-dev libx11-xcb-dev libxrandr-dev libxcb1-dev \
             libswscale-dev libavutil-dev libavcodec-dev libx265-dev libglib2.0-dev libudev-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libssl-dev libqrencode-dev +            glib-networking python3 xvfb xauth
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libssl-dev libqrencode-dev \
+            glib-networking python3 xvfb xauth
           git config --global --add safe.directory /src
           cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
           cmake --build build/linux-release --parallel 4
@@ -54,17 +55,15 @@ jobs:
         run: |
           name="addiDisplay-$RELEASE_TAG-linux-x64.tar.gz"
           release_dir="$PWD/out/release/$RELEASE_TAG"
-          notes_file="docs/releases/$RELEASE_TAG.md"
           if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft'); then
             if [ "$draft" = false ]; then
               echo "The release is already published."
               exit 0
             fi
           else
-            title=$(sed -n '1s/^# //p' "$notes_file")
-            test -n "$title"
             gh release create "$RELEASE_TAG" --verify-tag --draft --prerelease --latest=false \
-              --title "$title" --notes-file "$notes_file"
+              --title "addiDisplay $RELEASE_TAG for Linux" \
+              --notes "Download the Ubuntu 22.04 x86-64 archive and follow the [Linux setup guide](https://github.com/$GH_REPO/blob/$RELEASE_TAG/linux/README.md)."
           fi
           existing=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
           for asset in "$name" SHA256SUMS.txt; do

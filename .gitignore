@@ -31,6 +31,7 @@ tests/**/obj/
 *.keystore
 
 # Local workflow notes and plans
+/docs/
 [Aa][Gg][Ee][Nn][Tt][Ss].md
 [Pp][Rr][Oo][Gg][Rr][Ee][Ss][Ss].md
 [Pp][Ll][Aa][Nn].md
