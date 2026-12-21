@@ -48,7 +48,9 @@ struct Topology {
             UINT paths=0,modes=0;LONG result=GetDisplayConfigBufferSizes(flags,&paths,&modes);
             if(result)throw std::runtime_error("Display topology sizing: "+std::to_string(result));
             Topology t;t.paths.resize(paths);t.modes.resize(modes);
-            result=QueryDisplayConfig(flags,&paths,t.paths.data(),&modes,t.modes.data(),nullptr);
+            DISPLAYCONFIG_TOPOLOGY_ID id{};
+            result=QueryDisplayConfig(flags,&paths,t.paths.data(),&modes,t.modes.data(),
+                flags==QDC_DATABASE_CURRENT?&id:nullptr);
             if(result==ERROR_INSUFFICIENT_BUFFER)continue;
             if(result)throw std::runtime_error("Display topology query: "+std::to_string(result));
             t.paths.resize(paths);t.modes.resize(modes);return t;
@@ -76,17 +78,72 @@ struct Topology {
         return CM_Get_DevNode_PropertyW(device,&DEVPKEY_Device_ContainerId,&type,reinterpret_cast<BYTE*>(&container),&size,0)==CR_SUCCESS
             &&type==DEVPROP_TYPE_GUID&&IsEqualGUID(container,expected);
     }
-    LONG apply() {
+    bool removeVirtual(){
+        return std::erase_if(paths,[](const auto& p){return ownTarget(p);})!=0;
+    }
+    // Never save a game's temporary resolution or another user's unsaved
+    // monitor arrangement as a side effect of attaching our virtual display.
+    bool matchSavedDesktop(const Topology& saved){
+        if(paths.empty()||paths.size()!=saved.paths.size())return false;
+        auto matched=paths;
+        for(auto& p:matched){
+            auto it=std::find_if(saved.paths.begin(),saved.paths.end(),[&](const auto& s){
+                return s.targetInfo.id==p.targetInfo.id&&
+                    s.targetInfo.adapterId.HighPart==p.targetInfo.adapterId.HighPart&&
+                    s.targetInfo.adapterId.LowPart==p.targetInfo.adapterId.LowPart;
+            });
+            if(it==saved.paths.end()||it->sourceInfo.modeInfoIdx>=saved.modes.size()||
+               p.sourceInfo.modeInfoIdx>=modes.size())return false;
+            const auto& a=modes[p.sourceInfo.modeInfoIdx].sourceMode;
+            const auto& b=saved.modes[it->sourceInfo.modeInfoIdx].sourceMode;
+            auto r=p.targetInfo.refreshRate,s=it->targetInfo.refreshRate;
+            if(a.position.x!=b.position.x||a.position.y!=b.position.y||a.width!=b.width||a.height!=b.height||
+               a.pixelFormat!=b.pixelFormat||p.targetInfo.rotation!=it->targetInfo.rotation||
+               UINT64(r.Numerator)*s.Denominator!=UINT64(s.Numerator)*r.Denominator)return false;
+            // The active path can report identity at native resolution even
+            // when Windows stores an aspect-ratio preference for other modes.
+            if(p.targetInfo.scaling!=it->targetInfo.scaling){
+                if(p.targetInfo.scaling!=DISPLAYCONFIG_SCALING_IDENTITY ||
+                   it->targetInfo.scaling!=DISPLAYCONFIG_SCALING_ASPECTRATIOCENTEREDMAX ||
+                   p.targetInfo.modeInfoIdx>=modes.size())return false;
+                auto size=modes[p.targetInfo.modeInfoIdx].targetMode.targetVideoSignalInfo.activeSize;
+                if(size.cx!=a.width||size.cy!=a.height)return false;
+                p.targetInfo.scaling=it->targetInfo.scaling;
+            }
+        }
+        paths.swap(matched);
+        return true;
+    }
+    LONG apply(bool save=false) {
         return SetDisplayConfig(static_cast<UINT>(paths.size()),paths.data(),static_cast<UINT>(modes.size()),modes.data(),
-            SDC_APPLY|SDC_USE_SUPPLIED_DISPLAY_CONFIG);
+            SDC_APPLY|SDC_USE_SUPPLIED_DISPLAY_CONFIG|(save?SDC_SAVE_TO_DATABASE:0));
     }
 };
-inline std::wstring extendMonitor(UINT width,UINT height,UINT fps,std::string_view placement){
+inline std::wstring extendMonitor(UINT width,UINT height,UINT fps,std::string_view placement,bool& saved,bool recover=false){
     auto t=Topology::query(QDC_ALL_PATHS);
+    // During a mode switch Windows may already have restored the desktop.
+    // Rebind to its current source without applying another display change.
+    if(recover)for(const auto& p:t.paths){
+        if(!(p.flags&DISPLAYCONFIG_PATH_ACTIVE)||!Topology::ownTarget(p))continue;
+        auto name=Topology::sourceName(p);
+        if(name.empty())throw std::runtime_error("Virtual display source unavailable");
+        for(const auto& other:t.paths)
+            if(&other!=&p&&(other.flags&DISPLAYCONFIG_PATH_ACTIVE)&&Topology::sourceName(other)==name)
+                throw std::runtime_error("Virtual display is mirrored");
+        return name;
+    }
     auto own=std::find_if(t.paths.begin(),t.paths.end(),[&](const auto& p){return p.targetInfo.targetAvailable&&Topology::ownTarget(p);});
     if(own==t.paths.end())throw std::runtime_error("No available addiDisplay topology path");
     auto path=*own;
     std::erase_if(t.paths,[&](const auto& p){return !(p.flags&DISPLAYCONFIG_PATH_ACTIVE)||Topology::ownTarget(p);});
+    bool persist=false;
+    if(!recover){
+        try{
+            auto database=Topology::query(QDC_DATABASE_CURRENT);
+            database.removeVirtual();
+            persist=t.matchSavedDesktop(database);
+        }catch(const std::exception&){ /* Some display drivers expose only live paths. */ }
+    }
     // Indirect targets may initially clone the primary GPU source. Allocate a free source
     // from that same render adapter so this target becomes a genuinely extended desktop.
     auto used=[&](UINT id){return std::any_of(t.paths.begin(),t.paths.end(),[&](const auto& p){
@@ -141,8 +198,10 @@ inline std::wstring extendMonitor(UINT width,UINT height,UINT fps,std::string_vi
     path.targetInfo.scaling=DISPLAYCONFIG_SCALING_IDENTITY;
     path.targetInfo.scanLineOrdering=DISPLAYCONFIG_SCANLINE_ORDERING_PROGRESSIVE;
     t.paths.push_back(path);
-    auto result=t.apply();
+    auto result=t.apply(persist);
+    if(result&&persist){persist=false;result=t.apply();}
     if(result)throw std::runtime_error("Could not extend addiDisplay topology: "+std::to_string(result));
+    if(persist)saved=true;
     auto active=Topology::query(QDC_ONLY_ACTIVE_PATHS);
     for(const auto& p:active.paths)if(Topology::ownTarget(p)){
         if(p.sourceInfo.modeInfoIdx>=active.modes.size())throw std::runtime_error("Display source mode missing");
@@ -153,11 +212,29 @@ inline std::wstring extendMonitor(UINT width,UINT height,UINT fps,std::string_vi
     }
     throw std::runtime_error("Extended monitor path did not become active");
 }
-inline void detachMonitor() noexcept {
+inline void detachMonitor(bool saved) noexcept {
     try {
-        auto t=Topology::query(QDC_ONLY_ACTIVE_PATHS);auto count=t.paths.size();
-        std::erase_if(t.paths,[&](const auto& p){return Topology::ownTarget(p);});
-        if(!t.paths.empty()&&t.paths.size()!=count)t.apply();
+        auto t=Topology::query(QDC_ONLY_ACTIVE_PATHS);
+        bool active=t.removeVirtual();
+        if(saved)try{
+            auto database=Topology::query(QDC_DATABASE_CURRENT);
+            if(database.removeVirtual()&&!database.paths.empty()){
+                if(t.matchSavedDesktop(database)&&!t.apply(true))return;
+                // A fullscreen app may have changed the live physical mode.
+                // Remove only our saved output, leaving the live modes alone.
+                auto all=Topology::query(QDC_ALL_PATHS);
+                for(const auto& p:all.paths)if(Topology::ownTarget(p)){
+                    auto name=Topology::sourceName(p);
+                    if(name.empty()||std::any_of(t.paths.begin(),t.paths.end(),
+                        [&](const auto& other){return Topology::sourceName(other)==name;}))continue;
+                    DEVMODEW off{};off.dmSize=sizeof(off);
+                    off.dmFields=DM_POSITION|DM_PELSWIDTH|DM_PELSHEIGHT;
+                    ChangeDisplaySettingsExW(name.c_str(),&off,nullptr,CDS_UPDATEREGISTRY|CDS_NORESET,nullptr);
+                    break;
+                }
+            }
+        }catch(const std::exception&){}
+        if(active&&!t.paths.empty())t.apply();
     }catch(...){}
 }
 }

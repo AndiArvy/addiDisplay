@@ -219,6 +219,15 @@ internal static class Program {
         Check(badge.Text=="Streaming" && ColorOf(badge.Foreground)==Palette("Success") &&
             Named<Button>("StopButton").Content.Equals("Disconnect") && ColorOf(Named<Button>("StopButton").Background)==Palette("DangerFill"),
             "Host confirmation must use semantic streaming and disconnect colors");
+        Invoke("ProcessLine","Display recovery: waiting",false,owner);
+        Check(Named<TextBlock>("Status").Text.Contains("Restoring") && badge.Text=="Streaming",
+            "A desktop change must preserve the video session while recovery is pending.");
+        Invoke("ProcessLine","Display recovery: stopped",false,owner);
+        Check(Named<TextBlock>("Status").Text.Contains("Disconnect and Connect") && Named<Button>("StopButton").IsEnabled,
+            "A failed display recovery needs an accessible manual reconnect.");
+        Invoke("ProcessLine","Display recovery: restored",false,owner);
+        Check(Named<TextBlock>("Status").Text.Contains("restored") && badge.Text=="Streaming",
+            "A replacement frame should clear the display warning.");
         Check(Named<TextBlock>("TargetFps").Text=="Target 60 FPS" && Named<Sparkline>("FpsGraph").Target==60,
             "The FPS readout and reference line must show the negotiated target");
         Check(Named<TextBlock>("PerformanceStatus").Text=="Waiting for data" && Named<Sparkline>("LatencyGraph").SampleCount==0,

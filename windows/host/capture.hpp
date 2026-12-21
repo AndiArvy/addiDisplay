@@ -27,11 +27,14 @@ class MonitorCapture {
         std::atomic<bool> closing{false};
     };
     std::shared_ptr<State> state_=std::make_shared<State>();
+    HMONITOR monitor_;
+    winrt::Windows::Graphics::Capture::GraphicsCaptureItem item_{nullptr};
+    winrt::event_token closed_{};
     winrt::event_token arrived_{};
     bool intervalSupported_=false;
     INT64 intervalTicks_=0;
 public:
-    MonitorCapture(ID3D11Device* device,HMONITOR monitor,INT64 intervalTicks=0) {
+    MonitorCapture(ID3D11Device* device,HMONITOR monitor,INT64 intervalTicks=0):monitor_(monitor) {
         if(intervalTicks<0)throw std::invalid_argument("Negative capture interval");
         using namespace winrt::Windows::Graphics;
         Microsoft::WRL::ComPtr<IDXGIDevice> dxgi;winrt::check_hresult(device->QueryInterface(IID_PPV_ARGS(&dxgi)));
@@ -39,7 +42,7 @@ public:
         winrt::check_hresult(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(),inspectable.put()));
         auto direct3d=inspectable.as<winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice>();
         auto interop=winrt::get_activation_factory<Capture::GraphicsCaptureItem,IGraphicsCaptureItemInterop>();
-        Capture::GraphicsCaptureItem item{nullptr};
+        auto& item=item_;
         winrt::check_hresult(interop->CreateForMonitor(monitor,winrt::guid_of<Capture::GraphicsCaptureItem>(),winrt::put_abi(item)));
         pool_=Pool::CreateFreeThreaded(direct3d,winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,2,item.Size());
         arrived_=pool_.FrameArrived([state=state_](auto const& sender,auto const&){
@@ -65,20 +68,31 @@ public:
             rate.MinUpdateInterval(winrt::Windows::Foundation::TimeSpan{intervalTicks});
             intervalTicks_=rate.MinUpdateInterval().count();
         }
+        closed_=item.Closed([state=state_](auto const&,auto const&){
+            state->closing=true;
+            state->ready.notify_all();
+        });
         session_.StartCapture();
+    }
+    bool closed() const{return state_->closing;}
+    bool matches(const std::wstring& name) const{
+        MONITORINFOEXW info{};
+        info.cbSize=sizeof(info);
+        return !closed()&&GetMonitorInfoW(monitor_,&info)&&name==info.szDevice;
     }
     bool intervalSupported() const{return intervalSupported_;}
     INT64 intervalTicks() const{return intervalTicks_;}
     ~MonitorCapture(){
         state_->closing=true;
+        item_.Closed(closed_);
         if(pool_)pool_.FrameArrived(arrived_);
-        if(session_)session_.Close();
-        if(pool_)pool_.Close();
-        std::lock_guard lock(state_->mutex);if(state_->latest)state_->latest.take().Close();
+        // A target removed by Windows can already be closed.
+        try {if(session_)session_.Close();} catch(const winrt::hresult_error&){}
+        try {if(pool_)pool_.Close();} catch(const winrt::hresult_error&){}
     }
     Frame next(std::chrono::milliseconds timeout){
         std::unique_lock lock(state_->mutex);state_->ready.wait_for(lock,timeout,[this]{return state_->latest||state_->closing;});
-        if(state_->closing)throw std::runtime_error("Monitor capture closed");
+        if(state_->closing)return nullptr;
         return state_->latest.take();
     }
     std::int64_t ageUs() const{return state_->latest.ageUs();}

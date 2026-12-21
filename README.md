@@ -142,6 +142,7 @@ On Windows, open **Diagnostics**, select your connection method, and click **Run
 | Windows is waiting for a USB device | Confirm the cable supports data. Unlock Android, approve the accessory prompt, and check [USB compatibility](docs/usb-vivo-2026-11-19.md). |
 | Android cannot find the PC over Wi-Fi | Select Wi-Fi in both apps, check the local network, and scan the PC’s QR. Use the [network and firewall guide](docs/wifi-0.7.0.md#first-test) if pairing stalls. |
 | A display mode fails to start | Choose a lower resolution or frame rate. Run **Diagnostics > Run checks** on Windows or **Need help?** on Android to check HEVC support. |
+| The tablet goes blank when switching fullscreen apps | Wait for the extended display to recover. If recovery stops, leave fullscreen and select **Disconnect** and **Connect**. See [fullscreen applications](docs/driver-status.md#fullscreen-applications). |
 | Windows touch or pointer input is interrupted | Return to the interactive Windows desktop and reconnect the stream. [Touch testing guide](docs/native-touch-testing.md) |
 
 When [reporting an issue](https://github.com/AndiArvy/addiDisplay/issues), include the app versions, Android model, connection method, and steps to reproduce. Review raw session logs for private data before sharing them.

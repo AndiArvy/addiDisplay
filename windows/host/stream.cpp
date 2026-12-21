@@ -4,6 +4,7 @@
 #include "capture.hpp"
 #include "../common/quality.hpp"
 #include "../common/frame_timeline.hpp"
+#include "../common/display_recovery.hpp"
 #include "../common/stream_health.hpp"
 #include "display.hpp"
 #include "pacing.hpp"
@@ -65,28 +66,29 @@ HMONITOR currentMonitor(const std::wstring& name){
     },reinterpret_cast<LPARAM>(&search));
     return search.monitor;
 }
-std::unique_ptr<MonitorCapture> startMonitorCapture(ID3D11Device* device,const std::wstring& name,UINT width,UINT height,UINT fps){
+std::unique_ptr<MonitorCapture> startMonitorCapture(ID3D11Device* device,const std::wstring& name,UINT width,UINT height,UINT fps,int attempts=30){
     // SetDisplayConfig completes before the compositor's capture target always
     // settles. Re-enumerate on every attempt; HMONITOR can change with the mode.
-    for(int attempt=0;attempt<30&&!stopping;++attempt){
+    for(int attempt=0;attempt<attempts&&!stopping;++attempt){
         auto monitor=currentMonitor(name);DEVMODEW mode{};mode.dmSize=sizeof(mode);
         if(monitor&&EnumDisplaySettingsW(name.c_str(),ENUM_CURRENT_SETTINGS,&mode)&&
            mode.dmPelsWidth==width&&mode.dmPelsHeight==height&&mode.dmDisplayFrequency==fps){
             try{return std::make_unique<MonitorCapture>(device,monitor);}
             catch(const winrt::hresult_error& error){
-                if(attempt==29)throw;
+                if(attempt+1==attempts)throw;
                 std::cout<<"Capture startup retry="<<(attempt+1)<<" hresult=0x"<<std::hex
                     <<static_cast<unsigned long>(error.code().value)<<std::dec<<std::endl;
             }
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if(attempt+1<attempts)std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     throw std::runtime_error("Virtual monitor did not become ready for the requested mode");
 }
 struct DetachOnExit {
     std::wstring name;
+    bool saved=false;
     ~DetachOnExit(){if(!name.empty()){
-        addi::detachMonitor();
+        addi::detachMonitor(saved);
     }}
 };
 unsigned parseQualityOption(std::string_view value,unsigned minimum,unsigned maximum,std::string_view option){
@@ -200,6 +202,10 @@ int main(int argc,char** argv){
         if(resolution!="native"&&resolution!="half"&&resolution!="quarter")throw std::runtime_error("Invalid initial USB resolution");
         if(targetFps!=60&&targetFps!=90&&targetFps!=120)throw std::runtime_error("Invalid initial USB frame rate");
         if(list){findDisplay(true);
+            try{
+                auto saved=addi::Topology::query(QDC_DATABASE_CURRENT);
+                std::wcout<<L"Saved addiDisplay path: "<<(saved.removeVirtual()?L"active":L"inactive")<<L'\n';
+            }catch(const std::exception&){std::wcout<<L"Saved display configuration unavailable\n";}
             auto t=addi::Topology::query(QDC_ALL_PATHS);
             for(const auto& p:t.paths){
                 if(!p.targetInfo.targetAvailable)continue;
@@ -363,7 +369,8 @@ int main(int argc,char** argv){
                 else {for(int retry=0;retry<30&&detach.name.empty();++retry){detach.name=findDisplay(false);
                     if(detach.name.empty())std::this_thread::sleep_for(std::chrono::milliseconds(100));}
                     if(detach.name.empty())throw std::runtime_error("Virtual monitor is not ready");
-                    detach.name=addi::extendMonitor(width,height,fps,placement);
+                    detach.name=addi::extendMonitor(width,height,fps,placement,detach.saved);
+                    std::cout<<"Display layout: "<<(detach.saved?"saved for session":"temporary")<<std::endl;
                     capture=startMonitorCapture(device.Get(),detach.name,width,height,fps);
                     std::cout<<"Capture: min_interval_us="<<capture->intervalTicks()/10.0
                         <<" interval_control="<<(capture->intervalSupported()?"supported":"unavailable")<<std::endl;}
@@ -497,12 +504,44 @@ int main(int argc,char** argv){
                 unsigned previousDrops=0,previousHostDrops=0,previousMissed=0;
                 addi::FrameTimeline timeline(fps);FramePacer pacer;
                 addi::IdleCadence idleCadence;
+                addi::DisplayRecovery recovery;
+                auto nextMonitorCheck=start;
+                auto checkDisplay=[&](Clock::time_point now){
+                    if(pattern||now<nextMonitorCheck)return;
+                    nextMonitorCheck=now+std::chrono::milliseconds(250);
+                    using Action=addi::DisplayRecovery::Action;
+                    auto action=recovery.poll(now,capture&&capture->matches(detach.name));
+                    if(action==Action::none)return;
+                    if(action==Action::suspend||action==Action::stop){
+                        if(touchEnabled)control->setTouch(nullptr);
+                        capture.reset();
+                        std::cout<<(action==Action::stop?"Display recovery: stopped":"Display recovery: waiting")<<std::endl;
+                        return;
+                    }
+                    // Keep the transport, encoder, video timeline and negotiated
+                    // mode. Release the old WGC session before changing topology.
+                    try{
+                        if(action==Action::reopen){
+                            std::cout<<"Display recovery: attempt "<<recovery.attempts()<<std::endl;
+                            detach.name=addi::extendMonitor(width,height,fps,placement,detach.saved,true);
+                            recovery.binding();
+                        }
+                        if(stopping||(control&&control->stopped))return;
+                        capture=startMonitorCapture(device.Get(),detach.name,width,height,fps,1);
+                        recovery.opened(Clock::now());
+                    }catch(const std::exception& error){
+                        std::cout<<"Display recovery: retry failed: "<<error.what()<<std::endl;
+                    }catch(const winrt::hresult_error& error){
+                        std::cout<<"Display recovery: capture failed: "<<winrt::to_string(error.message())<<std::endl;
+                    }
+                };
                 addi::WifiQuality adaptive(width,targetMbps);
                 bool adjusting=feedbackEnabled&&quality=="auto";
                 bool awaitingUsbRender=directUsb;
                 if(quality=="auto"&&!feedbackEnabled)std::cout<<"Wi-Fi quality: feedback unavailable"<<std::endl;
                 while(!stopping&&(!control||!control->stopped)){
-                    updateTouch();
+                    checkDisplay(Clock::now());
+                    if(!recovery.suspended())updateTouch();
                     encoder.check();
                     if(seconds>0&&Clock::now()-hostStart>std::chrono::seconds(seconds))break;
                     if(feedbackEnabled||metrics)if(auto feedback=control->takeFeedback()){
@@ -577,7 +616,7 @@ int main(int argc,char** argv){
                         // A nominal 2 ms condition-variable wait can occupy a full
                         // Windows timer tick on an unchanged desktop and miss the
                         // next deadline. Only startup needs to wait for an image.
-                        frame=capture->next(std::chrono::milliseconds(submitted?0:100));
+                        if(capture)frame=capture->next(std::chrono::milliseconds(submitted?0:100));
                         if(frame)texture=MonitorCapture::texture(frame);
                         else if(!submitted){if(Clock::now()-start>std::chrono::seconds(10))throw std::runtime_error("No desktop frames captured");continue;}
                     }
@@ -591,7 +630,15 @@ int main(int argc,char** argv){
                     }
                     // Retain the last desktop change until accepted or superseded.
                     // Never drop encoded HEVC references.
-                    if(encoder.submit(texture.Get(),pts,submitted==0,pattern||bool(frame)))++submitted;
+                    if(encoder.submit(texture.Get(),pts,submitted==0||(frame&&recovery.suspended()),pattern||bool(frame))){
+                        ++submitted;
+                        if(frame&&recovery.acceptedFrame(Clock::now())){
+                            // Request a new acknowledgement even if the user kept the
+                            // same touch mode. Never replay input from the old display.
+                            if(touchEnabled)touchMode.fetch_add(4u);
+                            std::cout<<"Display recovery: restored"<<std::endl;
+                        }
+                    }
                     else {
                         if(frame)capture->retryUnlessSuperseded(frame);
                         if(frame||!texture)++stats->dropped;

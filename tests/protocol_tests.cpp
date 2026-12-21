@@ -5,6 +5,10 @@
 #include "modes.hpp"
 #include "quality.hpp"
 #include "frame_timeline.hpp"
+#include "display_recovery.hpp"
+#ifdef _WIN32
+#include "../windows/host/display.hpp"
+#endif
 #include "latest_frame.hpp"
 #include "hevc.hpp"
 #include <iostream>
@@ -45,9 +49,101 @@ void captureOverload() {
         check(!capture && first == 1 && newer == (replacement ? 1 : 0));
     }
 }
+#ifdef _WIN32
+void savedDesktop() {
+    // Pure snapshots. No display changes or device queries in this fixture.
+    addi::Topology live;
+    live.paths.resize(1);
+    live.modes.resize(2);
+    auto& p=live.paths.front();
+    p.sourceInfo.modeInfoIdx=0;
+    p.targetInfo.modeInfoIdx=1;
+    p.targetInfo.id=4353;
+    p.targetInfo.scaling=DISPLAYCONFIG_SCALING_IDENTITY;
+    p.targetInfo.refreshRate={165004,1000};
+    live.modes[0].sourceMode.width=1920;
+    live.modes[0].sourceMode.height=1080;
+    live.modes[1].targetMode.targetVideoSignalInfo.activeSize={1920,1080};
+    auto saved=live;
+    saved.paths[0].targetInfo.scaling=DISPLAYCONFIG_SCALING_ASPECTRATIOCENTEREDMAX;
+    saved.paths[0].targetInfo.refreshRate={41251,250};
+    auto candidate=live;
+    check(candidate.matchSavedDesktop(saved));
+    check(candidate.paths[0].targetInfo.scaling==DISPLAYCONFIG_SCALING_ASPECTRATIOCENTEREDMAX);
+    auto incompatible=[&](auto edit){
+        auto changed=live;
+        edit(changed);
+        check(!changed.matchSavedDesktop(saved));
+        check(changed.paths[0].targetInfo.scaling==DISPLAYCONFIG_SCALING_IDENTITY);
+    };
+    incompatible([](auto& t){t.modes[0].sourceMode.position.x=-1920;});
+    incompatible([](auto& t){t.modes[0].sourceMode.width=1280;});
+    incompatible([](auto& t){t.modes[1].targetMode.targetVideoSignalInfo.activeSize.cx=2560;});
+    incompatible([](auto& t){t.paths[0].targetInfo.refreshRate={60,1};});
+    incompatible([](auto& t){t.paths[0].targetInfo.adapterId.LowPart++;});
+    incompatible([](auto& t){t.paths[0].targetInfo.id++;});
+    incompatible([](auto& t){t.paths[0].targetInfo.rotation=DISPLAYCONFIG_ROTATION_ROTATE90;});
+    incompatible([](auto& t){t.paths[0].sourceInfo.modeInfoIdx=DISPLAYCONFIG_PATH_MODE_IDX_INVALID;});
+    incompatible([](auto& t){t.paths.resize(2);});
+}
+#endif
+void displayRecovery() {
+    using namespace std::chrono_literals;
+    using Action=addi::DisplayRecovery::Action;
+    const std::chrono::steady_clock::time_point t{};
+    addi::DisplayRecovery recovery;
+    // A still, active desktop never needs a new capture session.
+    check(recovery.poll(t,true)==Action::none && !recovery.suspended());
+    check(recovery.poll(t+12h,true)==Action::none);
+    auto loss=t+12h;
+    check(recovery.poll(loss,false)==Action::suspend && recovery.suspended());
+    check(!recovery.acceptedFrame(loss));
+    check(recovery.poll(loss+499ms,false)==Action::none);
+    check(recovery.poll(loss+500ms,false)==Action::reopen);
+    check(recovery.poll(loss+750ms,true)==Action::none && recovery.suspended());
+    check(recovery.acceptedFrame(loss+800ms) && !recovery.suspended());
+    check(!recovery.acceptedFrame(loss+810ms));
+    // A rapid second loss shares the retry budget. A capture with no
+    // first frame is retried even when its new HMONITOR looks valid.
+    check(recovery.poll(loss+1s,false)==Action::suspend);
+    check(recovery.poll(loss+1500ms,false)==Action::reopen && recovery.attempts()==2);
+    check(recovery.poll(loss+4500ms,true)==Action::suspend);
+    check(recovery.poll(loss+7s,false)==Action::none);
+    check(recovery.poll(loss+7500ms,false)==Action::reopen);
+    check(recovery.poll(loss+8s,false)==Action::stop);
+    check(recovery.poll(loss+1h,false)==Action::none && recovery.suspended());
+    check(!recovery.acceptedFrame(loss+1h));
+
+    addi::DisplayRecovery separate;
+    check(separate.poll(t,false)==Action::suspend);
+    check(separate.poll(t+500ms,false)==Action::reopen);
+    check(separate.poll(t+750ms,false)==Action::suspend);
+    check(separate.poll(t+1500ms,false)==Action::none);
+    check(separate.poll(t+1750ms,false)==Action::reopen);
+    check(separate.acceptedFrame(t+2s));
+    check(separate.poll(t+32s,false)==Action::suspend && separate.attempts()==0);
+    check(separate.poll(t+33s,false)==Action::reopen);
+    separate.binding();
+    for(int i=1;i<=8;++i)
+        check(separate.poll(t+33s+i*250ms,false)==Action::capture && separate.attempts()==1);
+    separate.opened(t+35s);
+    check(separate.poll(t+36s,true)==Action::none && separate.suspended());
+    check(separate.acceptedFrame(t+36s));
+    // Successive Alt+Tab transitions are independent after the monitor settles.
+    for(int i=1;i<=6;++i){
+        auto next=t+36s+i*4s;
+        check(separate.poll(next,false)==Action::suspend);
+        check(separate.poll(next+500ms,false)==Action::reopen && separate.attempts()==1);
+        check(separate.acceptedFrame(next+600ms));
+    }
+}
 int main() {
     try {
         captureOverload();
+#ifdef _WIN32
+        savedDesktop();
+#endif
+        displayRecovery();
         rejects([]{addi::FrameTimeline invalid(30);});
         for(unsigned fps:{60u,90u,120u}){
             addi::IdleCadence cadence;

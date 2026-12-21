@@ -698,6 +698,16 @@ public partial class MainWindow : Window
             }
             return;
         }
+        if (line.StartsWith("Display recovery: "))
+        {
+            Status.Text = line switch
+            {
+                "Display recovery: restored" => "Extended display restored.",
+                "Display recovery: stopped" => "Windows could not restore the display. Leave fullscreen, then select Disconnect and Connect.",
+                _ => "Windows changed the display layout. Restoring the extended display…"
+            };
+            return;
+        }
         if (line.StartsWith("Touch mode: ") && int.TryParse(line[12..], out int modeId) && modeId is >= 0 and <= 3)
         {
             var confirmed = settings with { NativeTouch = (modeId & 1) != 0, TouchMethod = modeId >= 2 ? "pointer" : "windows" };
