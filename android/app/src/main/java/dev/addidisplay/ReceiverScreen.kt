@@ -533,6 +533,9 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         add(button(activity.getString(R.string.github_support)).apply {
             setOnClickListener { activity.openAboutLink("https://github.com/sponsors/AndiArvy") }
         }, top = 8)
+        add(button(activity.getString(R.string.kofi_support)).apply {
+            setOnClickListener { activity.openAboutLink("https://ko-fi.com/andiarvy") }
+        }, top = 8)
         add(button("Software licenses").apply { setOnClickListener { showLicenses() } }, top = 8)
     }
 

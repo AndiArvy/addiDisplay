@@ -720,7 +720,9 @@
        <WrapPanel>
         <Button x:Name="DeveloperProfileButton" Content="AndiArvy on GitHub" Tag="https://github.com/AndiArvy"
                 Click="OpenAboutLink_Click" Margin="0,0,8,8"/>
-        <Button x:Name="SponsorButton" Content="Support on GitHub" Tag="https://github.com/sponsors/AndiArvy"
+        <Button x:Name="SponsorButton" Content="GitHub Sponsors" Tag="https://github.com/sponsors/AndiArvy"
+                Click="OpenAboutLink_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8"/>
+        <Button x:Name="KofiButton" Content="Support on Ko-fi" Tag="https://ko-fi.com/andiarvy"
                 Click="OpenAboutLink_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,0,8"/>
        </WrapPanel>
       </StackPanel></Border>

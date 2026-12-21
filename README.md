@@ -11,7 +11,8 @@
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-11%20x64-1768C2?style=for-the-badge" alt="Windows 11 x64"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Android-12%2B-2A7CBB?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Android 12 or later"></a>
   <a href="LICENSE">License</a>
-  <a href="https://github.com/sponsors/AndiArvy"><img src="https://img.shields.io/badge/Sponsor-AndiArvy-C93E82?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=white" alt="Sponsor AndiArvy on GitHub"></a>
+  <a href="https://github.com/sponsors/AndiArvy"><img src="https://img.shields.io/badge/GitHub%20Sponsors-C93E82?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=white" alt="Sponsor AndiArvy on GitHub"></a>
+  <a href="https://ko-fi.com/andiarvy"><img src="https://img.shields.io/badge/Support%20on%20Ko--fi-1768C2?style=for-the-badge&amp;logo=kofi&amp;logoColor=white" alt="Support AndiArvy on Ko-fi"></a>
 </p>
 
 <p align="center">
@@ -22,7 +23,7 @@
   <a href="#support-addidisplay">Support addiDisplay</a>
 </p>
 
-> **Release status** — Version 0.8.0 for Windows and Android is in development. There are currently no official downloads. The instructions below describe local builds.
+> **Release status** — Version 0.8.0 is being prepared for Windows 11 x64 and Android 12+ over USB Accessory. Wi-Fi is experimental. Linux is available as a separate source build. There are currently no official downloads.
 
 ## Requirements
 
@@ -35,7 +36,9 @@
 
 ## Installation
 
-Use matching builds of the desktop host and Android receiver. The Windows drivers use development certificates and the APK is debug-signed. Use a test PC where you can trust the development certificate.
+Use matching builds of the desktop host and Android receiver. The 0.8.0 release package includes the same signed Android APK in Setup, the Portable ZIP and the standalone APK.
+
+**Windows signing** — Setup, the Windows app and its drivers use a self-signed addiDisplay development certificate. Windows may show an unknown publisher or block the drivers. Use a compatible test PC where you can approve machine-wide trust for this certificate. Keep Windows security settings enabled. Portable requires the same drivers as Setup.
 
 ### Install on Windows
 
@@ -47,7 +50,9 @@ Use matching builds of the desktop host and Android receiver. The Windows driver
 
 ### Install on Android
 
-1. Copy the receiver APK to your Android device. The Windows bundle includes `addiDisplay.apk`.
+**Upgrading from a preview or debug build?** Android cannot install the release APK over an app signed with a different key. Record any settings you want to keep before uninstalling the old receiver. **Uninstalling deletes its local data and saved Wi-Fi pairings.** After installing the release APK, set your preferences again and pair again if you use Wi-Fi. Future updates signed with the same release key can install in place.
+
+1. Copy `addiDisplay-v0.8.0-android.apk` to your device or choose **Show Android APK** in the Windows app and copy `addiDisplay.apk`. If you use USB file transfer, copy the APK before enabling the USB accessory service.
 2. Open the APK from **Downloads** and tap **Install**. Android may ask you to allow installation from the browser or file manager you used.
 3. Open addiDisplay and choose **USB** or **Wi-Fi** to match your PC. Leave USB debugging off for either method.
 
@@ -119,7 +124,7 @@ To restore USB file transfer, disable the USB accessory service in Settings and 
 
 ## Support addiDisplay
 
-addiDisplay is developed by [AndiArvy](https://github.com/AndiArvy). Open **About** on Windows or **Settings > About** on Android for the developer and support links. You can also [support addiDisplay on GitHub](https://github.com/sponsors/AndiArvy).
+You can support [AndiArvy](https://github.com/AndiArvy) through [GitHub Sponsors](https://github.com/sponsors/AndiArvy) or [Ko-fi](https://ko-fi.com/andiarvy). Both options are also available in **About** on Windows and **Settings > About** on Android.
 
 ## License
 

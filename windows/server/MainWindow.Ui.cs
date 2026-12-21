@@ -451,7 +451,7 @@ public partial class MainWindow {
         {
             if (DiagnosticsPage.Visibility == Visibility.Visible) ShowGuideError("Could not open a browser. Try the link again.");
             else ShowToast("Could not open a browser.", error: true);
-            SessionLog.Write("Opening GitHub link: " + error.Message);
+            SessionLog.Write("Opening external link: " + error.Message);
         }
     }
     private void DisplaySettings_Click(object sender,RoutedEventArgs e){

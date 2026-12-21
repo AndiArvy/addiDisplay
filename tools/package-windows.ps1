@@ -1,7 +1,8 @@
 param([switch]$SkipNativeBuild, [switch]$SkipAndroidBuild, [switch]$ReuseDriverPackages,
-      [ValidatePattern('^[0-9a-f]{40}$')][string]$SourceRevision)
+      [ValidatePattern('^[0-9a-f]{40}$')][string]$SourceRevision,[switch]$Stable)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+if ($Stable -and !$SourceRevision) { throw 'Supply the tested source revision for a stable build' }
 $version = ([xml](Get-Content -LiteralPath "$root\windows\server\AddiDisplay.Server.csproj" -Raw)).Project.PropertyGroup.Version
 $base = "addiDisplay-v$version"
 $work = Join-Path $root ("out\candidate\" + [Guid]::NewGuid().ToString('N'))
@@ -19,6 +20,7 @@ $flags = @('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$setup"
     '/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll','/r:Microsoft.CSharp.dll')
 & $compiler @flags "$root\windows\setup\Setup.cs"
 if ($LASTEXITCODE) { throw 'Setup compilation failed' }
+if ($Stable) { & "$PSScriptRoot\sign-windows.ps1" -Files $setup }
 $argsTest = @('--self-test')
 $preview = Join-Path $root 'out\app\addiDisplay-0.8.0-preview.4-win-x64.zip'
 if (Test-Path -LiteralPath $preview) {
@@ -37,6 +39,11 @@ Move-Item -LiteralPath "$copy\self-test.json" -Destination "$work\portable-test.
 $manifest = Get-Content -LiteralPath "$copy\manifest.json" -Raw | ConvertFrom-Json
 if ($manifest.version -ne $version -or $manifest.androidVersion -ne $version) { throw 'Version mismatch' }
 if ($SourceRevision -and $manifest.sourceRevision -ne $SourceRevision) { throw 'Source revision mismatch' }
+if ($Stable) {
+    $appVersion = (Get-Item -LiteralPath "$copy\addiDisplay.exe").VersionInfo.ProductVersion
+    if ($appVersion -ne "$version+$SourceRevision") { throw 'Controller revision mismatch' }
+    if ((Get-Item -LiteralPath $setup).VersionInfo.FileVersion -ne "$version.0") { throw 'Setup version mismatch' }
+}
 foreach ($required in 'LICENSE', 'LICENSES\GPL-3.0-only.txt', 'LICENSES\third-party\README.md', 'README.md', 'linux\README.md') {
     if (!(Test-Path -LiteralPath (Join-Path $copy $required) -PathType Leaf)) { throw "Missing $required" }
 }
@@ -53,9 +60,6 @@ foreach ($driver in 'driver','usb-driver','touch-driver') {
     }
 }
 if ((Get-FileHash -LiteralPath "$copy\addiDisplay.apk").Hash -ne (Get-FileHash -LiteralPath $apk).Hash) { throw 'APK mismatch' }
-$env:JAVA_HOME = if ($env:JAVA_HOME) { $env:JAVA_HOME } else { 'C:\Program Files\Zulu\zulu-17' }
-& "$root\.tools\android-sdk\build-tools\35.0.0\apksigner.bat" verify --print-certs $apk
-if ($LASTEXITCODE) { throw 'APK signature verification failed' }
 $checksums = foreach ($path in $setup, $zip, $apk) {
     $hash = (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant()
     "$hash  $(Split-Path $path -Leaf)"

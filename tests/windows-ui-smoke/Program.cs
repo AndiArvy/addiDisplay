@@ -387,8 +387,12 @@ internal static class Program {
             Equals(developer.Content, "AndiArvy on GitHub") &&
             Equals(developer.Tag, "https://github.com/AndiArvy"), "About must show the developer's GitHub profile");
         Check(sponsor.Visibility == Visibility.Visible && sponsor.ActualWidth > 0 &&
-            Equals(sponsor.Content, "Support on GitHub") &&
+            Equals(sponsor.Content, "GitHub Sponsors") &&
             Equals(sponsor.Tag, "https://github.com/sponsors/AndiArvy"), "About must show the GitHub Sponsors button");
+        var kofi = Named<Button>("KofiButton");
+        Check(kofi.Visibility == Visibility.Visible && kofi.ActualWidth > 0 &&
+            Equals(kofi.Content, "Support on Ko-fi") &&
+            Equals(kofi.Tag, "https://ko-fi.com/andiarvy"), "About must show the Ko-fi button");
         Invoke("ProcessLine","Session: fixture disconnect",true,owner);
         Check(badge.Text=="Connection failed" && ColorOf(badge.Foreground)==Palette("Error"),"Errors must use the error status and color");
         Check(Named<TextBlock>("ActualFps").Text=="—" && Named<TextBlock>("EncodeLatency").Text=="—" &&

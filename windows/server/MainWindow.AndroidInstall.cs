@@ -131,7 +131,7 @@ public partial class MainWindow
         return error.Message switch
         {
             var message when message.Contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", StringComparison.OrdinalIgnoreCase)
-                => "The installed Android app uses a different signing key. Use an APK signed with its original key.",
+                => "The installed Android app uses a different signing key. For a preview or debug build, note your settings before uninstalling it. Uninstalling removes local settings and pairings. Then install the release APK.",
             var message when message.Contains("INSTALL_FAILED_USER_RESTRICTED", StringComparison.OrdinalIgnoreCase)
                 => "Android blocked the installation. Check the device’s USB installation permission and approve any prompt.",
             var message when message.Contains("unauthorized", StringComparison.OrdinalIgnoreCase)
