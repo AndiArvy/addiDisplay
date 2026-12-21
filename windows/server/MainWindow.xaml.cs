@@ -966,7 +966,7 @@ public partial class MainWindow : Window
         if (busy) return;
         string action = repair ? "Repair" : enable ? "Enable" : "Disable";
         string consequences = enable
-            ? "File transfer may be unavailable while the accessory driver is active."
+            ? UsbFileTransferNotice.Text
             : "Reconnect the USB cable afterward to restore file transfer.";
         if (!ConfirmSetup($"{action} USB accessory service",
                 $"This stops the active stream and requires Windows administrator permission. {consequences}", action)) return;

@@ -32,8 +32,8 @@ try {
         $name -match '^oem\d+\.inf$' -and (Get-Content -Raw -LiteralPath (Join-Path $env:WINDIR "INF\$name")) -match '7158D5E5-CFE3-4D7A-9D29-239166E865B4'
     })
     $oem=@($devices | ForEach-Object {(Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_DriverInfPath).Data} | Sort-Object -Unique)
-    if(-not $oem.Count){throw 'USB package staged but no supported interface is bound. Select File transfer and reconnect. This package supports the reviewed POCO/Xiaomi and Vivo startup IDs; other models need a matching driver binding.'}
+    if(-not $oem.Count){throw 'Windows could not match the USB driver to a connected device. Reconnect the cable, select File transfer on Android if prompted, then try Repair.'}
     [pscustomobject]@{version='0.3.3';original=$before;installedInf=$oem;instances=@($devices.InstanceId);installed=(Get-Date).ToString('o')} |
         ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 (Join-Path $reports 'usb-install.json')
-    Write-Output 'Direct USB driver installed. File transfer is replaced by the project USB startup interface until this package is removed.'
+    Write-Output 'USB accessory service enabled. USB file transfer is unavailable while this service is enabled.'
 }finally{Stop-Transcript}

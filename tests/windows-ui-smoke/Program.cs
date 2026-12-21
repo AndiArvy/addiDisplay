@@ -359,6 +359,17 @@ internal static class Program {
             Capture(page.ToLowerInvariant()+"-compact",640,600);
             ChooseTheme("light");
             Capture(page.ToLowerInvariant()+"-light-compact",640,520,2);
+            if (page == "Settings")
+            {
+                var notice = Named<TextBlock>("UsbFileTransferNotice");
+                var scroll = Named<ScrollViewer>("ContentScroll");
+                scroll.ScrollToVerticalOffset(notice.TranslatePoint(new Point(), scroll).Y + scroll.VerticalOffset - 96);
+                Capture("settings-usb-compact", 640, 520);
+                Check(notice.ActualHeight > 0 && notice.Text.Contains("USB file transfer is unavailable") &&
+                    System.Windows.Automation.AutomationProperties.GetHelpText(Named<ToggleButton>("UsbServerToggle")) == notice.Text,
+                    "Settings must show the file transfer restriction and expose it to assistive technology.");
+                scroll.ScrollToTop();
+            }
             ChooseTheme("dark");
         }
         var developer = Named<Button>("DeveloperProfileButton");

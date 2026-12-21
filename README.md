@@ -88,7 +88,7 @@ Choose one method on the Windows **Dashboard** and follow the matching instructi
 2. Select **Enable USB accessory** on the Windows Dashboard if it appears, then approve setup. Unlock Android and connect a USB data cable. If Android asks for a USB mode, choose **File transfer**.
 3. Approve the USB accessory prompt on Android. Streaming starts when both sides are ready.
 
-To restore Windows file transfer, open **Settings > Connection**, turn off **USB accessory service**, approve the change, and reconnect the cable. See the [USB compatibility guide](docs/usb-vivo-2026-11-19.md).
+USB file transfer is unavailable while the **USB accessory service** is enabled. To restore it, open **Settings**, turn off the service under **USB connection**, approve the change, and reconnect the cable. See the [USB compatibility guide](docs/usb-vivo-2026-11-19.md).
 
 #### Wi-Fi
 

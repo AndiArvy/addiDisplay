@@ -532,11 +532,11 @@
           <StackPanel>
            <TextBlock Text="USB accessory service" FontWeight="SemiBold"/>
            <TextBlock x:Name="UsbServiceStatus" Style="{StaticResource Description}" FontWeight="SemiBold" Margin="0,4,0,0"/>
-           <TextBlock Text="Connects supported Android devices over USB. File transfer may be unavailable while enabled." Style="{StaticResource Description}" Margin="0,4,0,0"/>
+           <TextBlock x:Name="UsbFileTransferNotice" Text="USB file transfer is unavailable while this service is enabled." Style="{StaticResource Description}" Margin="0,4,0,0"/>
           </StackPanel>
          </HeaderedContentControl.Header>
          <local:ConfirmedSwitch x:Name="UsbServerToggle" ToggleRequested="UsbServer_ToggleRequested" Style="{StaticResource Switch}"
-                                AutomationProperties.Name="USB accessory service"
+                                AutomationProperties.Name="USB accessory service" AutomationProperties.HelpText="{Binding Text, ElementName=UsbFileTransferNotice}"
                                 ToolTip="Changing this service requires Windows administrator permission." ToolTipService.ShowOnDisabled="True"/>
         </HeaderedContentControl>
         <HeaderedContentControl Style="{StaticResource SettingRow}">
@@ -550,9 +550,6 @@
           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource ShieldGlyph}"/><TextBlock Text="Repair"/></StackPanel>
          </Button>
         </HeaderedContentControl>
-        <Expander Header="USB compatibility and file transfer" Margin="0,0,0,12">
-         <TextBlock Text="The package includes startup bindings for supported POCO/Xiaomi and Vivo T1 Pro 5G devices. If prompted on Android, choose File transfer before repairing. To restore normal file transfer, disable the service and reconnect the cable." Style="{StaticResource Description}" Margin="0"/>
-        </Expander>
        </StackPanel>
       </Border>
       <Border Style="{StaticResource CardStyle}">
