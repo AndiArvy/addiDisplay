@@ -1,17 +1,21 @@
+<!--
+SPDX-FileCopyrightText: 2026 AndiArvy
+SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+See LICENSE for the addiDisplay proprietary terms.
+-->
+
 # addiDisplay on Linux
 
-Use a USB data cable or connect your PC and Android device to the same Wi-Fi network. Install the [Android receiver](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview.3) on your phone or tablet. For a second desktop, sign in to [GNOME Wayland](#extend-on-gnome-wayland). On Xorg, you can stream an existing display.
+Use a local Linux build with a compatible Android receiver. For an extended desktop, sign in to [GNOME Wayland](#extend-on-gnome-wayland). On Xorg, you can stream an existing display.
 
-## Install the Linux preview
+## Run a local build
 
-Download the [Ubuntu 22.04 x86-64 archive](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.3/addiDisplay-v0.7.6-preview.3-linux-x64.tar.gz). In the directory containing the download, run the following commands.
+The Linux host is available for personal and internal builds. It links GPL libraries and has no public binary download. On Ubuntu 22.04 x86-64, open a terminal in the extracted local package folder and run these commands.
 
 ```sh
 sudo apt install libqt5network5 libssl3 libqrencode4 glib-networking libqt5widgets5 qtwayland5 libx11-xcb1 libxrandr2 libxcb1 \
   libswscale5 libavutil56 libavcodec58 libx265-199 libglib2.0-0 libudev1 \
   libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-pipewire
-tar -xzf addiDisplay-v0.7.6-preview.3-linux-x64.tar.gz
-cd addiDisplay-v0.7.6-preview.3-linux-x64
 ./addiDisplay-linux
 ```
 
@@ -29,7 +33,7 @@ On GNOME, AppIndicator support supplies the system tray icon. [Ubuntu AppIndicat
 
 ## USB access
 
-Install the udev rule for the active local desktop user if addiDisplay reports a permission error. Run this from the extracted release folder. Replug the data cable after reloading the rules.
+Install the udev rule for the active local desktop user if addiDisplay reports a permission error. Run this from the extracted package folder. Replug the data cable after reloading the rules.
 
 ```sh
 sudo install -m 0644 70-addidisplay.rules /etc/udev/rules.d/70-addidisplay.rules
@@ -63,7 +67,7 @@ Open **Diagnostics → Connection checks** and select **Run checks**. Each resul
 ## Extend on GNOME Wayland
 
 1. Sign in to a GNOME Wayland session. At the Ubuntu login screen, select your user and use the gear menu to choose the explicit **Ubuntu on Wayland** entry if it is offered. On systems that prefer Xorg, the plain **Ubuntu** entry can start Xorg. Verify that `echo "$XDG_SESSION_TYPE"` reports `wayland`.
-2. Run `./addiDisplay-linux` from the extracted release as your desktop user. In **Settings → Linux display**, select **Extend desktop (virtual display)**.
+2. Run `./addiDisplay-linux` from the extracted package as your desktop user. In **Settings → Linux display**, select **Extend desktop (virtual display)**.
 3. Connect using **USB accessory**, **ADB**, or **Wi-Fi** and wait for the Linux Dashboard to show **Streaming**.
 4. Select **Arrange displays** on the Linux Dashboard to open the system display settings. Look for **Virtual remote monitor**, choose **Join Displays** if needed, then arrange the extra monitor and move a window onto it. Disconnecting or closing addiDisplay removes the virtual monitor.
 

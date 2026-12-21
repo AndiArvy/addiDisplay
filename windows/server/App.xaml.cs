@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AndiArvy
+// SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+// See LICENSE for the addiDisplay proprietary terms.
+
 using System.IO;
 using System.Text.Json;
 using System.Windows;

@@ -2,8 +2,8 @@
     [ValidateSet('native60','half120')][string]$Profile='native60',
     [ValidateSet('native','half','quarter')][string]$Resolution,
     [ValidateSet(60,90,120)][int]$Fps=60,
-    [string]$Serial='6329440e',
-    [string]$Adb='C:\Program Files\obs-studio\data\obs-plugins\droidcam-obs\adb\adb.exe',
+    [string]$Serial=$env:ANDROID_SERIAL,
+    [string]$Adb,
     [switch]$TestPattern,
     [int]$Seconds=0,
     [switch]$InstallApk
@@ -11,6 +11,10 @@
 $ErrorActionPreference='Stop'
 if(-not $Resolution){$Resolution=if($Profile -eq 'half120'){'half'}else{'native'};if($Profile -eq 'half120'){$Fps=120}}
 $root=Split-Path $PSScriptRoot -Parent
+if(-not $Adb){
+    $Adb=Join-Path $root '.tools\android-sdk\platform-tools\adb.exe'
+    if(-not (Test-Path -LiteralPath $Adb)){ $Adb='adb' }
+}
 $hostExe=Join-Path $root 'out\build\Release\addi-host.exe'
 $sessionFile=Join-Path $root 'out\session.json'
 if(-not(Test-Path $hostExe)){throw 'Build Windows binaries first'}
@@ -18,6 +22,12 @@ if(Test-Path $sessionFile){
     $old=Get-Content $sessionFile | ConvertFrom-Json
     $process=Get-Process -Id $old.pid -ErrorAction SilentlyContinue
     if($process -and $process.Path -eq $hostExe){throw 'addiDisplay is running; use tools/stop-display.ps1 first'}
+}
+if(-not $Serial){
+    $Serial = & $Adb get-serialno
+    if($LASTEXITCODE -ne 0 -or -not $Serial -or $Serial -eq 'unknown'){
+        throw 'Connect one authorized device or select it with -Serial.'
+    }
 }
 & $Adb -s $Serial get-state
 if($LASTEXITCODE -ne 0){throw 'Device is not connected/authorized'}

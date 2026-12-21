@@ -1,4 +1,7 @@
-// For the author attribution displayed in About, see LICENSE (GPLv3 section 7(b)).
+// SPDX-FileCopyrightText: 2026 AndiArvy
+// SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+// See LICENSE for the addiDisplay proprietary terms.
+
 #include "window.hpp"
 #include "desktop-theme.hpp"
 #include "usb.hpp"
@@ -944,8 +947,8 @@ void Window::Ui::aboutPage(QVBoxLayout* layout) {
     about->addWidget(label("addiDisplay", "deviceName"));
     about->addWidget(label("v" + QApplication::applicationVersion(), "description"));
     about->addWidget(label("addiDisplay by AndiArvy"));
-    about->addWidget(label("Copyright © 2026 AndiArvy. You may redistribute this Linux executable under GPLv3. "
-                           "It comes without warranty. See COPYING in the distribution for the license.", "description", true));
+    about->addWidget(label("Copyright © 2026 AndiArvy. For personal or internal use. "
+                           "See LICENSE for the addiDisplay terms and THIRD-PARTY.md for dependency notices.", "description", true));
     about->addSpacing(12);
     about->addWidget(label("Extend your Linux desktop to Android over USB accessory, ADB or encrypted Wi-Fi.", nullptr, true));
     about->addWidget(label("Enable touch under Settings → Touch input. Enable the FPS overlay in Android Settings.", "description", true));

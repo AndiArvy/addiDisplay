@@ -1,72 +1,77 @@
-addiDisplay component licenses
+addiDisplay proprietary license
 Copyright (c) 2026 AndiArvy
+SPDX identifier for these terms: LicenseRef-addiDisplay-Proprietary
 
-These terms apply from the revision introducing this notice. Recipients of
-earlier distributions retain the permissions granted with those copies.
+Scope
 
-Linux host
+This license covers original addiDisplay material owned by AndiArvy in
+this revision and later revisions carrying these terms. It includes the
+Windows and Linux hosts, Windows drivers, Android receiver, protocol,
+shared code, tests, build scripts, documentation, themes, logo and other
+original artwork. The same terms apply when several components use a file.
 
-The project-owned files in linux/, tools/package-linux.sh,
-.github/workflows/linux-preview-release.yml, tests/linux_connections.py,
-linux/README.md and LICENSES/third-party/linux.md are licensed under the GNU
-General Public License, version 3 only (SPDX identifier GPL-3.0-only).
-The full text is in LICENSES/GPL-3.0-only.txt and in COPYING in Linux
-binary distributions. The linked Linux executable is distributed under
-GPL-3.0-only.
+Third-party material remains subject to its own licenses and copyright
+notices, including when it appears in a project file. This license neither
+grants rights in that material nor limits rights its authors grant you.
+See LICENSES/third-party/ in the repository and the notices supplied
+with each package. No trademark rights are granted.
 
-Shared files
+You retain all rights granted under other licenses for the material
+they cover, including rights granted with earlier copies. Those grants
+do not automatically apply to new code or artwork at the same path.
 
-For each of the following project-owned files, recipients may choose either
-GPL-3.0-only or the addiDisplay proprietary terms below:
+Permitted use
 
-  CMakeLists.txt
-  windows/common/*
-  windows/server/Themes/Dark.xaml
-  windows/server/Themes/Light.xaml
-  image/logo.png
-  tests/protocol_tests.cpp
+You may download, install, run, study, build and modify addiDisplay
+free of charge for personal use or for internal use within your own
+organization, including a commercial workplace. This permission covers
+official releases published by AndiArvy and copies you build from the
+source, with or without your own changes.
 
-These permissions include the right to use and distribute the shared files
-under the chosen license. No trademark rights are granted by this notice.
+You may make the copies needed for these uses and for backup. Within
+one organization, you may provide the source, modified versions and
+binaries to its personnel for internal use on devices the organization
+owns or administers. For personal use, you may use devices you own
+or administer.
 
-addiDisplay proprietary terms
+Uses requiring permission
 
-These terms apply to the remaining project-owned material, including the
-Windows host and drivers, Android receiver, other documentation and artwork.
-You may download, install, build and run official copies free of charge on
-devices you own or administer, for personal use or for work. You may make
-the copies necessary for those activities and for backup.
+Unless separately permitted below or by applicable law, you need prior
+written permission from AndiArvy to do any of the following with material
+covered by this license.
 
-Redistribution (including free redistribution), resale, sublicensing,
-bundling with another product, publishing modified versions, and reuse of
-source or artwork in other projects require prior written permission from
-AndiArvy. All other rights are reserved, subject to applicable law.
-Permissions granted under the terms of the repository hosting service are
-unaffected. Permission requests may be sent to the maintainer through
-https://github.com/AndiArvy/addiDisplay.
+- Give, publish or otherwise distribute source or binaries to others
+  outside the permitted personal or internal use, even free of charge.
+  This applies to original and modified copies.
+- Sell, resell, sublicense or bundle addiDisplay with another product.
+- Reuse addiDisplay code, documentation or artwork in another project.
+
+You may share links to the official repository and its releases.
+To request permission, contact AndiArvy through the project repository
+at https://github.com/AndiArvy/addiDisplay.
+
+Repository access and contributions
+
+The repository hosting service's terms continue to apply. For example,
+you may view and fork a public repository on GitHub as its terms allow.
+That permission alone does not authorize republication outside GitHub.
+
+You may submit proposed changes to the official addiDisplay repository.
+Only submit material you have the right to contribute. Identify any
+third-party material and preserve its license and attribution notices.
+
+Author credit
+
+Keep "addiDisplay by AndiArvy" legible in About or an equivalent readily
+accessible credits or legal notices screen in any application distributed
+with permission under these terms, including modified or renamed versions.
+You may add your own credits. Attribution alone does not grant permission
+to distribute the application.
+
+All rights not granted here are reserved, subject to applicable law.
+
+Disclaimer
 
 This material is provided as is, without warranties, to the extent permitted
 by law. The copyright holder disclaims liability to the extent permitted
 by law.
-
-Author attribution for applications
-
-Preserve the author credit "addiDisplay by AndiArvy". An application
-distributed under the proprietary terms with permission from AndiArvy,
-including a modified or renamed application, must display this credit
-legibly in About or an equivalent readily accessible in-app credits or
-legal notices screen. This condition also applies when shared files are
-used under the proprietary terms. Displaying credit does not itself
-grant permission to redistribute proprietary material.
-
-For project-owned material licensed under GPL-3.0-only, including shared
-files used under that option, preserve this author attribution under
-GPLv3 section 7(b) in the material or in the Appropriate Legal Notices
-displayed by works containing it. Preserve the credit in the displayed
-notices of interactive versions of the Linux host. Its About screen
-provides those notices. The word "by" may be translated, and contributors
-may add their own credits.
-
-Third-party components retain their own licenses and copyright notices.
-See LICENSES/third-party/. The proprietary terms apply only to material covered
-by that grant and do not restrict rights under any other applicable license.

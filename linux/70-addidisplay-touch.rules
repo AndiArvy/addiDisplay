@@ -1,2 +1,6 @@
+# SPDX-FileCopyrightText: 2026 AndiArvy
+# SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+# See LICENSE for the addiDisplay proprietary terms.
+
 # Optional native touchscreen access for users in the addidisplay-touch group.
 KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="addidisplay-touch", MODE="0660"

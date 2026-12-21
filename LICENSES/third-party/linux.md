@@ -1,25 +1,20 @@
-# Linux preview license notices
+<!--
+SPDX-FileCopyrightText: 2026 AndiArvy
+SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+See LICENSE for the addiDisplay proprietary terms.
+-->
 
-The project-owned Linux host and the linked Ubuntu executable use GPL-3.0-only. Shared files listed in the root LICENSE can be used under GPL-3.0-only when building or modifying the host. See `COPYING` for the GPL text and `SOURCE.txt` for the exact source revision and build instructions.
+# Linux license notices
 
-The host displays “addiDisplay by AndiArvy” in **About**. Preserve this author attribution in its displayed legal notices under GPLv3 section 7(b), as specified in the root LICENSE.
+The addiDisplay license in `LICENSE` covers the original code, themes and logo in this revision. It permits personal and internal builds. The Linux host links x265 and Ubuntu's GPL-enabled FFmpeg libraries. Keep this build private. Publishing a combined executable would require distribution rights compatible with all linked components.
 
-The archive uses Ubuntu system packages for shared libraries and does not include those libraries or GPU drivers.
+`COPYING` contains the GPLv3 text for reference. `SOURCE.txt` identifies the revision used for a local build. The archive relies on Ubuntu system packages for shared libraries and GPU drivers.
 
 - x265 is available under GPL version 2 or later. [x265 licensing in the FFmpeg documentation](https://ffmpeg.org/general.html#libx265)
 - Ubuntu's FFmpeg build enables GPL components. [FFmpeg license notice](https://ffmpeg.org/legal.html) · [Ubuntu FFmpeg source package](https://launchpad.net/ubuntu/jammy/+source/ffmpeg)
 - The executable also uses Qt 5, X.Org client libraries, GLib, and GStreamer from Ubuntu. Their package notices are installed under `/usr/share/doc`.
 - Wi-Fi support uses OpenSSL 3 (Apache License 2.0), libqrencode (LGPL 2.1 or later), and the GLib TLS backend from the Ubuntu packages. [Apache and GPL compatibility](https://apache.org/licenses/GPL-compatibility.html)
 
-The shared logo is covered by the shared-file grant in LICENSE. The name and logo carry no trademark grant.
+## Corresponding source
 
-## Source for withdrawn Linux binaries
-
-The development history retains the host source for previously distributed Linux builds. The corresponding source trees below contain the same build inputs as the earlier revisions. Recipients retain the permissions supplied with their original copies.
-
-| Former download | Source tree |
-| --- | --- |
-| First Linux USB preview | [18460dfa3](https://github.com/AndiArvy/addiDisplay/tree/18460dfa359e9fc5fda5317767012ed3bbe7a818) |
-| Linux Preview 2 | [f3dcf08cb](https://github.com/AndiArvy/addiDisplay/tree/f3dcf08cbc36ac67a921b2074ff69e6accb5f34c) |
-| Linux Preview 3 | [ddc1cd746](https://github.com/AndiArvy/addiDisplay/tree/ddc1cd7463ee6b50fe47b23b2de8e3a0d5146a08) |
-| Combined Preview 2 | [3314d51d1](https://github.com/AndiArvy/addiDisplay/tree/3314d51d17c86d10c375fc9862f385a65cee9772) |
+For a Linux package distributed under the GPL, the license and attribution notices supplied with that package apply. To request its corresponding source, contact [AndiArvy](https://github.com/AndiArvy/addiDisplay) with the package name or the revision from `SOURCE.txt`.

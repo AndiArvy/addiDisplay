@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 AndiArvy
+# SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+# See LICENSE for the addiDisplay proprietary terms.
+
 set -euo pipefail
 
 tag=${1:?Pass the Linux preview tag}
@@ -23,10 +27,9 @@ install -m 0644 -- "$root/linux/README.md" "$stage/$name/README.md"
 install -m 0644 -- "$root/LICENSES/third-party/linux.md" "$stage/$name/THIRD-PARTY.md"
 install -m 0644 -- "$root/LICENSES/GPL-3.0-only.txt" "$stage/$name/COPYING"
 cat > "$stage/$name/SOURCE.txt" <<SOURCE
+For personal or internal use only. Do not publish this build.
+See LICENSE for the project terms and THIRD-PARTY.md for dependencies.
 Source revision $revision
-https://github.com/AndiArvy/addiDisplay/archive/$revision.tar.gz
-Setup guide
-https://github.com/AndiArvy/addiDisplay/blob/$revision/linux/README.md
 SOURCE
 cat >> "$stage/$name/SOURCE.txt" <<'BUILD'
 

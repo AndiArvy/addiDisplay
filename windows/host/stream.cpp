@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AndiArvy
+// SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+// See LICENSE for the addiDisplay proprietary terms.
+
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include "stream-encoder.hpp"

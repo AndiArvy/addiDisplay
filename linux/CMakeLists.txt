@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AndiArvy
+# SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+# See LICENSE for the addiDisplay proprietary terms.
+
 find_package(Qt5 5.15 REQUIRED COMPONENTS Widgets Network)
 find_package(Threads REQUIRED)
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)

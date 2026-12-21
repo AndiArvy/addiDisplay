@@ -10,58 +10,44 @@
 <p align="center">
   <a href="#requirements"><img src="https://img.shields.io/badge/Windows-11%20x64-1768C2?style=for-the-badge" alt="Windows 11 x64"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Android-12%2B-2A7CBB?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Android 12 or later"></a>
-  <a href="LICENSE">Component licenses</a>
+  <a href="LICENSE">License</a>
   <a href="https://github.com/sponsors/AndiArvy"><img src="https://img.shields.io/badge/Sponsor-AndiArvy-C93E82?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=white" alt="Sponsor AndiArvy on GitHub"></a>
 </p>
 
 <p align="center">
-  <a href="#download-and-install">Download &amp; install</a> ·
-  <a href="linux/README.md">Linux setup</a> &middot;
+  <a href="#installation">Installation</a> ·
+  <a href="linux/README.md">Linux setup</a> ·
   <a href="#quick-start">Windows quick start</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
   <a href="#support-addidisplay">Support addiDisplay</a>
 </p>
 
-> **[0.7.6 Preview 3](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview.3)** includes the Windows host, Ubuntu host and Android receiver. Use the Windows host on a test PC that accepts the development-signed display driver. The Android APK is debug-signed.
+> **Release status** — Version 0.8.0 for Windows and Android is in development. There are currently no official downloads. The instructions below describe local builds.
 
 ## Requirements
 
 | | What you need |
 | --- | --- |
 | **Windows** | Windows 11 x64, hardware HEVC encoding (NVIDIA NVENC or Intel/AMD hardware through Media Foundation), [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0), and [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/). Display driver setup requires administrator approval. |
-| **Linux** | Ubuntu 22.04 x86-64 and a compatible Android device. GNOME Wayland and PipeWire enable the virtual display. The [Linux guide](linux/README.md#install-the-linux-preview) lists the runtime packages. |
+| **Linux** | Ubuntu 22.04 x86-64 and a compatible Android device. GNOME Wayland and PipeWire enable the virtual display. The [Linux guide](linux/README.md#run-a-local-build) lists the runtime packages. |
 | **Android** | Android 12 or later with hardware HEVC decoding. |
 | **Connection** | A USB data cable for wired use or a reachable local network for Wi-Fi. USB accessory support varies by device. Wi-Fi works without USB debugging. |
 
-## Download and install
+## Installation
 
-Install one host for your PC and the Android receiver for your phone or tablet.
-
-| Platform | Download |
-| --- | --- |
-| Windows 11 x64 | [Windows host, drivers and receiver APK](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.3/addiDisplay-v0.7.6-preview.3-win-x64.zip) |
-| Ubuntu 22.04 x86-64 | [Linux host and setup guide](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.3/addiDisplay-v0.7.6-preview.3-linux-x64.tar.gz) |
-| Android 12+ | [Receiver APK](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.3/addiDisplay-v0.7.6-preview.3-android.apk) |
-
-[SHA-256 checksums](https://github.com/AndiArvy/addiDisplay/releases/download/v0.7.6-preview.3/SHA256SUMS.txt) · [Release notes](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.7.6-preview.3)
-
-### Install on Linux
-
-Follow the [Ubuntu installation instructions](linux/README.md#install-the-linux-preview). Sign in to **GNOME Wayland** to extend your desktop. On Xorg, you can stream an existing display.
+Use matching builds of the desktop host and Android receiver. The Windows drivers use development certificates and the APK is debug-signed. Use a test PC where you can trust the development certificate.
 
 ### Install on Windows
 
-1. Install the x64 runtimes listed under [Requirements](#requirements).
-2. Extract the entire Windows ZIP and open `addiDisplay.exe` from the extracted folder.
-3. Go to **Settings > Windows display driver**. Select **Install driver** for a new setup or **Repair driver** for an existing installation. Approve the administrator prompt on your test PC. Setup installs the virtual display driver and trusts the bundled development certificate. If Windows blocks the driver, use a compatible test PC.
-
-If you have the 0.8.0 Windows build, quit any running copy from the tray first. Run Setup for a per-user installation or extract the Portable ZIP to a writable folder. Both require the display driver.
+1. Install the x64 runtimes listed under [Requirements](#requirements) and quit any running copy of addiDisplay from the tray.
+2. Run Setup for a per-user installation, or extract the entire Portable ZIP to a writable folder and open `addiDisplay.exe`.
+3. Open **Settings > Windows display driver**, select **Install driver** or **Repair driver** and approve the administrator prompt. This installs the virtual display driver and trusts the bundled development certificate. If Windows blocks the driver, use a compatible test PC.
 
 ![Windows Settings with USB accessory, Wi-Fi pairing, and Windows display driver setup](image/windows-display-driver.png)
 
 ### Install on Android
 
-1. Download the Android APK or copy `addiDisplay.apk` from the Windows bundle to your Android device.
+1. Copy the receiver APK to your Android device. The Windows bundle includes `addiDisplay.apk`.
 2. Open the APK from **Downloads** and tap **Install**. Android may ask you to allow installation from the browser or file manager you used.
 3. Open addiDisplay and choose **USB** or **Wi-Fi** to match your PC. Leave USB debugging off for either method.
 
@@ -96,10 +82,10 @@ If you already use [Android Platform Tools](https://developer.android.com/tools/
 ### 2. Use the second display
 
 1. Wait for **Streaming**. Select **Arrange displays** to position the second screen, then drag a window onto it.
-2. Start at **60 FPS**. In the public preview, adjust **Image quality** and **Max bandwidth** to suit your connection. If the picture stutters, lower the resolution or frame rate.
+2. Start at **60 FPS**. Choose a **Quick Preset** and **Streaming Quality**, then select **Apply changes**. If the picture stutters, lower the resolution or frame rate.
 3. Select **Disconnect** to pause automatic connections or switch methods. Select **Connect** to resume.
 
-In 0.8.0, choose a **Quick Preset** and **Streaming Quality**, then select **Apply changes**. This briefly restarts streaming. To get a recommendation, set Android latency to **Follow PC** and run **Benchmark** on Windows. A test pattern temporarily replaces the desktop on Android.
+To get a recommendation, set Android latency to **Follow PC** and run **Benchmark** on Windows. A test pattern temporarily replaces the desktop on Android.
 
 ![Windows Dashboard in Light mode showing resolution and quality controls and performance charts](image/windows-streaming-light.png)
 
@@ -137,4 +123,6 @@ addiDisplay is developed by [AndiArvy](https://github.com/AndiArvy). Open **Abou
 
 ## License
 
-The Linux host is available under GPL-3.0-only. Its shared protocol, build inputs, themes and logo are available under either GPL-3.0-only or the addiDisplay proprietary terms. The Windows host, drivers, Android receiver and remaining project-owned material use the proprietary terms. Personal and workplace use are free. Redistribution, resale and reuse of proprietary code require written permission. The Windows, Linux and Android apps display “addiDisplay by AndiArvy” in About. Preserve this credit in distributed applications as specified for each component. See the [component and path list](LICENSE), [GPLv3 text](LICENSES/GPL-3.0-only.txt) and [third-party notices](LICENSES/third-party/README.md).
+The [addiDisplay proprietary license](LICENSE) covers the original Windows, Linux and Android code, including the drivers, shared code, themes and artwork. You may use, build and modify addiDisplay for free for yourself or within your organization. External redistribution, resale, bundling or reuse in other projects requires prior written permission from AndiArvy.
+
+[Third-party components](LICENSES/third-party/README.md) keep their own licenses.

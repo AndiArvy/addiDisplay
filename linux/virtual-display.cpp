@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AndiArvy
+// SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+// See LICENSE for the addiDisplay proprietary terms.
+
 #include "virtual-display.hpp"
 #include "native-touch.hpp"
 

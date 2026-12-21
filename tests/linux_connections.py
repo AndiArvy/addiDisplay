@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AndiArvy
+# SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+# See LICENSE for the addiDisplay proprietary terms.
+
 """Exercise the Linux host with an X11 display and simulated Android peers."""
 
 import contextlib

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AndiArvy
+// SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+// See LICENSE for the addiDisplay proprietary terms.
+
 #include <ntddk.h>
 #include <wdf.h>
 #include <vhf.h>

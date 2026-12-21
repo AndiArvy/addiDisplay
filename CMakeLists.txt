@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 AndiArvy
+# SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+# See LICENSE for the addiDisplay proprietary terms.
+
 cmake_minimum_required(VERSION 3.22)
 project(addiDisplay VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)

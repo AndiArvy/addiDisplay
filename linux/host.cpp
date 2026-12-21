@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 AndiArvy
+// SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
+// See LICENSE for the addiDisplay proprietary terms.
+
 #include "host.hpp"
 #include "usb.hpp"
 #include "video.hpp"

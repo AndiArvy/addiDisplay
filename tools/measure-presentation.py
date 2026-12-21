@@ -11,13 +11,14 @@ import time
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--adb', default=str(pathlib.Path(__file__).resolve().parents[1] / '.tools/android-sdk/platform-tools/adb.exe'))
-parser.add_argument('--serial', default='6329440e')
+parser.add_argument('--serial', help='ADB serial when more than one device is connected')
 parser.add_argument('--seconds', type=int, default=12)
 parser.add_argument('--output', required=True)
 args = parser.parse_args()
+adb = [args.adb] + (['-s', args.serial] if args.serial else [])
 
 def shell(command):
-    return subprocess.run([args.adb, '-s', args.serial, 'shell', command], capture_output=True,
+    return subprocess.run([*adb, 'shell', command], capture_output=True,
                           text=True, check=True, timeout=10).stdout
 
 samples = []
