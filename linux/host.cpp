@@ -98,7 +98,9 @@ public:
             read(body, cancel, deadline);
             if (CRYPTO_memcmp(token.data(), body.data(), token.size()) == 0) {
                 features = header.timestamp_us & (native_touch | wifi_feedback);
-                return requestedMode(std::span(body).subspan(32));
+                auto mode = requestedMode(std::span(body).subspan(32));
+                mode.rateMask = rateMask(header.timestamp_us);
+                return mode;
             }
             // A reply to a superseded host hello can arrive during Apply.
             if (!usb_) throw NetworkError("Android session token did not match.");

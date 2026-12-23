@@ -11,7 +11,7 @@ internal data class DisplayControls(
         const val HELLO = 1L shl 33
         const val CONFIG = 1 shl 11
         val qualities = listOf("Auto", "Low Bandwidth", "Balanced", "High", "Maximum", "Custom")
-        val names = listOf("Custom", "Office", "Balanced", "Gaming", "Creative", "Max")
+        val names = listOf("Custom", "Office", "Balanced", "Gaming", "Creative", "Max", "Power Saving")
         fun read(buffer: ByteBuffer, timing: Latency): DisplayControls {
             fun field(range: IntRange) = buffer.get().toInt().also { require(it in range) }
             fun rate() = field(60..120).also { require(it % 30 == 0) }

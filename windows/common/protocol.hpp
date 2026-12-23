@@ -32,7 +32,7 @@ constexpr std::uint32_t touch_ack_config = 1u << 12;
 constexpr std::uint64_t touchRevision(unsigned state){return (state>>2)+1ull;}
 inline unsigned requestedPreset(std::uint64_t hello,bool enabled){
     const unsigned id=(hello>>10)&7;
-    return enabled && (hello&quick_presets) && id<=((hello&shared_controls_hello)?5u:4u)?id:0;
+    return enabled && (hello&quick_presets) && id<=((hello&shared_controls_hello)?6u:4u)?id:0;
 }
 inline std::uint32_t timingFeatures(std::uint64_t hello, std::uint32_t preset) {
     if (!(hello & stream_metrics)) return 0;

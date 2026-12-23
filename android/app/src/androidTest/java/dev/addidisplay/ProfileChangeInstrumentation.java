@@ -431,13 +431,20 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
         throw new AssertionError("Stream did not fill the landscape viewport without clipping");
     }
 
+    private int choice(String tag, String prefix) {
+        Spinner spinner = (Spinner)control(tag);
+        for (int i = 0; i < spinner.getCount(); ++i)
+            if (spinner.getItemAtPosition(i).toString().startsWith(prefix)) return i;
+        throw new AssertionError("Unavailable choice " + prefix);
+    }
+
     private void apply(int scale, int rate, String expected) throws Exception {
         waitConnected();
         openSettings("quickDisplaySettings");
         Files.deleteIfExists(new File(getTargetContext().getFilesDir(), "stream-stats.json").toPath());
         runOnMainSync(() -> {
-            ((Spinner)control("streamResolution")).setSelection(scale);
-            ((Spinner)control("streamFps")).setSelection(rate);
+            ((Spinner)control("streamResolution")).setSelection(choice("streamResolution", new String[]{"Native","Half","Quarter"}[scale]));
+            ((Spinner)control("streamFps")).setSelection(choice("streamFps", new String[]{"60 FPS","90 FPS","120 FPS"}[rate]));
         });
         waitForIdleSync();
         runOnMainSync(() -> {
@@ -461,12 +468,12 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
                         String[] status = {""}; int[] selected = {-1,-1};
                         runOnMainSync(() -> {
                             status[0] = ((TextView)control("connectionStatus")).getText().toString();
-                            selected[0] = ((Spinner)control("streamResolution")).getSelectedItemPosition();
-                            selected[1] = ((Spinner)control("streamFps")).getSelectedItemPosition();
+                            String size = expected.startsWith("half") ? "Half" : expected.startsWith("quarter") ? "Quarter" : "Native";
+                            String rate = expected.endsWith("120") ? "120 FPS" : expected.endsWith("90") ? "90 FPS" : "60 FPS";
+                            selected[0] = ((Spinner)control("streamResolution")).getSelectedItemPosition() - choice("streamResolution", size);
+                            selected[1] = ((Spinner)control("streamFps")).getSelectedItemPosition() - choice("streamFps", rate);
                         });
-                        int wantScale = expected.startsWith("half")?1:expected.startsWith("quarter")?2:0;
-                        int wantRate = expected.endsWith("120")?2:expected.endsWith("90")?1:0;
-                        if (selected[0]!=wantScale || selected[1]!=wantRate) throw new AssertionError("Android selectors reverted");
+                        if (selected[0]!=0 || selected[1]!=0) throw new AssertionError("Android selectors reverted");
                         double fps=(latest.getLong("outputBuffersReleased")-first.getLong("outputBuffersReleased")) /
                             (latest.getDouble("elapsedSeconds")-first.getDouble("elapsedSeconds"));
                         results.put(new JSONObject().put("expected",expected).put("trigger",trigger)

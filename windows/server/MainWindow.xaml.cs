@@ -45,10 +45,18 @@ public partial class MainWindow : Window
     private const int MinimumAndroidVersionCode = 9;
     internal const int BundledAndroidVersionCode = 22;
     internal const string BundledAndroidVersion = "0.8.0";
-    private static readonly int[] FrameRates = [60, 90, 120];
-    private static readonly ModeChoice[] AutoModes = [
-        new("native", "Native", 1, 0, 0), new("half", "Half", 2, 0, 0), new("quarter", "Quarter", 4, 0, 0)
-    ];
+    private static readonly int[] FrameRates = ModeChoice.Rates;
+    private int[] availableRates = FrameRates;
+    private static readonly ModeChoice[] AutoModes = ModeChoice.ForSize(0,0).ToArray();
+    private int receiverModeId, receiverRateMask;
+    private bool automaticRate, negotiatedAuto;
+    private void SelectRate(int requested) {
+        availableRates = ModeChoice.AvailableRates(receiverMaxFps, receiverRateMask);
+        if (displayDriver.Package is Version installed && installed < new Version(0,2,1,0))
+            availableRates = availableRates.Where(rate => rate != 72 && rate <= 120).ToArray();
+        FrameRate.ItemsSource = availableRates.Select(rate => rate == 0 ? "Auto" : $"{rate} FPS").ToArray();
+        FrameRate.SelectedIndex = Array.FindLastIndex(availableRates, rate => rate <= Math.Max(0,requested));
+    }
     private readonly string root = AppContext.BaseDirectory;
     private readonly string adb;
     private readonly string settingsPath = Path.Combine(SessionLog.DirectoryPath, "settings.json");
@@ -107,7 +115,6 @@ public partial class MainWindow : Window
         Transport.ItemsSource = GuideMethod.ItemsSource = new[] { "USB accessory", "ADB", "Wi-Fi" };
         GuideResults.ItemsSource = guideChecks;
         Transport.SelectedIndex = Array.IndexOf(Methods, method);
-        FrameRate.ItemsSource = FrameRates.Select(fps => $"{fps} FPS").ToArray();
         EncoderMethod.ItemsSource = EncoderOptions;
         LatencyMethod.ItemsSource = LatencyOptions;
         RestoreProfile(method);
@@ -122,7 +129,7 @@ public partial class MainWindow : Window
             if (!args.Contains("--auto-start")) return;
             if (Option("--resolution") is string resolution) SelectResolution(AutoModes, resolution);
             if (int.TryParse(Option("--fps"), out int fps) && FrameRates.Contains(fps))
-                FrameRate.SelectedIndex = Array.IndexOf(FrameRates, fps);
+                SelectRate(fps);
         }
         SaveProfile();
         ApplyOptions();
@@ -247,7 +254,7 @@ public partial class MainWindow : Window
     {
         refreshing = true;
         SelectResolution(resetModes ? AutoModes : Resolution.Items.Cast<ModeChoice>().ToArray(), profile.Resolution);
-        FrameRate.SelectedIndex = Math.Max(0, Array.IndexOf(FrameRates, profile.Fps));
+        SelectRate(FrameRates.Contains(profile.Fps) ? profile.Fps : 60);
         SelectQuality((profile.ImageSettings ?? StreamQuality.FromPreset(profile.Quality, wifi)).Normalize(wifi).Resolve(SelectedMode.Width));
         QuickPreset.SelectedItem = Presets.Contains(profile.Preset) ? profile.Preset : "Custom";
         Placement.SelectedIndex = Math.Max(0, Array.IndexOf(Placements, profile.Placement));
@@ -651,6 +658,7 @@ public partial class MainWindow : Window
         host = running;
         if (trial == null && !IsWifi) firstFrameDeadline = Environment.TickCount64 + 45000;
         activeResolution = mode.Key;
+        automaticRate = fps == 0;
         activeFps = fps;
         // Android can re-enumerate under a new USB path while the picker still
         // represents the same physical device.
@@ -817,9 +825,13 @@ public partial class MainWindow : Window
         {
             receiverBuild = (int)(ReadMetric(line, "android_build=") ?? 0);
             androidPreset = (int)(ReadMetric(line, "quick=") ?? 0);
+            receiverModeId = (int)(ReadMetric(line, "mode_id=") ?? 0);
+            receiverRateMask = (int)(ReadMetric(line, "rate_mask=") ?? 0);
             receiverMaxFps = (int)(ReadMetric(line, "max_fps=") ?? 0);
             temporaryModesSupported = ReadMetric(line, "temporary_modes=") == 1;
             refreshing = true;
+            SelectRate(SelectedFps);
+            negotiatedAuto = ReadMetric(line, "auto_fps=") == 1;
             SelectResolution(ModeChoice.ForSize(int.Parse(dimensions.Groups[1].Value), int.Parse(dimensions.Groups[2].Value)), SelectedMode.Key);
             refreshing = false;
             DeviceDetail.Text = $"{dimensions.Groups[1].Value} × {dimensions.Groups[2].Value} native";
@@ -835,9 +847,11 @@ public partial class MainWindow : Window
             {
                 int width = int.Parse(target.Groups[1].Value);
                 int height = int.Parse(target.Groups[2].Value);
-                var mode = Resolution.Items.Cast<ModeChoice>().FirstOrDefault(value => value.Width == width && value.Height == height);
+                var mode = Resolution.Items.Cast<ModeChoice>().FirstOrDefault(value => value.Divisor == receiverModeId)
+                    ?? Resolution.Items.Cast<ModeChoice>().FirstOrDefault(value => value.Width == width && value.Height == height);
                 int fps = int.Parse(target.Groups[3].Value);
                 bool pending = HasChanges;
+                automaticRate = negotiatedAuto;
                 ResolveSession(mode, width, height, fps, pending);
             }
             rendered = false;

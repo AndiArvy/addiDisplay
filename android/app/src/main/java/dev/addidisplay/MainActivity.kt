@@ -58,9 +58,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private var requestedControls = 0L
     private var offlineTiming = false
     private var activeToken: String? = null
-    internal val supportedRate get() = StreamProfile.rates.lastOrNull { rate ->
-        display?.supportedModes?.any { it.refreshRate >= rate - 1f } == true
-    } ?: 60
+    internal val modes by lazy { DeviceModes(this) }
 
     internal fun applyQuickPreset(id: Int, divisor: Int, fps: Int, active: DisplayControls?) {
         if (!connected || activeToken == null) return
@@ -150,7 +148,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val legacy = intent.getStringExtra("profile")
         val resolution = intent.getStringExtra("resolution") ?: legacy?.takeWhile { !it.isDigit() } ?: prefs.getString("resolution", "native")
         val fps = intent.getIntExtra("fps", legacy?.filter { it.isDigit() }?.toIntOrNull() ?: prefs.getInt("fps", 60))
-        profile = StreamProfile.create(this, resolution, fps)
+        profile = StreamProfile.create(this, resolution, fps).let { modes.resolve(it, it.divisor, it.target) }
         token = intent.getStringExtra("token") ?: prefs.getString("token", "").orEmpty()
         transport = when {
             intent.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED -> Transport.USB
@@ -236,7 +234,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     internal fun applyDisplaySelection(divisor: Int, fps: Int, timingChanged: Boolean, quick: Boolean = false,
                                        controls: DisplayControls? = null) {
-        if (connecting || (!timingChanged && controls == null && profile.divisor == divisor && profile.fps == fps)) return
+        if (connecting || (!timingChanged && controls == null && profile.divisor == divisor && profile.target == fps)) return
         if (!quick) {
             requestedPreset = 0
             presetToken = if (connected) activeToken else null
@@ -246,11 +244,11 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         }
         decoderRecovery.reset()
         val wasConnected = connected
-        profile = profile.copy(divisor = divisor, fps = fps)
+        profile = modes.resolve(profile, divisor, fps)
         if (nativeUsb || wifiMode) {
             if (wasConnected) usbSelection.selectLocal(divisor, fps) else usbSelection.selectForNextHost(divisor, fps)
         }
-        if (!wasConnected) prefs.edit().putString("resolution", profile.resolution).putInt("fps", profile.fps).apply()
+        if (!wasConnected) prefs.edit().putString("resolution", profile.resolution).putInt("fps", profile.target).apply()
         logConnection("Android requested ${profile.id}")
         screen.updateProfile(profile, follow = true)
         if (wasConnected) {
@@ -274,7 +272,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     private fun applyProfile() {
         val mode = display?.supportedModes
             ?.filter { maxOf(it.physicalWidth, it.physicalHeight) == profile.nativeWidth && minOf(it.physicalWidth, it.physicalHeight) == profile.nativeHeight }
-            ?.minByOrNull { kotlin.math.abs(it.refreshRate - profile.fps) }
+            ?.minByOrNull {
+                val hz = Math.round(it.refreshRate)
+                if (hz % profile.fps == 0) hz else 1000 + kotlin.math.abs(hz - profile.fps)
+            }
         if (mode != null) window.attributes = window.attributes.apply { preferredDisplayModeId = mode.modeId }
         // The surface bounds can adapt to the window without resizing the decoder’s buffer.
         if (surfaceReady) {
@@ -349,7 +350,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val owner = presetToken
         val edits = requestedControls
         val useOfflineTiming = offlineTiming
-        val rate = supportedRate
+        val rate = modes.panel.last()
         val surface = surfaceView.holder.surface
         val reconnectCount = wifiFailures
         val requestedToken = token
@@ -389,7 +390,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                         if (generation.get() != request) pending?.close()
                     }
                     val target = usbSelection.negotiate(session.token, session.divisor, session.fps)
-                    chosen = selected.copy(divisor = target[0], fps = target[1])
+                    chosen = modes.resolve(selected, target[0], target[1])
                     sessionToken = session.token
                     link = session.connection
                 }
@@ -402,7 +403,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                         }
                     }
                     val session = descriptor.begin(selected, usbSelection)
-                    chosen = session.profile
+                    chosen = modes.resolve(selected, session.profile.divisor, session.profile.fps)
                     sessionToken = session.token
                     link = session.connection
                 }
@@ -418,10 +419,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                             wifiFailures = 0
                             if (sample.temporary || temporaryAdbMode()) return@onRequest
                             prefs.edit().putString(workingModeKey, chosen.id)
-                                .putString("resolution", chosen.resolution).putInt("fps", chosen.fps).apply()
+                                .putString("resolution", chosen.resolution).putInt("fps", chosen.target).apply()
                         }
                     } }, if (quick == 0) latencyOverride else null, link, appContext = applicationContext,
-                    quickPreset = quick, supportedRate = rate,
+                    quickPreset = quick, supportedRate = rate, rateMask = modes.mask,
                     displayRequest = if (sessionToken == owner || useOfflineTiming) edits else 0L,
                     onDisplay = { controls -> onRequest(request) { screen.syncDisplay(controls) } },
                     onUsbStop = { onRequest(request) {

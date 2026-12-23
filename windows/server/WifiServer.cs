@@ -31,7 +31,7 @@ public sealed class WifiServer : IAsyncDisposable {
     public int? ListeningDiscoveryPort=>discovery==null?null:((IPEndPoint)discovery.Client.LocalEndPoint!).Port;
     public WifiServer(WifiIdentity identity,int nativePort,string token,int divisor,int fps,Action<string,string?> notify,
                       IPAddress? address=null,int port=Port,bool advertise=true,int discoveryPort=DiscoveryPort){
-        if(token.Length!=32||token.Any(c=>!Uri.IsHexDigit(c))||nativePort is <1 or >65535||divisor is not (1 or 2 or 4)||fps is not (60 or 90 or 120))throw new ArgumentException("Invalid Wi-Fi stream target");
+        if(token.Length!=32||token.Any(c=>!Uri.IsHexDigit(c))||nativePort is <1 or >65535||!ModeChoice.ValidTarget(divisor,fps))throw new ArgumentException("Invalid Wi-Fi stream target");
         this.identity=identity;this.nativePort=nativePort;this.token=token;this.divisor=divisor;this.fps=fps;this.notify=notify;
         listener=new TcpListener(address??IPAddress.Any,port);listener.Server.ExclusiveAddressUse=true;
         try{

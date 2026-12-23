@@ -200,6 +200,8 @@ inline std::wstring extendMonitor(UINT width,UINT height,UINT fps,std::string_vi
     t.paths.push_back(path);
     auto result=t.apply(persist);
     if(result&&persist){persist=false;result=t.apply();}
+    if(result && fps>120)
+        throw std::runtime_error("High refresh mode unavailable. Update the addiDisplay display driver or choose 60 FPS.");
     if(result)throw std::runtime_error("Could not extend addiDisplay topology: "+std::to_string(result));
     if(persist)saved=true;
     auto active=Topology::query(QDC_ONLY_ACTIVE_PATHS);

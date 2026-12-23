@@ -131,7 +131,7 @@ int main(int argc,char** argv){
             else if(a=="--eco")eco=true;
             else if(a=="--pointer-default")pointerDefault=true;
             else if(a=="--quick-preset"&&i+1<argc){
-                selectedPreset=parseQualityOption(argv[++i],0,5,a);
+                selectedPreset=parseQualityOption(argv[++i],0,6,a);
                 sharedControls=true;
             }
             else if(a=="--rejected-rates"&&i+1<argc)rejectedRates=parseQualityOption(argv[++i],0,63,a);
@@ -203,8 +203,8 @@ int main(int argc,char** argv){
         if(placement!="right"&&placement!="left"&&placement!="above"&&placement!="below")
             throw std::invalid_argument("Invalid monitor placement");
         if(port<0||port>65535)throw std::runtime_error("Invalid loopback port");
-        if(resolution!="native"&&resolution!="half"&&resolution!="quarter")throw std::runtime_error("Invalid initial USB resolution");
-        if(targetFps!=60&&targetFps!=90&&targetFps!=120)throw std::runtime_error("Invalid initial USB frame rate");
+        const auto initialDivisor=addi::resolutionId(resolution);
+        if(targetFps!=0&&!addi::validRate(targetFps))throw std::runtime_error("Invalid initial USB frame rate");
         if(list){findDisplay(true);
             try{
                 auto saved=addi::Topology::query(QDC_DATABASE_CURRENT);
@@ -306,7 +306,7 @@ int main(int argc,char** argv){
                 }else{
                     client.usb->handshakeRead(true);
                     std::array<unsigned char,40> prelude{};std::copy(token.begin(),token.end(),prelude.begin());
-                    addi::put(prelude,32,resolution=="native"?1:resolution=="half"?2:4,4);addi::put(prelude,36,targetFps,4);
+                    addi::put(prelude,32,initialDivisor,4);addi::put(prelude,36,targetFps,4);
                     sendPacket(client,addi::Type::hello,prelude,0,0,0);
                 }
                 std::array<unsigned char,addi::header_size> wire{};addi::Header hello;
@@ -341,8 +341,8 @@ int main(int argc,char** argv){
                 const bool sync=sharedControls&&!pattern&&(hello.timestamp_us&addi::shared_controls_hello);
                 const bool quick=(directUsb||sync)&&!pattern&&(hello.timestamp_us&addi::quick_presets);
                 const auto preset=addi::requestedPreset(hello.timestamp_us,quick);
-                unsigned initialDivisor=resolution=="native"?1:resolution=="half"?2:4;
-                bool changed=requested.divisor!=initialDivisor||requested.fps!=static_cast<unsigned>(targetFps);
+                const bool autoFps=((hello.timestamp_us>>13)&7)==7;
+                bool changed=requested.divisor!=initialDivisor||(autoFps?0u:requested.fps)!=static_cast<unsigned>(targetFps);
                 addi::DisplayControls display{changed?0u:selectedPreset,latency,eco,streaming,
                     manual?savedCap:imageSettings.bandwidth,manual?manual:savedManual};
                 if(preset)display.select(preset);
@@ -356,13 +356,17 @@ int main(int argc,char** argv){
                 const auto sessionQuality=display.quality;
                 const auto sessionLatency=display.timing;
                 const bool sessionEco=display.eco;
-                const auto controls=display.encode(((hello.timestamp_us>>13)&7)*30,rejectedRates);
+                const auto controls=display.encode(addi::panelLimit(hello.timestamp_us),rejectedRates);
                 std::cout<<"Device: native_width="<<requested.nativeWidth<<" native_height="<<requested.nativeHeight
                     <<" temporary_modes="<<((hello.timestamp_us&addi::temporary_mode)?1:0)
-                    <<" max_fps="<<((hello.timestamp_us>>13)&7)*30<<" quick="<<preset
+                    <<" max_fps="<<addi::panelLimit(hello.timestamp_us)<<" auto_fps="<<autoFps<<" rate_mask="<<addi::rateMask(hello.timestamp_us)<<" mode_id="<<requested.divisor<<" quick="<<preset
                     <<" android_build="<<((hello.timestamp_us>>16)&65535)<<std::endl;
                 UINT width=requested.width,height=requested.height,fps=requested.fps;
-                if(!pattern)addi::configureDriver(requested.nativeWidth,requested.nativeHeight);
+                // Existing drivers enumerate Native/Half/Quarter. Present new sizes as the monitor base.
+                // Capture binds to the virtual scanout. Only the encode timeline runs at the lower cadence.
+                const UINT monitorHz=addi::monitorRate(fps);
+                const bool scaled=requested.divisor>4;
+                if(!pattern)addi::configureDriver(scaled?width:requested.nativeWidth,scaled?height:requested.nativeHeight);
                 const auto targetMbps=sessionSettings.streamingTarget(sessionQuality,width,height,fps,display.manual);
                 addi::StreamEncoder encoder(width,height,fps,targetMbps*1000000u,controlledTcp,preferredEncoder);
                 auto& device=encoder.device;
@@ -373,9 +377,9 @@ int main(int argc,char** argv){
                 else {for(int retry=0;retry<30&&detach.name.empty();++retry){detach.name=findDisplay(false);
                     if(detach.name.empty())std::this_thread::sleep_for(std::chrono::milliseconds(100));}
                     if(detach.name.empty())throw std::runtime_error("Virtual monitor is not ready");
-                    detach.name=addi::extendMonitor(width,height,fps,placement,detach.saved);
+                    detach.name=addi::extendMonitor(width,height,monitorHz,placement,detach.saved);
                     std::cout<<"Display layout: "<<(detach.saved?"saved for session":"temporary")<<std::endl;
-                    capture=startMonitorCapture(device.Get(),detach.name,width,height,fps);
+                    capture=startMonitorCapture(device.Get(),detach.name,width,height,monitorHz);
                     std::cout<<"Capture: min_interval_us="<<capture->intervalTicks()/10.0
                         <<" interval_control="<<(capture->intervalSupported()?"supported":"unavailable")<<std::endl;}
                 const bool touchEnabled=touchRequested&&(hello.timestamp_us&addi::native_touch);
@@ -527,11 +531,11 @@ int main(int argc,char** argv){
                     try{
                         if(action==Action::reopen){
                             std::cout<<"Display recovery: attempt "<<recovery.attempts()<<std::endl;
-                            detach.name=addi::extendMonitor(width,height,fps,placement,detach.saved,true);
+                            detach.name=addi::extendMonitor(width,height,monitorHz,placement,detach.saved,true);
                             recovery.binding();
                         }
                         if(stopping||(control&&control->stopped))return;
-                        capture=startMonitorCapture(device.Get(),detach.name,width,height,fps,1);
+                        capture=startMonitorCapture(device.Get(),detach.name,width,height,monitorHz,1);
                         recovery.opened(Clock::now());
                     }catch(const std::exception& error){
                         std::cout<<"Display recovery: retry failed: "<<error.what()<<std::endl;

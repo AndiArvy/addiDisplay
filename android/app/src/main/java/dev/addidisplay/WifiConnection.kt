@@ -98,7 +98,7 @@ object WifiConnection {
             }
             val prelude=ByteArray(40);input.readFully(prelude);val b=ByteBuffer.wrap(prelude).order(ByteOrder.LITTLE_ENDIAN)
             val token=prelude.copyOfRange(0,32).toString(Charsets.US_ASCII);b.position(32);val divisor=b.int;val fps=b.int
-            require(token.length==32&&token.all {it in "0123456789abcdefABCDEF"}&&divisor in StreamProfile.divisors&&fps in StreamProfile.rates){"Invalid Wi-Fi session target"}
+            require(token.length==32&&token.all {it in "0123456789abcdefABCDEF"}&&divisor in StreamProfile.divisors&&fps in StreamProfile.targets){"Invalid Wi-Fi session target"}
             socket.soTimeout=10000
             val sessionLock=wifiLock
             return Session(StreamConnection(input,output,"wifi-tls"){

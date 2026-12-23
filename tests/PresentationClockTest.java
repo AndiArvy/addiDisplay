@@ -174,6 +174,11 @@ public final class PresentationClockTest {
         check(clock.schedule(fresh,start+i*period+1_000_000_000L,fresh)>0 && clock.resets==1,"Recover after stall");
     }
     public static void main(String[] args) {
+        for (int fps : new int[]{30,40,45,72,144,165}) {
+            PresentationClock clock = new PresentationClock(fps,true);
+            check(clock.periodNs == 1_000_000_000L/fps, "New mode period");
+            check(clock.leadNs == (fps >= 120 ? 3 : 2)*clock.periodNs, "New mode lead");
+        }
         for (int fps : new int[]{60,90,120}) {
             for (int preset = 0; preset <= 3; ++preset) usbDeepPipeline(fps, preset);
             usbStartupGuards(fps);

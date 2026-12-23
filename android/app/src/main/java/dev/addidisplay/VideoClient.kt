@@ -42,7 +42,7 @@ internal class VideoClient(private val surface: Surface, private val profile: St
                   private val usbConnection:StreamConnection?=null,
                   private val onDecoderPreparing: () -> Unit, private val onModeFailure:(String,Boolean)->Unit,
                   private val appContext:android.content.Context?=null,
-                  private val quickPreset:Int=0, private val supportedRate:Int=60,
+                  private val quickPreset:Int=0, private val supportedRate:Int=60, private val rateMask:Int=0,
                   private val displayRequest:Long=0,
                   private val onDisplay:(DisplayControls?)->Unit={},
                   private val onControls:(Int,Boolean,Boolean,Long)->Unit={_,_,_,_->},
@@ -84,10 +84,10 @@ internal class VideoClient(private val surface: Surface, private val profile: St
         val features=StreamWire.NATIVE_TOUCH or StreamWire.METRICS or StreamWire.RENDER_FEEDBACK or
             StreamWire.PIPELINE or StreamWire.TEMPORARY_MODE or
             StreamWire.QUICK_PRESETS or (quickPreset shl 10) or
-            ((supportedRate / 30) shl 13) or (BuildConfig.VERSION_CODE shl 16) or
+            ((if (profile.automatic) 7 else supportedRate / 30) shl 13) or (BuildConfig.VERSION_CODE shl 16) or
             (if(usbConnection?.name=="wifi-tls") StreamWire.WIFI_FEEDBACK else 0)
         return StreamWire.encode(1,0,1,1,b.array(),(features.toLong() and 0xffffffffL) or StreamWire.LIVE_TOUCH_HELLO or
-            StreamWire.TOUCH_ACK_HELLO or DisplayControls.HELLO or displayRequest)
+            StreamWire.TOUCH_ACK_HELLO or DisplayControls.HELLO or displayRequest or (rateMask.toLong() shl 56))
     }
     private fun writeDiagnostic(name:String,data:JSONObject) {
         try { File(files,name).writeText(data.toString(2)) }

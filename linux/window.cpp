@@ -389,6 +389,7 @@ struct Window::Ui {
     QLabel *healthIcon = nullptr, *health = nullptr, *healthDetail = nullptr, *healthComponents = nullptr, *healthError = nullptr;
     QLabel *checks = nullptr, *checkTime = nullptr, *sessionState = nullptr, *reportFeedback = nullptr, *usbSetupState = nullptr;
     QLabel *touchState = nullptr;
+    unsigned panelRates = 0;
     QComboBox *encoderSelect = nullptr, *resolution = nullptr, *frameRate = nullptr, *devices = nullptr, *outputs = nullptr;
     QComboBox *touchMethod = nullptr;
     Switch *touchQuick = nullptr, *touchSettings = nullptr;
@@ -677,13 +678,13 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     selections->addWidget(label("Frame rate", "description"), 0, 1);
     resolution = new ComboBox;
     resolution->setAccessibleName("Resolution");
-    resolution->addItem("Native", 1);
-    resolution->addItem("Half (½)", 2);
-    resolution->addItem("Quarter (¼)", 4);
+    for (const auto& item : resolutions)
+        resolution->addItem(item.label, static_cast<int>(item.id));
     resolution->setCurrentIndex(std::max(0, resolution->findData(prefs.value("divisor", 1))));
     frameRate = new ComboBox;
     frameRate->setAccessibleName("Target frame rate");
-    for (auto rate : {60, 90, 120}) frameRate->addItem(QString("%1 FPS").arg(rate), rate);
+    frameRate->addItem("Auto", 0);
+    for (auto rate : streamRates) frameRate->addItem(QString("%1 FPS").arg(rate), static_cast<int>(rate));
     frameRate->setCurrentIndex(std::max(0, frameRate->findData(prefs.value("fps", 60))));
     selections->addWidget(resolution, 1, 0);
     selections->addWidget(frameRate, 1, 1);
@@ -1402,12 +1403,24 @@ void Window::Ui::update() {
     device->setText(next.device.empty() ? "Android device" : q(next.device));
     QString mode;
     if (next.mode.width) mode = QString("%1 × %2").arg(next.mode.width).arg(next.mode.height);
+    if (next.mode.rateMask != panelRates) {
+        panelRates = next.mode.rateMask;
+        const auto previous = frameRate->currentData();
+        frameRate->clear();
+        frameRate->addItem("Auto", 0);
+        for (unsigned i = 0; i < std::size(streamRates); ++i) {
+            if (panelRates && i && !(panelRates & (1u << (i-1)))) continue;
+            frameRate->addItem(QString("%1 FPS").arg(streamRates[i]), static_cast<int>(streamRates[i]));
+        }
+        const int index = frameRate->findData(previous);
+        frameRate->setCurrentIndex(index >= 0 ? index : std::max(0, frameRate->findData(static_cast<int>(next.mode.fps))));
+    }
     if (next.mode.nativeWidth) {
         for (int i = 0; i < resolution->count(); ++i) {
             const auto divisor = resolution->itemData(i).toUInt();
-            const auto name = divisor == 1 ? "Native" : divisor == 2 ? "Half" : "Quarter";
-            const auto description = QString("%1 (%2 × %3)").arg(name)
-                .arg((next.mode.nativeWidth / divisor) & ~1u).arg((next.mode.nativeHeight / divisor) & ~1u);
+            const auto [width, height] = streamSize(next.mode.nativeWidth, next.mode.nativeHeight, divisor);
+            auto description = QString("%1 (%2 × %3)").arg(resolutionById(divisor).label).arg(width).arg(height);
+            if (width > next.mode.nativeWidth || height > next.mode.nativeHeight) description += " · Above native";
             if (resolution->itemText(i) != description) resolution->setItemText(i, description);
         }
     }

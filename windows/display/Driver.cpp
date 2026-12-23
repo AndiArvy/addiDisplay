@@ -27,7 +27,7 @@ void logStage(const wchar_t* stage, NTSTATUS status=STATUS_SUCCESS) {
 }
 
 struct Mode { UINT width,height,hz; };
-constexpr UINT modeCount=9;
+constexpr UINT modeCount=15;
 const GUID containerId=ADDI_CONTAINER_GUID_INIT;
 
 DISPLAYCONFIG_VIDEO_SIGNAL_INFO signal(Mode m, bool monitorMode) {
@@ -179,7 +179,7 @@ NTSTATUS CreateMonitor(DeviceContext* context,UINT width,UINT height){
     IDARG_OUT_MONITORCREATE output{};auto status=IddCxMonitorCreate(context->adapter,&input,&output);
     if(!NT_SUCCESS(status))return status;
     auto* monitor=monitorContext(output.MonitorObject);
-    UINT index=0;for(UINT divisor:{1u,2u,4u})for(UINT fps:{60u,90u,120u}){
+    UINT index=0;for(UINT divisor:{1u,2u,4u})for(UINT fps:{60u,90u,120u,144u,165u}){
         monitor->modes[index++]={(width/divisor)&~1u,(height/divisor)&~1u,fps};
     }
     logStage(L"IddCxMonitorCreate",status);

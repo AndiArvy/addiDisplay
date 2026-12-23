@@ -1,7 +1,7 @@
 ﻿param(
     [ValidateSet('native60','half120')][string]$Profile='native60',
-    [ValidateSet('native','half','quarter')][string]$Resolution,
-    [ValidateSet(60,90,120)][int]$Fps=60,
+    [ValidateSet('native','scale85','scale75','scale67','half','quarter','hd','fhd','qhd','uhd')][string]$Resolution,
+    [ValidateSet(0,30,40,45,60,72,90,120,144,165)][int]$Fps=60,
     [string]$Serial=$env:ANDROID_SERIAL,
     [string]$Adb,
     [switch]$TestPattern,

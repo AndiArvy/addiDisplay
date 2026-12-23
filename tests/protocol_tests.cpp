@@ -148,7 +148,7 @@ int main() {
         savedDesktop();
 #endif
         displayRecovery();
-        rejects([]{addi::FrameTimeline invalid(30);});
+        rejects([]{addi::FrameTimeline invalid(31);});
         for(unsigned fps:{60u,90u,120u}){
             addi::IdleCadence cadence;
             for(unsigned i=0;i<fps;i++)check(cadence.shouldSend(i*1000000ull/fps,i==0));
@@ -195,7 +195,7 @@ int main() {
         check(addi::requestedPreset(512|(3<<10),true)==3);
         check(!addi::requestedPreset(512|(5<<10),true)&&!addi::requestedPreset(512|(3<<10),false));
         check(addi::requestedPreset(addi::shared_controls_hello|512|(5<<10),true)==5);
-        check(!addi::requestedPreset(addi::shared_controls_hello|512|(6<<10),true));
+        check(addi::requestedPreset(addi::shared_controls_hello|512|(6<<10),true)==6);
         addi::DisplayControls shared{0,0,false,"auto",120,40};
         shared.select(1);
         check(shared.eco&&shared.quality=="auto");
@@ -206,7 +206,7 @@ int main() {
         shared.select(5);
         check(shared.quality=="maximum"&&shared.timingId()==0);
         check(shared.encode(120,4)==std::array<unsigned char,8>{5,4,0,120,40,90,120,90});
-        check(shared.encode(90,16)==std::array<unsigned char,8>{5,4,0,120,40,90,60,90});
+        check(shared.encode(90,16)==std::array<unsigned char,8>{5,4,0,120,40,90,90,90});
         shared.apply((70ull<<41)|(35ull<<48));
         check(shared.preset==5&&shared.cap==70&&shared.manual==35);
         shared.apply((4ull<<34)|(6ull<<37)|(1ull<<40)|(90ull<<41)|(36ull<<48));
@@ -375,7 +375,21 @@ int main() {
         }
         addi::put(modeRequest,0,2560,4);addi::put(modeRequest,4,1600,4);check(addi::requestedMode(modeRequest).height==400);
         addi::put(modeRequest,8,0,4);rejects([&]{addi::requestedMode(modeRequest);});addi::put(modeRequest,8,1,4);
-        addi::put(modeRequest,12,144,4);rejects([&]{addi::requestedMode(modeRequest);});addi::put(modeRequest,12,120,4);
+        for(auto rate:addi::streamRates){
+            addi::put(modeRequest,12,rate,4);
+            check(addi::requestedMode(modeRequest).fps==rate);
+            check(addi::monitorRate(rate)>=60 && addi::monitorRate(rate)%rate==0);
+            addi::FrameTimeline timeline(rate);
+            check(timeline.take(0)==0);
+        }
+        check(addi::streamSize(2404,1080,85)==std::pair{2042u,918u});
+        check(addi::streamSize(2404,1080,67)==std::pair{1610u,722u});
+        check(addi::streamSize(3200,2136,75)==std::pair{2400u,1602u});
+        check(addi::streamSize(3200,2136,2160)==std::pair{3840u,2160u});
+        check(addi::panelLimit(1ull<<62)==144&&addi::panelLimit(1ull<<63)==165);
+        for(auto item:addi::resolutions)check(addi::resolutionId(item.key)==item.id);
+        addi::put(modeRequest,12,0,4);rejects([&]{addi::requestedMode(modeRequest);});
+        addi::put(modeRequest,12,143,4);rejects([&]{addi::requestedMode(modeRequest);});addi::put(modeRequest,12,120,4);
         addi::put(modeRequest,0,0xffffffff,4);rejects([&]{addi::requestedMode(modeRequest);});
         rejects([&]{addi::requestedMode(std::span(modeRequest).first(12));});
         addi::Header h{addi::Type::touch,12,0x1122334455667788,1,3,123456};

@@ -3,6 +3,7 @@
 // See LICENSE and NOTICE for the license and attribution terms.
 
 #include "adb.hpp"
+#include "modes.hpp"
 
 #include <QProcess>
 #include <QStandardPaths>
@@ -80,7 +81,7 @@ void AdbReverse::launch(const std::string& token, unsigned divisor, unsigned fps
     shell({"input", "keyevent", "KEYCODE_WAKEUP"});
     shell({"am", "force-stop", "dev.addidisplay"});
     const auto result = shell({"am", "start", "-n", "dev.addidisplay/.MainActivity", "--es", "token", QString::fromStdString(token),
-                               "--es", "resolution", divisor == 1 ? "native" : divisor == 2 ? "half" : "quarter",
+                               "--es", "resolution", resolutionById(divisor).key,
                                "--ei", "fps", QString::number(fps)});
     if (result.contains("Error:", Qt::CaseInsensitive) || result.contains("Exception", Qt::CaseInsensitive))
         throw std::runtime_error("Could not open addiDisplay on Android. Unlock the device and check the app installation.");

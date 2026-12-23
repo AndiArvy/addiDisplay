@@ -71,6 +71,8 @@ Open **Diagnostics → Connection checks** and select **Run checks**. Each resul
 3. Connect using **USB accessory**, **ADB**, or **Wi-Fi** and wait for the Linux Dashboard to show **Streaming**.
 4. Select **Arrange displays** on the Linux Dashboard to open the system display settings. Look for **Virtual remote monitor**, choose **Join Displays** if needed, then arrange the extra monitor and move a window onto it. Disconnecting or closing addiDisplay removes the virtual monitor.
 
+Choose Native, a percentage of the panel, or a standard 16:9 desktop from 720p to 4K UHD. The receiver checks the selected mode against its display and decoder capabilities. Auto selects a target up to 120 FPS when connecting. A manual target may exceed the actual capture or encoding rate.
+
 The Android resolution and FPS profile sets the virtual monitor size and requests its refresh rate from GNOME. The compositor and encoder determine how many frames reach the tablet.
 
 If the Dashboard still shows **Connecting** after the device enters accessory mode, keep the Android app open and check its USB permission prompt. The virtual monitor is created after the Android app replies with its display profile. Launching the host again after reboot starts a new connection.

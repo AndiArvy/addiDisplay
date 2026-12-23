@@ -348,17 +348,35 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         return layout
     }
 
-    private fun DisplayUi.displaySettings() = section("Display").apply {
-        val sizes = StreamProfile.divisors.map { scale ->
-            val size = profile.copy(divisor = scale)
-            "${size.resolution.replaceFirstChar { it.uppercase() }} (${size.width} × ${size.height})"
+    private val scales get() = activity.modes.scales
+    private var targets = emptyList<Int>()
+    private var targetScale = 0
+    private fun rateLabels(scale: Int): List<String> {
+        targetScale = scale
+        targets = listOf(0) + activity.modes.rates(scale)
+        return targets.map { if (it == 0) "Auto · ${activity.modes.automatic(scale)} FPS" else "$it FPS" }
+    }
+
+    private fun setRates(scale: Int, target: Int) {
+        if (scale != targetScale) {
+            @Suppress("UNCHECKED_CAST")
+            val adapter = frameRate.adapter as ArrayAdapter<String>
+            adapter.setNotifyOnChange(false)
+            adapter.clear()
+            adapter.addAll(rateLabels(scale))
+            adapter.notifyDataSetChanged()
         }
-        resolution = spinner(sizes, StreamProfile.divisors.indexOf(profile.divisor), "Display resolution").apply { tag = "streamResolution" }
-        add(settingSelector("Display resolution", "Higher resolutions sharpen text and can increase bandwidth and processing load.", resolution))
+        frameRate.setSelection(targets.indexOf(target).coerceAtLeast(0))
+    }
+
+    private fun DisplayUi.displaySettings() = section("Display").apply {
+        val sizes = scales.map { profile.copy(divisor = it).sizeLabel }
+        resolution = spinner(sizes, scales.indexOf(profile.divisor), "Display resolution").apply { tag = "streamResolution" }
+        add(settingSelector("Display resolution", "Percentages fit your screen. Standard 16:9 modes may have black bars.", resolution))
         addView(divider())
-        frameRate = spinner(StreamProfile.rates.map { "$it FPS" }, StreamProfile.rates.indexOf(profile.fps), "Target frame rate")
+        frameRate = spinner(rateLabels(profile.divisor), targets.indexOf(profile.target), "Target frame rate")
             .apply { tag = "streamFps" }
-        add(settingSelector("Target frame rate", "Higher targets can make motion smoother and increase power use.", frameRate))
+        add(settingSelector("Target frame rate", "Auto uses the display and HEVC decoder limits up to 120 FPS. Higher rates need a compatible host.", frameRate))
         addView(divider())
         latency = spinner(listOf("Follow PC") + Latency.entries.map { it.label },
             (latencyOverride?.ordinal ?: -1) + 1, "Latency preset").apply { tag = "latencyPreset" }
@@ -381,8 +399,8 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         applyButton = button("Apply changes", DisplayUi.Action.PRIMARY).apply {
             tag = "connectDisplay"
             setOnClickListener {
-                val divisor = StreamProfile.divisors.getOrNull(resolution.selectedItemPosition) ?: return@setOnClickListener
-                val fps = StreamProfile.rates.getOrNull(frameRate.selectedItemPosition) ?: return@setOnClickListener
+                val divisor = scales.getOrNull(resolution.selectedItemPosition) ?: return@setOnClickListener
+                val fps = targets.getOrNull(frameRate.selectedItemPosition) ?: return@setOnClickListener
                 val timingChanged = latency.selectedItemPosition != (latencyOverride?.ordinal ?: -1) + 1
                 prefs.edit().putInt(latencyKey, latency.selectedItemPosition - 1).apply()
                 activity.applyDisplaySelection(divisor, fps, timingChanged, controls = editedControls())
@@ -408,6 +426,8 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         add(text("Keeps the screen on during a display session.", 13f, secondary = true))
         val selections = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (parent === resolution && scales[position] != targetScale)
+                    setRates(scales[position], targets.getOrNull(frameRate.selectedItemPosition) ?: 0)
                 updateApply(clearFeedback = !followsProfile())
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -630,17 +650,17 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
                     if (active != null) box.add(button("Custom · Edit display settings").apply {
                         setOnClickListener { popup.dismiss(); openSettings(Category.DISPLAY) }
                     }, top = 6)
-                    val details = listOf("", "Eco on", "Auto quality", "Ultra Low Latency", "High quality", "Maximum quality")
-                    for (id in 1..(if (active == null) 4 else 5)) {
-                        val divisor = if (id == 3) 2 else 1
-                        val target = when (id) { 2 -> 90; 3, 5 -> 120; else -> 60 }
-                        val fps = when (id) {
-                            2 -> active?.balancedFps
+                    val details = listOf("", "Eco on", "Auto quality", "Ultra Low Latency", "High quality", "Maximum quality", "Eco · 30 FPS")
+                    for (id in 1..(if (active == null) 4 else 6)) {
+                        val divisor = when (id) { 2 -> 85; 3 -> 75; 6 -> 2; else -> 1 }
+                        val target = when (id) { 2 -> 0; 3, 5 -> 120; 6 -> 30; else -> 60 }
+                        val requested = when (id) {
                             3 -> active?.gamingFps
                             5 -> active?.maxFps
                             else -> null
-                        } ?: minOf(target, activity.supportedRate)
-                        val mode = profile.copy(divisor = divisor, fps = fps)
+                        } ?: target
+                        val mode = activity.modes.resolve(profile, divisor, requested)
+                        val fps = mode.target
                         val fallback = if (fps != target) " (fallback)" else ""
                         val title = DisplayControls.names[id] + " · " + details[id]
                         box.add(button("$title\n" + mode.label + fallback).apply {
@@ -961,15 +981,15 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         profile = updated
         homeProfile.text = activity.getString(R.string.display_profile, profile.label)
         if (follow) {
-            resolution.setSelection(StreamProfile.divisors.indexOf(updated.divisor))
-            frameRate.setSelection(StreamProfile.rates.indexOf(updated.fps))
+            resolution.setSelection(scales.indexOf(updated.divisor))
+            setRates(updated.divisor, updated.target)
         }
         updateApply()
         layout()
     }
 
-    fun followsProfile() = StreamProfile.divisors.getOrNull(resolution.selectedItemPosition) == profile.divisor &&
-        StreamProfile.rates.getOrNull(frameRate.selectedItemPosition) == profile.fps &&
+    fun followsProfile() = scales.getOrNull(resolution.selectedItemPosition) == profile.divisor &&
+        targets.getOrNull(frameRate.selectedItemPosition) == profile.target &&
         latency.selectedItemPosition == (latencyOverride?.ordinal ?: -1) + 1 && editedControls() == shared
 
     fun displayFeedback(message: String) {

@@ -30,10 +30,11 @@ public final class PresentationClock {
     }
 
     public PresentationClock(int fps, boolean usbAccessory, int preset) {
-        if (fps != 60 && fps != 90 && fps != 120) throw new IllegalArgumentException("Unsupported FPS");
+        if (fps != 30 && fps != 40 && fps != 45 && fps != 60 && fps != 72 &&
+            fps != 90 && fps != 120 && fps != 144 && fps != 165) throw new IllegalArgumentException("Unsupported FPS");
         this.usbAccessory = usbAccessory;
         periodNs = 1_000_000_000L / fps;
-        pipelineNs = (fps == 120 ? 3 : 2) * periodNs;
+        pipelineNs = (fps >= 120 ? 3 : 2) * periodNs;
         long balanced = pipelineNs;
         if (usbAccessory && fps == 60) balanced = 27_000_000L;
         if (usbAccessory && fps == 120) balanced = 20_833_000L;

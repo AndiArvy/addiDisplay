@@ -146,17 +146,27 @@ Tap the floating monitor icon on Android to open **Display controls**. Press **B
 
 ### Choose a preset
 
-![Up to 120 FPS](image/badges/performance.svg)
+![Auto FPS](image/badges/performance.svg)
 
 Start with **Native**, **60 FPS** and **Auto** quality. To change several settings at once, choose **Quick Preset** on either device. On Windows, select **Apply changes**. Choosing a preset on Android briefly restarts the stream.
 
 | Preset | Target | Best for |
 | --- | --- | --- |
+| Power Saving | Half · 30 FPS | Static dashboards and lower power use with Eco mode |
 | Office | Native · 60 FPS | Reading and writing with Eco mode |
-| Balanced | Native · 90 FPS | Everyday scrolling and window movement |
-| Gaming | Half · 120 FPS | Lower processing load and Ultra Low Latency |
+| Balanced | 85% · Auto FPS | Everyday scrolling and window movement |
+| Gaming | 75% · Up to 120 FPS | Lower processing load and Ultra Low Latency |
 | Creative | Native · 60 FPS | Fine detail with High quality |
-| Max | Native · 120 FPS | Maximum quality on capable hardware |
+| Max | Native · Up to 120 FPS | Maximum quality on capable hardware |
+
+### Choose a resolution and frame rate
+
+Use matching host and receiver builds for the new modes. The 0.8.0 release supports Native, Half and Quarter at 60, 90 or 120 FPS.
+
+- **Native**, **85%**, **75%**, **67%**, **Half** and **Quarter** scale both dimensions of the panel, rounded down to even pixels.
+- **720p**, **1080p**, **1440p** and **4K UHD** use a 16:9 desktop. Other screen shapes show black bars so the full desktop remains visible. Above-native sizes are downscaled and can increase encoding cost. Android filters standard modes using reported HEVC support.
+- **Auto FPS** chooses a target at connection time using the native panel modes and the decoder's reported capabilities, up to 120 FPS. It does not continuously measure throughput. The display and decoder may deliver fewer frames. Compare the target with **Rendered** or run a benchmark.
+- **Manual FPS** options include 30, 40, 45, 60, 72, 90, 120, 144 and 165 where supported. The host learns panel rates at connection. Windows desktop streaming at 72, 144 or 165 FPS requires display driver 0.2.1 or newer. At 30, 40, 45 and 72 FPS the virtual display runs at a multiple of the video rate.
 
 Higher targets can fall back to a supported rate. If motion stutters, try **Half** resolution at **60 FPS**. Manual edits switch the preset to **Custom**. To reuse a configuration, open **Device profiles**, enter a name and select **Save profile**.
 

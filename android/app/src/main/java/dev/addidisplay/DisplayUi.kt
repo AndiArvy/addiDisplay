@@ -187,12 +187,12 @@ internal class DisplayUi(private val activity: Activity, initialPalette: AppPale
     fun spinner(values: List<String>, selected: Int, label: String) = Spinner(activity).apply {
         contentDescription = label
         minimumHeight = dp(48)
-        adapter = object : ArrayAdapter<String>(activity, android.R.layout.simple_spinner_dropdown_item, values) {
+        adapter = object : ArrayAdapter<String>(activity, android.R.layout.simple_spinner_dropdown_item, values.toMutableList()) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup) = row(position, convertView, false)
             override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup) = row(position, convertView, true)
             private fun row(position: Int, recycled: View?, dropdown: Boolean) =
                 (recycled as? TextView ?: TextView(activity)).apply {
-                    text = if (dropdown) values[position] else activity.getString(R.string.dropdown_selection, values[position])
+                    text = if (dropdown) getItem(position) else activity.getString(R.string.dropdown_selection, getItem(position))
                     textSize = 14f
                     gravity = Gravity.CENTER_VERTICAL
                     minHeight = dp(48)

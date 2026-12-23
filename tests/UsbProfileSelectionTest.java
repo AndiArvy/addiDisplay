@@ -27,6 +27,12 @@ public final class UsbProfileSelectionTest {
         UsbProfileSelection firstConnect = new UsbProfileSelection();
         firstConnect.selectLocal(2,60);
         target(firstConnect,"pc3",1,120,2,60);
+        for (int scale : new int[]{85,75,67,720,1080,1440,2160}) {
+            for (int fps : new int[]{0,30,40,45,72,144,165}) {
+                selection.selectForNextHost(scale,fps);
+                target(selection,"pc5",1,60,scale,fps);
+            }
+        }
         boolean rejected=false;
         try { selection.selectLocal(3,75); } catch(IllegalArgumentException expected) { rejected=true; }
         if (!rejected) throw new AssertionError("Invalid target accepted");

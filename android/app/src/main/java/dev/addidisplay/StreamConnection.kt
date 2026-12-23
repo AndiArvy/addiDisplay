@@ -143,7 +143,7 @@ class UsbAccessoryLink(manager:UsbManager,val accessory:UsbAccessory):Closeable 
                 val tokenBytes=ByteArray(32);b.get(tokenBytes);val token=tokenBytes.toString(Charsets.US_ASCII)
                 val divisor=b.int;val fps=b.int
                 require(token.length==32&&token.all {it in "0123456789abcdefABCDEF"}){"Invalid USB session token"}
-                require(divisor in StreamProfile.divisors&&fps in StreamProfile.rates){"Invalid USB stream target"}
+                require(divisor in StreamProfile.divisors&&fps in StreamProfile.targets){"Invalid USB stream target"}
                 val target=selection.negotiate(token,divisor,fps)
                 val selected=profile.copy(divisor=target[0],fps=target[1])
                 val connection=StreamConnection(input,output,"usb-accessory"){

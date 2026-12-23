@@ -56,7 +56,7 @@ public partial class MainWindow
 
     private void ResetProfileTools()
     {
-        receiverMaxFps = 0;
+        receiverMaxFps = receiverRateMask = 0;
         undo = null;
         RefreshNamedProfiles("");
         BenchmarkStatus.Text = "";

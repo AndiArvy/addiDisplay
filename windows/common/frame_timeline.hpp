@@ -3,6 +3,7 @@
 // See LICENSE and NOTICE for the license and attribution terms.
 
 #pragma once
+#include "modes.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <stdexcept>
@@ -30,7 +31,7 @@ class FrameTimeline {
     unsigned fps_;
 public:
     explicit FrameTimeline(unsigned fps):fps_(fps){
-        if(fps!=60&&fps!=90&&fps!=120)throw std::invalid_argument("Unsupported frame rate");
+        if(!validRate(fps))throw std::invalid_argument("Unsupported frame rate");
     }
     std::uint64_t deadlineNs() const{return next_*1000000000ull/fps_;}
     std::uint64_t take(std::uint64_t elapsedNs){

@@ -94,17 +94,17 @@ internal static class BenchmarkFixture
         Get<ListBox>("Transport").SelectedIndex = 1;
         Call("RestoreProfile","adb");
         Device("tablet");
-        rate.SelectedIndex = 2;
+        rate.SelectedItem = "120 FPS";
         Call("SaveProfile");
         Device("phone");
-        Require(rate.SelectedIndex == 0, "New device inherited a previous device's rate.");
-        rate.SelectedIndex = 1;
+        Require(Equals(rate.SelectedItem,"60 FPS"), "New device inherited a previous device's rate.");
+        rate.SelectedItem = "90 FPS";
         Call("SaveProfile");
         Device("tablet");
-        Require(rate.SelectedIndex == 2, "The returning tablet lost its settings.");
+        Require(Equals(rate.SelectedItem,"120 FPS"), "The returning tablet lost its settings.");
         Get<ListBox>("Transport").SelectedIndex = 0;
         Call("RestoreProfile","usb");
-        Require(rate.SelectedIndex == 0,"USB inherited the ADB profile.");
+        Require(Equals(rate.SelectedItem,"60 FPS"),"USB inherited the ADB profile.");
         Field("requestedSerial","mock");
         Call("ApplyDeviceSnapshot",new List<AndroidDevice>{new("mock","usb","Receiver"), new("other","usb","Phone")});
         Require(Get<ComboBox>("Devices").SelectedIndex == 0, "An explicit device must be honored.");
@@ -142,15 +142,21 @@ internal static class BenchmarkFixture
                 await Task.Delay(100, timeout.Token);
                 Require(Get<TextBlock>("TouchState").Text == $"0/{host.Id}", "Touch acknowledgments echoed into the pipe.");
                 Console.WriteLine("PASS: live Windows Touch, Pointer and Off through a single host pipe.");
+                Call("ProcessLine", "Device: native_width=2560 native_height=1600 temporary_modes=1 max_fps=60 rate_mask=4 mode_id=85 auto_fps=1", false, host);
+                Call("ProcessLine", "Controls: preset=2 quality=0 eco=0 timing=0 cap=100 manual=40", false, host);
+                Call("ProcessLine", "Connected: 2176x1360 @ 60 HEVC", false, host);
+                Require(Equals(rate.SelectedItem,"Auto") && rate.Items.Count == 3 && !rate.Items.Contains("90 FPS"),
+                    "An Android Auto session must keep Auto selected and hide unsupported rates.");
+                Call("ProcessLine", "Device: native_width=2560 native_height=1600 temporary_modes=1 max_fps=120", false, host);
                 Call("ProcessLine", "Controls: preset=5 quality=4 eco=0 timing=0 cap=100 manual=40", false, host);
                 Call("ProcessLine", "Connected: 2560x1600 @ 120 HEVC", false, host);
-                Require(Get<ComboBox>("QuickPreset").SelectedIndex == 5 && rate.SelectedIndex == 2 &&
+                Require(Get<ComboBox>("QuickPreset").SelectedIndex == 5 && Equals(rate.SelectedItem,"120 FPS") &&
                     Get<ComboBox>("QualityMode").SelectedIndex == 4 && Get<Slider>("MaxBandwidth").Value == 100,
                     "Android Max did not reach the dashboard.");
                 Call("ProcessLine", "Controls: preset=0 quality=3 eco=1 timing=3 cap=60 manual=35", false, host);
                 Call("ProcessLine", "Connected: 1280x800 @ 90 HEVC", false, host);
-                Require(Get<ComboBox>("QuickPreset").SelectedIndex == 0 && rate.SelectedIndex == 1 &&
-                    Get<ComboBox>("Resolution").SelectedIndex == 1 && Get<ComboBox>("QualityMode").SelectedIndex == 3 &&
+                Require(Get<ComboBox>("QuickPreset").SelectedIndex == 0 && Equals(rate.SelectedItem,"90 FPS") &&
+                    Get<ComboBox>("Resolution").SelectedItem is ModeChoice { Key: "half" } && Get<ComboBox>("QualityMode").SelectedIndex == 3 &&
                     Get<CheckBox>("EcoMode").IsChecked == true && Get<ComboBox>("LatencyMethod").SelectedIndex == 3,
                     "Android manual changes lost quality, Eco or timing.");
                 Call("ProcessLine", "Connected: 2560x1600 @ 60 HEVC", false, host);
@@ -160,7 +166,7 @@ internal static class BenchmarkFixture
                 Click("BenchmarkButton");
                 Click("CancelBenchmark");
                 await Ready();
-                Require(Get<TextBlock>("BenchmarkStatus").Text.Contains("canceled") && rate.SelectedIndex == 0,
+                Require(Get<TextBlock>("BenchmarkStatus").Text.Contains("canceled") && Equals(rate.SelectedItem,"60 FPS"),
                     "Cancel must return to the original mode.");
                 Click("BenchmarkButton");
                 await Ready();
@@ -170,7 +176,7 @@ internal static class BenchmarkFixture
                     report.Results.All(r => r.Rendered == r.Mode.Fps), "Reject high p99 and ignore startup windows. " + Get<TextBlock>("BenchmarkStatus").Text);
                 Require((report! with { Results = report.Results.Where(r => r.Mode.Fps == 120).ToArray() }).Best == null,
                     "An unstable result must not produce a recommendation.");
-                Require(settings.Working?.Values.Single().Fps == 60 && settings.Fps == 60 && rate.SelectedIndex == 0, "Benchmark persisted a temporary mode.");
+                Require(settings.Working?.Values.Single().Fps == 60 && settings.Fps == 60 && Equals(rate.SelectedItem,"60 FPS"), "Benchmark persisted a temporary mode.");
                 name.Text = "Desk";
                 Click("SaveNamed");
                 capture("benchmark", 1060, 1120, 1);
@@ -183,14 +189,14 @@ internal static class BenchmarkFixture
                 Get<Expander>("BenchmarkDetails").IsExpanded = false;
                 Click("ApplyBenchmark");
                 await Ready();
-                Require(rate.SelectedIndex == 1,"Apply should select 90 FPS.");
+                Require(Equals(rate.SelectedItem,"90 FPS"),"Apply should select 90 FPS.");
                 Click("UndoProfile");
                 await Ready();
-                Require(rate.SelectedIndex == 0,"Undo should restore 60 FPS.");
-                rate.SelectedIndex = 2;
+                Require(Equals(rate.SelectedItem,"60 FPS"),"Undo should restore 60 FPS.");
+                rate.SelectedItem = "120 FPS";
                 name.Text = "Desk";
                 Click("LoadNamed");
-                Require(rate.SelectedIndex == 0 && Get<TextBlock>("BenchmarkSummary").Text.Contains("90 FPS"),
+                Require(Equals(rate.SelectedItem,"60 FPS") && Get<TextBlock>("BenchmarkSummary").Text.Contains("90 FPS"),
                     "Named profile lost the saved recommendation.");
                 Click("RemoveNamed");
                 Require(name.Items.Count == 0,"Deleting a named profile failed.");
@@ -219,7 +225,7 @@ internal static class BenchmarkFixture
                 await Watch();
                 await Ready();
                 Console.WriteLine("PASS: USB enumeration and handshake failures have separate recovery instructions.");
-                rate.SelectedIndex = 2;
+                rate.SelectedItem = "120 FPS";
                 Click("ApplyButton");
                 while ((bool)Read("busy")! || !Equals(Read("activeFps"),120)) await Task.Delay(25,timeout.Token);
                 Require(Equals(Read("rendered"), false) && JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(path))!
@@ -230,7 +236,7 @@ internal static class BenchmarkFixture
                 Field("retryAfter", 0L);
                 await Watch();
                 await Ready();
-                Require(rate.SelectedIndex == 0 && Equals(Read("failures"), 0), "Recovery did not restore the confirmed mode.");
+                Require(Equals(rate.SelectedItem,"60 FPS") && Equals(Read("failures"), 0), "Recovery did not restore the confirmed mode.");
                 for (int cycle = 0; cycle < 3; cycle++)
                 {
                     var current = (System.Diagnostics.Process)Read("host")!;

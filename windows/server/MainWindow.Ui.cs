@@ -28,15 +28,15 @@ public partial class MainWindow {
     private StreamQuality qualityBase = StreamQuality.Automatic;
     private string activePlacement = "right", activePreset = "Custom";
     private static readonly string[] Placements = ["right", "left", "above", "below"];
-    private static readonly string[] Presets = ["Custom", "Office", "Balanced", "Gaming", "Creative", "Max"];
+    private static readonly string[] Presets = ["Custom", "Office", "Balanced", "Gaming", "Creative", "Max", "Power Saving"];
     private int receiverMaxFps, receiverBuild, androidPreset;
     private string SelectedPlacement => Placements[Math.Max(0, Placement.SelectedIndex)];
     private bool IsHostRunning => host is { HasExited: false };
     private bool HasChanges => (QuickPreset.SelectedItem as string ?? "Custom") != activePreset ||
-        SelectedMode.Key != activeResolution || SelectedFps != activeFps ||
+        SelectedMode.Key != activeResolution || SelectedFps != (automaticRate ? 0 : activeFps) ||
         SelectedQuality != activeImageSettings || SelectedDevice?.Serial != activeDevice || SelectedEncoder != activeEncoder ||
         SelectedLatency != activeLatency || SelectedPlacement != activePlacement || (EcoMode.IsChecked == true) != activeEco;
-    private int SelectedFps => FrameRates[Math.Clamp(FrameRate.SelectedIndex, 0, FrameRates.Length - 1)];
+    private int SelectedFps => FrameRate.SelectedIndex < 0 ? 60 : availableRates[FrameRate.SelectedIndex];
     private string ConnectionMethodLabel => Transport.SelectedItem as string ?? "USB accessory";
     public static readonly DependencyProperty CompactSettingsProperty = DependencyProperty.Register(
         nameof(CompactSettings), typeof(bool), typeof(MainWindow));
@@ -285,20 +285,20 @@ public partial class MainWindow {
         string fallback = QuickPreset.SelectedItem switch
         {
             "Gaming" or "Max" when SelectedFps < 120 => " · fallback from 120 FPS",
-            "Balanced" when SelectedFps < 90 => " · fallback from 90 FPS",
             _ => ""
         };
         string purpose = QuickPreset.SelectedItem switch
         {
             "Gaming" => "Low latency",
-            "Office" => "Eco mode",
+            "Office" or "Power Saving" => "Eco mode",
             "Creative" => "High quality",
             "Max" => "Maximum quality",
             "Balanced" => "Everyday use",
             _ => "Manual settings"
         };
-        PresetHint.Text = $"{purpose} · {mode.Label} · {SelectedFps} FPS{fallback}";
-        if (mode.Width == 0 && !custom && quality.Mode != "legacy")
+        string rateLabel = SelectedFps == 0 ? "Auto FPS" : $"{SelectedFps} FPS";
+        PresetHint.Text = $"{purpose} · {mode.Label} · {rateLabel}{fallback}";
+        if ((mode.Width == 0 || SelectedFps == 0) && !custom && quality.Mode != "legacy")
         {
             QualityHint.Text = $"Target calculated on connection · up to {quality.MaxBandwidth} Mbps.";
             return;
@@ -322,9 +322,10 @@ public partial class MainWindow {
         }
         var preset = (string)QuickPreset.SelectedItem;
         var next = PresetOptions(Preferences(), preset);
-        int ceiling = receiverMaxFps >= 60 ? receiverMaxFps : LastWorking?.Fps ?? 60;
-        int rejected = RejectedRates() >> (next.Resolution == "half" ? 3 : 0);
-        int fps = FrameRates.LastOrDefault(rate => rate <= next.Fps && rate <= ceiling &&
+        int ceiling = receiverMaxFps > 0 ? receiverMaxFps : Math.Max(60, LastWorking?.Fps ?? 60);
+        int rejected = next.Resolution == "native" ? RejectedRates() : 0;
+        int fps = next.Fps <= 30 ? next.Fps : new[]{60,90,120}.LastOrDefault(rate =>
+            availableRates.Contains(rate) && rate <= next.Fps && rate <= ceiling &&
             (rejected & (1 << (rate / 30 - 2))) == 0, 60);
         ShowPreferences(next with { Fps = fps }, IsWifi);
         SaveOfflineEdits();
@@ -337,7 +338,7 @@ public partial class MainWindow {
         foreach (var result in report?.Results ?? [])
         {
             if (result.Stable || result.Mode.Resolution is not ("native" or "half")) continue;
-            int index = Array.IndexOf(FrameRates, result.Mode.Fps);
+            int index = Array.IndexOf(new[]{60,90,120}, result.Mode.Fps);
             if (index >= 0) mask |= 1 << (index + (result.Mode.Resolution == "half" ? 3 : 0));
         }
         return mask;
@@ -345,9 +346,9 @@ public partial class MainWindow {
 
     private static DisplayPreferences PresetOptions(DisplayPreferences current, string preset) => current with
     {
-        Preset = preset, Resolution = preset == "Gaming" ? "half" : "native",
-        Fps = preset switch { "Gaming" or "Max" => 120, "Balanced" => 90, _ => 60 },
-        Latency = preset == "Gaming" ? "fast" : "balanced", Eco = preset == "Office",
+        Preset = preset, Resolution = preset switch { "Gaming" => "scale75", "Balanced" => "scale85", "Power Saving" => "half", _ => "native" },
+        Fps = preset switch { "Gaming" or "Max" => 120, "Balanced" => 0, "Power Saving" => 30, _ => 60 },
+        Latency = preset == "Gaming" ? "fast" : "balanced", Eco = preset is "Office" or "Power Saving",
         ImageSettings = current.ImageSettings! with { Mode = preset switch { "Creative" => "high", "Max" => "maximum", _ => "auto" } }
     };
 

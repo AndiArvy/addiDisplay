@@ -19,7 +19,7 @@ struct DisplayControls {
     void select(unsigned id){
         preset=id;
         timing=id==3?latency_fast:0;
-        eco=id==1;
+        eco=id==1||id==6;
         quality=id==5?"maximum":id==4?"high":"auto";
     }
     void apply(std::uint64_t hello){
@@ -43,15 +43,15 @@ struct DisplayControls {
     unsigned timingId() const {return static_cast<unsigned>(std::find(timings.begin(),timings.end(),timing)-timings.begin());}
     unsigned qualityId() const {return static_cast<unsigned>(std::find(qualities.begin(),qualities.end(),quality)-qualities.begin());}
     std::array<unsigned char,8> encode(unsigned ceiling,unsigned rejected) const {
-        // Bits 0..2 represent rejected Native rates, bits 3..5 represent Half.
-        auto rate=[&](unsigned desired,unsigned shift){
+        // Bits 0..2 represent rejected Native rates, bits 3..5 represent Half. Gaming now uses 75%, so Half results do not apply.
+        auto rate=[&](unsigned desired,unsigned blocked){
             for(unsigned fps=desired;fps>60;fps-=30)
-                if(fps<=ceiling&&!(rejected&(1u<<(shift+fps/30-2))))return static_cast<unsigned char>(fps);
+                if(fps<=ceiling&&!(blocked&(1u<<(fps/30-2))))return static_cast<unsigned char>(fps);
             return static_cast<unsigned char>(60);
         };
         return {static_cast<unsigned char>(preset),static_cast<unsigned char>(qualityId()),
             static_cast<unsigned char>(eco),static_cast<unsigned char>(cap),static_cast<unsigned char>(manual),
-            rate(90,0),rate(120,3),rate(120,0)};
+            rate(90,rejected),rate(120,0),rate(120,rejected)};
     }
 };
 }

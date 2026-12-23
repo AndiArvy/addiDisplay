@@ -53,7 +53,7 @@ object CapabilityProbe {
                         .put("lowLatency", lowLatency)
                         .put("widthAlignment", video.widthAlignment).put("heightAlignment", video.heightAlignment)
                     val rates = JSONArray()
-                    for (rate in listOf(60, 90, 120, 144)) {
+                    for (rate in StreamProfile.rates) {
                         rates.put(JSONObject().put("fps", rate)
                             .put("sizeAndRateSupported", video.areSizeAndRateSupported(WIDTH, HEIGHT, rate.toDouble())))
                     }

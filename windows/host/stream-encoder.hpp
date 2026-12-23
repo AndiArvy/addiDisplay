@@ -23,7 +23,7 @@ public:
         if(FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))))throw std::runtime_error("Cannot enumerate Windows graphics adapters");
         struct Backend {const char* key;UINT vendor;const char* label;};
         constexpr Backend backends[]={{"nvenc",0x10de,"NVENC"},{"intel",0x8086,"Intel"},{"amd",0x1002,"AMD"}};
-        const bool fastPreset=preferred=="nvenc-p1" || (preferred!="nvenc-p3" && fps==120);
+        const bool fastPreset=preferred=="nvenc-p1" || (preferred!="nvenc-p3" && fps>=120);
         const bool explicitPreset=preferred=="nvenc-p1" || preferred=="nvenc-p3";
         const auto requestedBackend=explicitPreset ? std::string_view("nvenc") : preferred;
         auto recordFailure=[&](std::string_view backendName,std::string_view detail){

@@ -24,7 +24,7 @@ public partial class MainWindow
     };
     private string WorkingKey => automaticKey ?? SelectedMethod;
     private DisplayPreferences? LastWorking => settings.Working?.GetValueOrDefault(WorkingKey);
-    private DisplayPreferences ActivePreferences() => new(null, activeResolution ?? "native", activeFps,
+    private DisplayPreferences ActivePreferences() => new(null, activeResolution ?? "native", automaticRate ? 0 : activeFps,
         ImageSettings: activeImageSettings, Encoder: activeEncoder == "auto" ? null : activeEncoder,
         Latency: activeLatency, Eco: activeEco, Preset: activePreset, Placement: activePlacement);
 
@@ -67,7 +67,7 @@ public partial class MainWindow
         {
             if (androidPreset > 0 && androidPreset < Presets.Length)
                 next = PresetOptions(next, Presets[androidPreset]);
-            if ((mode != null && mode.Key != next.Resolution) || (fps != next.Fps && androidPreset == 0))
+            if ((mode != null && mode.Key != next.Resolution) || (!automaticRate && fps != next.Fps && androidPreset == 0))
                 next = next with { Preset = "Custom" };
             if (androidPreset != 0 && launched?.ImageSettings?.Mode == "custom")
                 next = next with { ImageSettings = next.ImageSettings! with { MaxBandwidth = StreamQuality.MaxBandwidthLimit } };

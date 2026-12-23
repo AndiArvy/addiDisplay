@@ -62,8 +62,8 @@ public partial class MainWindow
     {
         if (busy || !pipelineAvailable || !BenchmarkButton.IsEnabled) return;
         var original = Preferences();
-        var candidates = StreamBenchmark.Candidates(original, encoderStatus?.Backend == "NVENC")
-            .Where(c => c == original || receiverMaxFps < 60 || c.Fps <= receiverMaxFps)
+        var candidates = StreamBenchmark.Candidates(original.Fps == 0 ? original with { Fps = activeFps } : original, encoderStatus?.Backend == "NVENC")
+            .Where(c => availableRates.Contains(c.Fps))
             .DistinctBy(c => c with { Preset = "Custom" }).ToArray();
         var results = new List<BenchmarkResult>();
         var failures = new List<string>();

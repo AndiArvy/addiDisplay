@@ -193,7 +193,7 @@ internal static class Program {
         Named<ComboBox>("Devices").SelectedIndex=0;
         Named<ListBox>("Transport").SelectedIndex=1;
         Named<ComboBox>("Resolution").ItemsSource=ModeChoice.ForSize(2560,1600);Named<ComboBox>("Resolution").SelectedIndex=0;
-        Named<ComboBox>("FrameRate").SelectedIndex=0;
+        Named<ComboBox>("FrameRate").SelectedItem="60 FPS";
         Invoke("SyncDeviceCard");State("Ready");
         Named<TextBlock>("DeviceDetail").Text="USB connected · 2560 × 1600 native · reported by Android";
         Named<TextBlock>("Status").Text="Unlock your Android device to show the display.";
@@ -305,7 +305,7 @@ internal static class Program {
             "The Dashboard must lock its transport during an active stream and show the session in the global status.");
         Check(!Named<Button>("InstallAndroidButton").IsEnabled, "The Android installer must be unavailable during a stream.");
         Check(apply.Visibility==Visibility.Collapsed,"Unchanged stream must hide Apply");
-        Named<ComboBox>("FrameRate").SelectedIndex=2;Invoke("UpdateButtons");
+        Named<ComboBox>("FrameRate").SelectedItem="120 FPS";Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Visible && Named<Button>("ApplyButton").IsEnabled && Named<Button>("StartButton").Visibility==Visibility.Collapsed,
             "An FPS edit must enable Apply without changing the device actions");
         Named<ComboBox>("Resolution").SelectedIndex=1;Invoke("UpdateButtons");
@@ -314,28 +314,35 @@ internal static class Program {
         Capture("dashboard-pending",1060,830);
         Check(!Named<ScrollViewer>("ContentScroll").IsAncestorOf(apply), "Pending actions must stay available when scrolling.");
         Named<Button>("CancelEdits").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(Named<ComboBox>("FrameRate").SelectedIndex == 0, "Cancel must discard pending FPS edits.");
+        Check(Equals(Named<ComboBox>("FrameRate").SelectedItem,"60 FPS"), "Cancel must discard pending FPS edits.");
         Field("receiverMaxFps", 120);
         var quick = Named<ComboBox>("QuickPreset");
         quick.SelectedItem = "Max";
-        Check(Named<ComboBox>("FrameRate").SelectedIndex == 2 && Named<ComboBox>("Resolution").SelectedIndex == 0 &&
+        Check(Equals(Named<ComboBox>("FrameRate").SelectedItem,"120 FPS") && Named<ComboBox>("Resolution").SelectedIndex == 0 &&
             qualityMode.SelectedIndex == 4 && Named<CheckBox>("EcoMode").IsChecked == false,
             "Max must select Native 120 and Maximum quality.");
         Named<Button>("CancelEdits").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Field("receiverMaxFps", 90);
         quick.SelectedItem = "Max";
-        Check(Named<ComboBox>("FrameRate").SelectedIndex == 1 && Named<TextBlock>("PresetHint").Text.Contains("fallback"),
+        Check(Equals(Named<ComboBox>("FrameRate").SelectedItem,"90 FPS") && Named<TextBlock>("PresetHint").Text.Contains("fallback"),
             "Max must fall back to the receiver ceiling.");
+        quick.SelectedItem = "Power Saving";
+        Check(Equals(Named<ComboBox>("FrameRate").SelectedItem,"30 FPS") &&
+            Named<ComboBox>("Resolution").SelectedItem is ModeChoice { Key: "half" } &&
+            Named<CheckBox>("EcoMode").IsChecked == true, "Power Saving must select Half at 30 FPS with Eco.");
+        quick.SelectedItem = "Balanced";
+        Check(Equals(Named<ComboBox>("FrameRate").SelectedItem,"Auto") &&
+            Named<ComboBox>("Resolution").SelectedItem is ModeChoice { Key: "scale85" }, "Balanced must use 85% and Auto.");
         quick.SelectedItem = "Office";
         Check(Named<CheckBox>("EcoMode").IsChecked == true && qualityMode.SelectedIndex == 0, "Office must save power.");
         quick.SelectedItem = "Creative";
         Check(Named<CheckBox>("EcoMode").IsChecked == false && qualityMode.SelectedIndex == 3, "Creative must prioritize quality.");
         Named<ComboBox>("QuickPreset").SelectedItem = "Gaming";
-        Check(Named<ComboBox>("FrameRate").SelectedIndex == 1 && Named<ComboBox>("Resolution").SelectedIndex == 1 &&
+        Check(Equals(Named<ComboBox>("FrameRate").SelectedItem,"90 FPS") && Named<ComboBox>("Resolution").SelectedItem is ModeChoice { Key: "scale75" } &&
               Named<TextBlock>("PresetHint").Text.Contains("fallback") && Equals(latencyMethod.SelectedValue,"fast"),
               "Gaming must show the supported fallback before Apply.");
         Named<Button>("CancelEdits").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Named<ComboBox>("FrameRate").SelectedIndex=0;Invoke("UpdateButtons");
+        Named<ComboBox>("FrameRate").SelectedItem="60 FPS";Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Collapsed,"Reverting settings must hide Apply");
         qualityMode.SelectedIndex=3;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Visible && Named<Button>("ApplyButton").IsEnabled,"Quality-only changes must enable Apply");
