@@ -313,8 +313,11 @@ int main() {
         check(addi::counterDelta(7,9)==0 && addi::counterDelta(14,9)==5);
         for(unsigned rate:{60u,90u,120u}){
             addi::DeliveryWindow host;
-            for(unsigned i=0;i<rate;++i)host.record(true,3000,400,200);
+            for(unsigned i=0;i<rate;++i)host.record(true,3000,400,200,1000+i,500,i,2200);
             check(host.copyUs==rate*200 && host.peakCopyUs==200);
+            check(host.bytes==rate*1000+rate*(rate-1)/2 && host.peakBytes==999+rate);
+            check(host.submitUs==rate*500 && host.completionWaitUs==rate*2200);
+            check(host.outputQueueUs==rate*(rate-1)/2 && host.peakOutputQueueUs==rate-1);
             addi::WifiFeedback sample{rate*1000,1,0};
             sample.windowUs=1000000;
             auto cause=[&](unsigned missed=0){return addi::diagnose(host,sample,rate,1000000,false,0,0,missed);};
@@ -346,6 +349,12 @@ int main() {
             sample.leadUs=27000;sample.decodeToRenderUs=55000;check(cause()=="presentation");
             host.peakEncodeUs=50000;host.encoderFrames=4;
             check(addi::diagnose(host,sample,rate,1000000,false,2,0,2)=="encoding");
+            host.sendUs=host.sent*(1000000/rate+500);
+            host.peakSendUs=1000000/rate+500;
+            host.outputQueueUs=host.sent*(1000000/rate+2000);
+            check(addi::diagnose(host,sample,rate,1000000,false,2,0,2)=="transport");
+            sample.queueFrames=5;sample.inputWaitUs=55000;
+            check(addi::diagnose(host,sample,rate,1000000,false,2,0,2)=="decoding");
             sample.windowUs=2000000;check(cause()=="unknown");
         }
         check(!readAck().renderRoundTripUs(5000010000ULL) && !readAck().renderRoundTripUs(42));

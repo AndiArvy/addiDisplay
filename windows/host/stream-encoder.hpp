@@ -17,7 +17,7 @@ public:
     std::string fallback;
     int multiPass=0;
 
-    StreamEncoder(UINT width,UINT height,UINT fps,UINT bitrate,bool wireless,std::string_view preferred){
+    StreamEncoder(UINT width,UINT height,UINT fps,UINT bitrate,bool wireless,std::string_view preferred,bool directUsb=false){
         using Microsoft::WRL::ComPtr;
         ComPtr<IDXGIFactory1> factory;
         if(FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))))throw std::runtime_error("Cannot enumerate Windows graphics adapters");
@@ -55,6 +55,7 @@ public:
                         throw std::runtime_error("Cannot open the D3D11 graphics device");
                     if(nvenc){
                         auto encoder=std::make_unique<Encoder>(device.Get(),width,height,fps,true,fastPreset,wireless,bitrate);
+                        if(directUsb)encoder->limitUsbQueue();
                         preset=fastPreset ? "P1" : "P3";
                         multiPass=encoder->multiPass();
                         encoder_=std::move(encoder);

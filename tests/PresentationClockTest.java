@@ -52,7 +52,7 @@ public final class PresentationClockTest {
         long first = clock.schedule(0, start, 0);
         check(first == start + clock.leadNs, "No extra first-frame wait");
         // The first image escaped before the remaining frames reached the decoder.
-        int depth = fps == 120 ? 3 : 2;
+        int depth = fps >= 120 ? 3 : 2;
         long latest = (depth + 4) * 1_000_000L / fps;
         for (int i = 1; i <= depth + 4; ++i)
             clock.noteArrival(i * 1_000_000L / fps, start + i * 1000);
@@ -101,11 +101,12 @@ public final class PresentationClockTest {
     private static void spacedBursts(int fps, boolean usb, int separation, boolean skipSlot) {
         var clock = new PresentationClock(fps, usb, 3);
         long start = 9_000_000_000L, period = clock.periodNs, balanced = clock.leadNs;
+        long jitter = usb ? Math.min(period, 1_000_000_000L / 60) : period;
         long now = start, peak = balanced;
         clock.schedule(0, start, 0);
         for (int i = 1; i <= 1 + separation + 3 * fps; ++i) {
             if (skipSlot && i == 3) continue;
-            long delay = (i == 1 || i == 1 + separation) ? balanced - period / 3 : 0;
+            long delay = (i == 1 || i == 1 + separation) ? balanced - jitter / 3 : 0;
             now = Math.max(now + 1000, start + i * period + delay);
             long pts = i * 1_000_000L / fps;
             check(clock.schedule(pts, now, pts) > now, "Near misses keep their deadline");
@@ -114,7 +115,7 @@ public final class PresentationClockTest {
                 check(clock.leadNs == balanced, "Recover to Balanced before reducing to the fast floor");
         }
         boolean recurring = usb && !skipSlot && separation * period <= 250_000_000L;
-        check(peak == (recurring ? balanced + period / 2 : balanced), "Ignore isolated or separated pressure");
+        check(peak == (recurring ? balanced + jitter / 2 : balanced), "Ignore isolated or separated pressure");
         check(clock.leadNs < balanced && clock.resets == 0, "Settle after jitter");
     }
     private static void adaptiveTiming(int fps,boolean usb,long floor,long ceiling) {
@@ -128,12 +129,13 @@ public final class PresentationClockTest {
         slow.noteArrival(0,start-4*period);
         slow.schedule(0,start+period,0);
         long initial=slow.leadNs;
-        for(int j=1;j<=fps;j++){
+        int drainFrames = Math.max(40, fps);
+        for(int j=1;j<=drainFrames;j++){
             long pts=j*1_000_000L/fps;
             long target=slow.schedule(pts,start+j*period,pts);
             long slack=target-start-j*period;
             check(slack>=initial && slack<=initial+period,"Trim only excess delay");
-            if(j==fps)check(slack<initial+period/2,"Release the startup phase offset");
+            if(j==drainFrames)check(slack<initial+period/2,"Release the startup phase offset");
         }
         long balanced=new PresentationClock(fps,usb).leadNs;
         check(clock.leadNs==balanced,"Adaptive starts at Balanced");
@@ -150,9 +152,10 @@ public final class PresentationClockTest {
         check(clock.leadNs==floor,"Stable delivery reaches fast floor");
         for(int j=0;j<80;j++,i++){
             long pts=i*1_000_000L/fps;
-            long target=clock.schedule(pts,start+i*period+clock.leadNs-period/3,pts);
-            check(target-previous>=period && target-previous<=period+period/(usb?16:32),"Bounded phase increase");
-            if(j==1)check(target-previous==period+period/(usb?16:32),"Raise lead after repeated pressure");
+            long jitter=usb ? Math.min(period,1_000_000_000L/60) : period;
+            long target=clock.schedule(pts,start+i*period+clock.leadNs-jitter/3,pts);
+            check(target-previous>=period && target-previous<=period+jitter/(usb?16:32),"Bounded phase increase");
+            if(j==1)check(target-previous==period+jitter/(usb?16:32),"Raise lead after repeated pressure");
             check(clock.leadNs<=ceiling,"Never exceed Smooth");
             previous=target;
         }
@@ -173,11 +176,43 @@ public final class PresentationClockTest {
         long fresh=(++i)*1_000_000L/fps;
         check(clock.schedule(fresh,start+i*period+1_000_000_000L,fresh)>0 && clock.resets==1,"Recover after stall");
     }
+    private static void lowRateUsb(int fps) {
+        for (int preset = 0; preset <= 3; ++preset) {
+            var clock = new PresentationClock(fps, true, preset);
+            long lead = new PresentationClock(60, true, preset).leadNs;
+            check(clock.leadNs == lead, "Low USB rates use the 60 FPS scheduling budget");
+            long start = 9_000_000_000L, period = clock.periodNs;
+            // A second of motion, an Eco gap, then another second of motion.
+            for (int i = 0; i < 3 * fps; ++i) {
+                if (i >= fps && i < 2 * fps) continue;
+                long pts = i * 1_000_000L / fps;
+                long now = start + pts * 1000 + (i % 4) * 4_000_000L;
+                clock.noteArrival(pts, now - 2_000_000L);
+                long target = clock.schedule(pts, now, pts);
+                check(target == start + i * period + lead, "Keep cadence across jitter and idle wake");
+            }
+            check(clock.lateDrops == 0 && clock.resets == 0, "No low-rate wake penalty");
+            usbDeepPipeline(fps, preset);
+            startupBurst(fps, true, preset);
+            var network = new PresentationClock(fps, false, preset);
+            long expected = 2 * period + (preset == 1 ? -(period / 3) : preset == 2 ? period : 0);
+            check(network.leadNs == expected, "Keep low-rate ADB and Wi-Fi budgets");
+        }
+        spacedBursts(fps, true, fps / 8, false);
+        spacedBursts(fps, true, fps / 2, false);
+        adaptiveTiming(fps, true, 19_000_000L, 43_666_666L);
+    }
     public static void main(String[] args) {
-        for (int fps : new int[]{30,40,45,72,144,165}) {
+        for (int fps : new int[]{30,40,45}) lowRateUsb(fps);
+        for (int fps : new int[]{72,144,165}) {
             PresentationClock clock = new PresentationClock(fps,true);
             check(clock.periodNs == 1_000_000_000L/fps, "New mode period");
             check(clock.leadNs == (fps >= 120 ? 3 : 2)*clock.periodNs, "New mode lead");
+            for (int preset = 0; preset <= 3; ++preset) {
+                usbDeepPipeline(fps, preset);
+                startupBurst(fps, true, preset);
+            }
+            adaptiveTiming(fps, true, clock.leadNs - clock.periodNs / 3, clock.leadNs + clock.periodNs);
         }
         for (int fps : new int[]{60,90,120}) {
             for (int preset = 0; preset <= 3; ++preset) usbDeepPipeline(fps, preset);

@@ -24,7 +24,7 @@ inline void nvcheck(NVENCSTATUS status,const char* where) {
 class Encoder {
     using Clock=std::chrono::steady_clock;
 public:
-    struct Timings {double copyMs=0,mapMs=0,submitMs=0,waitMs=0,lockMs=0,readMs=0,unmapMs=0;};
+    struct Timings {double copyMs=0,mapMs=0,submitMs=0,outputQueueMs=0,waitMs=0,lockMs=0,readMs=0,unmapMs=0;};
     struct Output {
         std::vector<unsigned char> bytes;
         UINT64 timestamp=0;
@@ -47,7 +47,7 @@ private:
         UINT64 timestamp=0;
         bool fresh=false;
         UINT64 imageVersion=0;
-        Clock::time_point submitted;
+        Clock::time_point submitted,submitEnd;
         Timings timings;
     };
     HMODULE module_=nullptr;
@@ -110,9 +110,13 @@ private:
         pic.completionEvent=slot.event;
         if(first)pic.encodePicFlags=NV_ENC_PIC_FLAG_FORCEIDR|NV_ENC_PIC_FLAG_OUTPUT_SPSPPS;
         nvcheck(api_.nvEncEncodePicture(session_,&pic),"Encode frame");++submittedCount_;slot.timings.submitMs=lap();
+        slot.submitEnd=mark;
     }
     Output readSlot(Slot& slot){
         auto mark=Clock::now();
+        // The output worker also sends the previous frame. GPU execution can
+        // overlap this interval, so it is not a hardware completion timestamp.
+        slot.timings.outputQueueMs=std::chrono::duration<double,std::milli>(mark-slot.submitEnd).count();
         if(slot.event&&WaitForSingleObject(slot.event,5000)!=WAIT_OBJECT_0)throw std::runtime_error("Encoder completion timed out");
         auto now=Clock::now();slot.timings.waitMs=std::chrono::duration<double,std::milli>(now-mark).count();mark=now;
         NV_ENC_LOCK_BITSTREAM lock{};lock.version=NV_ENC_LOCK_BITSTREAM_VER;lock.outputBitstream=slot.output;
@@ -213,6 +217,12 @@ public:
     Encoder& operator=(const Encoder&)=delete;
     ~Encoder(){close();}
     ID3D11Texture2D* texture() const{return latest_.Get();}
+    // Keep all four registered buffers, but admit at most two raw frames
+    // behind a synchronous USB write. Never discard an encoded reference.
+    void limitUsbQueue(){
+        if(!asynchronous_||worker_.joinable()||submittedCount_)throw std::logic_error("Set USB queue before submission");
+        slotCount_=2;
+    }
     UINT capacity() const{return slotCount_;}
     UINT queued(){
         std::lock_guard lock(mutex_);
@@ -281,7 +291,7 @@ public:
     void close() noexcept {
         try {finish();}catch(...){}
         if(session_){
-            for(UINT i=0;i<slotCount_;++i){auto& slot=slots_[i];
+            for(auto& slot:slots_){
                 if(slot.mapped){if(slot.event&&slot.occupied)WaitForSingleObject(slot.event,5000);api_.nvEncUnmapInputResource(session_,slot.mapped);slot.mapped=nullptr;}
                 if(slot.eventRegistered){NV_ENC_EVENT_PARAMS event{};event.version=NV_ENC_EVENT_PARAMS_VER;event.completionEvent=slot.event;api_.nvEncUnregisterAsyncEvent(session_,&event);slot.eventRegistered=false;}
                 if(slot.output){api_.nvEncDestroyBitstreamBuffer(session_,slot.output);slot.output=nullptr;}

@@ -12,12 +12,17 @@ namespace addi {
 struct DeliveryWindow {
     unsigned sent=0,fresh=0,encoderFrames=0,retries=0;
     std::uint64_t encodeUs=0,sendUs=0,copyUs=0,peakEncodeUs=0,peakSendUs=0,peakCopyUs=0,captureAgeUs=0;
+    std::uint64_t submitUs=0,outputQueueUs=0,peakOutputQueueUs=0,completionWaitUs=0,bytes=0,peakBytes=0;
     bool idle=false;
 
-    void record(bool captured,std::uint64_t encode,std::uint64_t send,std::uint64_t copy){
+    void record(bool captured,std::uint64_t encode,std::uint64_t send,std::uint64_t copy,
+                std::uint64_t size,std::uint64_t submit,std::uint64_t outputQueue,std::uint64_t completionWait){
         ++sent;
         if(captured)++fresh;
         encodeUs+=encode;sendUs+=send;copyUs+=copy;
+        bytes+=size;submitUs+=submit;outputQueueUs+=outputQueue;completionWaitUs+=completionWait;
+        peakBytes=std::max(peakBytes,size);
+        peakOutputQueueUs=std::max(peakOutputQueueUs,outputQueue);
         peakCopyUs=std::max(peakCopyUs,copy);
         peakEncodeUs=std::max(peakEncodeUs,encode);
         peakSendUs=std::max(peakSendUs,send);
@@ -59,6 +64,10 @@ inline std::string_view diagnose(const DeliveryWindow& host,const WifiFeedback& 
     // hardware encoder sees the frame. Arrival lag alone cannot rule it out.
     if(sent<fps*900 && host.copyUs/host.sent>period && host.peakSendUs<=period*2)
         return "copy";
+    // A stream of slightly slow writes can fill the output queue without a
+    // single large send spike. The resulting encode total includes that wait.
+    if(host.sendUs/host.sent>=period && host.outputQueueUs/host.sent>=period)
+        return blocked ? "decoding" : "transport";
     const bool wire=host.peakSendUs>period*2 ||
         (!blocked && android.arrivalDelayMs*1000>period*2 && android.maxGapUs>period*2);
     if(wire)return "transport";

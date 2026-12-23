@@ -7,7 +7,7 @@ public final class PresentationClock {
     public volatile long leadNs;
     private static final long STARTUP_NS = 150_000_000L;
     private final boolean adaptive, usbAccessory;
-    private final long minLeadNs, maxLeadNs, balancedNs, pipelineNs;
+    private final long minLeadNs, maxLeadNs, balancedNs, pipelineNs, jitterNs;
     private long goalNs, previousSlot = -1, tightSlot = -1;
     private int stableFrames, earlyFrames;
     private long firstOutputNs = Long.MIN_VALUE;
@@ -35,12 +35,16 @@ public final class PresentationClock {
         this.usbAccessory = usbAccessory;
         periodNs = 1_000_000_000L / fps;
         pipelineNs = (fps >= 120 ? 3 : 2) * periodNs;
-        long balanced = pipelineNs;
-        if (usbAccessory && fps == 60) balanced = 27_000_000L;
+        // At low USB rates reuse the 60 FPS jitter budget. A slower source
+        // does not need another full frame of wait after decoder output.
+        // Keep PTS, codec depth and discontinuities on the real frame grid.
+        boolean lowRateUsb = usbAccessory && fps <= 60;
+        jitterNs = lowRateUsb ? 1_000_000_000L / 60 : periodNs;
+        long balanced = lowRateUsb ? 27_000_000L : pipelineNs;
         if (usbAccessory && fps == 120) balanced = 20_833_000L;
         balancedNs = balanced;
-        minLeadNs = usbAccessory && preset == 3 && fps == 60 ? 19_000_000L : balanced - periodNs / 3;
-        maxLeadNs = balanced + periodNs;
+        minLeadNs = lowRateUsb && preset == 3 ? 19_000_000L : balanced - jitterNs / 3;
+        maxLeadNs = balanced + jitterNs;
         adaptive = preset == 3;
         switch (preset) {
             case 0: case 3: leadNs = balanced; break;
@@ -91,18 +95,18 @@ public final class PresentationClock {
             goalNs = leadNs;
             return 0;
         }
-        if (slack < periodNs / 2) {
+        if (slack < jitterNs / 2) {
             stableFrames = 0;
             goalNs = Math.max(goalNs, leadNs);
             // USB bursts can be several frames apart. Other transports still
             // require consecutive tight deadlines, as in Adaptive v1.
             long window = usbAccessory ? 250_000_000L : periodNs;
             if (slack < 1_000_000L || (tightSlot >= 0 && (slot - tightSlot) * periodNs <= window)) {
-                goalNs = Math.min(maxLeadNs, leadNs + periodNs / 2);
+                goalNs = Math.min(maxLeadNs, leadNs + jitterNs / 2);
                 tightSlot = -1;
             } else tightSlot = slot;
         } else {
-            if (slack < periodNs || goalNs > leadNs) {
+            if (slack < jitterNs || goalNs > leadNs) {
                 stableFrames = 0;
                 goalNs = Math.max(goalNs, leadNs);
             } else if (++stableFrames * periodNs >= 2_000_000_000L) {
@@ -117,7 +121,7 @@ public final class PresentationClock {
         // Shift the phase gradually. Moving the budget alone would leave the
         // scheduled timestamps unchanged. Never shorten into a late deadline.
         long reduction = usbAccessory && leadNs > balancedNs ? periodNs / 32 : periodNs / 64;
-        long increase = usbAccessory ? periodNs / 16 : periodNs / 32;
+        long increase = usbAccessory ? jitterNs / 16 : periodNs / 32;
         long delta = Math.max(-reduction, Math.min(increase, goalNs - leadNs));
         leadNs += delta;
         // A slow startup or a recovered stall can leave the entire grid behind

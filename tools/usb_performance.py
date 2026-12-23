@@ -157,7 +157,8 @@ def summarize(rows):
         summary["min_rendered_millifps"] = min(rendered)
     for key in ("rendered_millifps", "sent_millifps", "fresh_millifps", "repeated_millifps", "encode_us", "send_us",
                 "decode_to_render_us", "render_roundtrip_us", "lead_us", "battery_ua",
-                "copy_us", "recent_capture_fps", "recent_fps", "repeated_fps", "encode_ms", "copy_ms", "send_ms"):
+                "copy_us", "submit_us", "output_queue_us", "completion_wait_us", "frame_bytes",
+                "recent_capture_fps", "recent_fps", "repeated_fps", "recent_mbps", "encode_ms", "copy_ms", "send_ms"):
         values = [r[key] for r in rows if key in r and r[key] != -2147483648
                   and (key not in ("decode_to_render_us", "render_roundtrip_us") or r[key] > 0)]
         if values:
@@ -167,7 +168,7 @@ def summarize(rows):
                 summary["max_" + key] = max(values)
     for key in ("p95_us", "p99_us", "max_gap_us", "arrival_ms", "queue_frames", "queue_age_us",
                 "input_wait_us", "encoder_frames", "capture_age_us", "thermal", "peak_encode_us", "peak_send_us",
-                "peak_copy_us"):
+                "peak_copy_us", "peak_output_queue_us", "peak_frame_bytes"):
         values = [r[key] for r in rows if key in r and r[key] >= 0
                   and (key not in ("p95_us", "p99_us", "max_gap_us") or r[key] > 0)]
         if values:
@@ -230,7 +231,8 @@ def compare(current, baseline):
     for phase in ("startup", "after_startup"):
         delta = {}
         for key in ("max_p99_us", "max_render_roundtrip_us", "median_render_roundtrip_us",
-                    "median_rendered_millifps", "median_decode_to_render_us"):
+                    "median_rendered_millifps", "median_decode_to_render_us", "median_encode_us",
+                    "median_output_queue_us", "median_completion_wait_us", "median_send_us"):
             values = [r[phase][key] for r in matches if key in r[phase]]
             if values and key in current[phase]:
                 delta[key] = current[phase][key] - median(values)
@@ -266,6 +268,8 @@ def run_trials(args):
                    "--token", secrets.token_hex(16), "--test-pattern", "--seconds", str(args.seconds),
                    "--resolution", args.resolution, "--fps", str(args.fps),
                    "--encoder", args.encoder, "--latency", args.latency]
+        if args.target_mbps is not None:
+            command.extend(["--streaming-quality", "custom", "--target-mbps", str(args.target_mbps)])
         print(f"Trial {index}/{args.repeat} recording {log}", flush=True)
         with log.open("xb") as stream:
             try:
@@ -288,6 +292,7 @@ def run_trials(args):
         mode = sessions[0]["settings"]
         divisor = 2 if args.resolution == "half" else 1
         if (mode["fps"] != args.fps or mode["latency"] != PRESETS.index(args.latency)
+                or (args.target_mbps is not None and mode.get("bitrate_mbps") != args.target_mbps)
                 or any(mode[k] != (mode["native_" + k] // divisor & ~1) for k in ("width", "height"))):
             raise ValueError(f"Receiver did not use requested settings. Check local overrides and {log}")
         logs.append(log)
@@ -305,7 +310,9 @@ def main():
     run.add_argument("--seconds", type=int, default=20, help="Total host lifetime including connection setup")
     run.add_argument("--repeat", type=int, default=1)
     run.add_argument("--resolution", choices=("native", "half"), default="native")
-    run.add_argument("--fps", type=int, choices=(60, 90, 120), default=60)
+    run.add_argument("--fps", type=int, choices=(30, 40, 45, 60, 72, 90, 120, 144, 165), default=60)
+    run.add_argument("--target-mbps", type=int, choices=range(3, 121), metavar="3..120",
+                     help="Fix the Custom bitrate target across trials")
     run.add_argument("--encoder", choices=("auto", "nvenc-p1", "nvenc-p3", "intel", "amd"), default="nvenc-p3")
     run.add_argument("--latency", choices=PRESETS, default="adaptive")
     saved = commands.add_parser("report", help="Analyze existing Windows logs without a device")

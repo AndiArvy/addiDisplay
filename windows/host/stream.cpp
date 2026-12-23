@@ -368,7 +368,7 @@ int main(int argc,char** argv){
                 const bool scaled=requested.divisor>4;
                 if(!pattern)addi::configureDriver(scaled?width:requested.nativeWidth,scaled?height:requested.nativeHeight);
                 const auto targetMbps=sessionSettings.streamingTarget(sessionQuality,width,height,fps,display.manual);
-                addi::StreamEncoder encoder(width,height,fps,targetMbps*1000000u,controlledTcp,preferredEncoder);
+                addi::StreamEncoder encoder(width,height,fps,targetMbps*1000000u,controlledTcp,preferredEncoder,directUsb);
                 auto& device=encoder.device;
                 auto& context=encoder.context;
                 DetachOnExit detach;std::unique_ptr<MonitorCapture> capture;
@@ -475,7 +475,9 @@ int main(int argc,char** argv){
                         std::lock_guard lock(stats->windowMutex);
                         stats->window.record(output.fresh,static_cast<UINT64>(output.latencyMs*1000),
                             std::chrono::duration_cast<std::chrono::microseconds>(sendTime).count(),
-                            static_cast<UINT64>(output.timings.copyMs*1000));
+                            static_cast<UINT64>(output.timings.copyMs*1000),output.bytes.size(),
+                            static_cast<UINT64>(output.submitMs*1000),static_cast<UINT64>(output.timings.outputQueueMs*1000),
+                            static_cast<UINT64>(output.timings.waitMs*1000));
                     }
                     ++stats->frames;stats->bytes+=output.bytes.size();if(output.fresh)++stats->captured;
                     if(output.keyframe)++stats->keyframes;
@@ -608,6 +610,13 @@ int main(int argc,char** argv){
                                     <<" host_drops="<<rejected<<" android_drops="<<drops<<" encoder_frames="<<w.encoderFrames
                                     <<" capture_age_us="<<w.captureAgeUs<<" capture_retries="<<w.retries
                                     <<" thermal="<<feedback->thermal<<" battery_ua="<<feedback->batteryUa;
+                                if(w.sent){
+                                    line<<" frame_bytes="<<w.bytes/w.sent<<" peak_frame_bytes="<<w.peakBytes;
+                                    if(encoder.backend=="NVENC")
+                                        line<<" submit_us="<<w.submitUs/w.sent<<" output_queue_us="<<w.outputQueueUs/w.sent
+                                            <<" peak_output_queue_us="<<w.peakOutputQueueUs
+                                            <<" completion_wait_us="<<w.completionWaitUs/w.sent;
+                                }
                             }
                             std::cout<<line.str()<<std::endl;
                         }

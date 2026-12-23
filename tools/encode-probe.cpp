@@ -1,12 +1,15 @@
 // Headless throughput/phase measurements using generated GPU input, no capture or USB.
 #include "../windows/host/encoder.hpp"
 #include "../windows/common/quality.hpp"
+#include "../windows/common/frame_timeline.hpp"
+#include "../windows/host/pacing.hpp"
 #include "../windows/common/latest_frame.hpp"
 #include <dxgi1_2.h>
 #include <fstream>
 #include <iostream>
 #include <iomanip>
 #include <memory>
+#include <optional>
 #include <semaphore>
 using Microsoft::WRL::ComPtr;
 
@@ -75,7 +78,8 @@ static void overloadCheck(addi::Encoder& encoder,ID3D11Device& device,ID3D11Devi
 }
 int main(int argc,char** argv){
     try {
-        std::string overloadPath;bool replace=false;
+        std::string overloadPath;bool replace=false,usbQueue=false;
+        std::optional<UINT> sendDelayUs;
         UINT width=3200,height=2136,count=360,fps=120,gopSeconds=0;bool asynchronous=false,pipeline=false,fast=false,singlePass=false,detail=false;std::string quality="balanced";
         for(int i=1;i<argc;++i){std::string arg=argv[i];
             if(arg=="--width"&&i+1<argc)width=std::stoul(argv[++i]);
@@ -86,17 +90,22 @@ int main(int argc,char** argv){
             else if(arg=="--detail")detail=true;
             else if(arg=="--async")asynchronous=true;
             else if(arg=="--pipeline"){pipeline=true;asynchronous=true;}
+            else if(arg=="--usb-queue")usbQueue=true;
+            else if(arg=="--send-delay-us"&&i+1<argc)sendDelayUs=std::stoul(argv[++i]);
             else if((arg=="--overload"||arg=="--overload-replace")&&i+1<argc){
                 overloadPath=argv[++i];replace=arg=="--overload-replace";asynchronous=true;
             }
             else if(arg=="--fast")fast=true;
             else if(arg=="--single-pass")singlePass=true;
             else if(arg=="--quality"&&i+1<argc)quality=argv[++i];
-            else throw std::runtime_error("Usage: addi-encode-probe [--width N] [--height N] [--frames N] [--fps 60|90|120] [--quality wireless|balanced|high|maximum] [--async | --pipeline | --overload file.hevc | --overload-replace file.hevc] [--fast | --single-pass] [--detail] [--gop-seconds 0|2]");
+            else throw std::runtime_error("Usage: addi-encode-probe [--width N] [--height N] [--frames N] [--fps 30|40|45|60|72|90|120|144|165] [--quality wireless|balanced|high|maximum] [--async | --pipeline | --overload file.hevc | --overload-replace file.hevc] [--usb-queue] [--send-delay-us 0..100000] [--fast | --single-pass] [--detail] [--gop-seconds 0|2]");
         }
         if(width<256||width>8192||height<256||height>8192||(width&1)||(height&1)||count<120||count>36000)
             throw std::runtime_error("Invalid benchmark dimensions or frame count");
-        if((fps!=60&&fps!=90&&fps!=120)||(gopSeconds!=0&&gopSeconds!=2))throw std::runtime_error("Invalid benchmark FPS or GOP (0=infinite, 2=legacy)");
+        if(!addi::validRate(fps)||(gopSeconds!=0&&gopSeconds!=2))throw std::runtime_error("Invalid benchmark FPS or GOP (0=infinite, 2=legacy)");
+        if(usbQueue && !pipeline && overloadPath.empty())throw std::runtime_error("USB queue requires pipeline or overload mode");
+        if(sendDelayUs && (!pipeline || !overloadPath.empty() || *sendDelayUs>100000))
+            throw std::runtime_error("Sender simulation requires --pipeline and a delay of 0..100000 us");
         if((detail||gopSeconds)&&!pipeline)throw std::runtime_error("Detail and GOP comparisons require --pipeline");
         ComPtr<IDXGIFactory1> factory;if(FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))))throw std::runtime_error("DXGI factory failed");
         ComPtr<IDXGIAdapter1> gpu;
@@ -107,6 +116,7 @@ int main(int argc,char** argv){
         if(FAILED(D3D11CreateDevice(gpu.Get(),D3D_DRIVER_TYPE_UNKNOWN,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,nullptr,0,D3D11_SDK_VERSION,&device,nullptr,&context)))
             throw std::runtime_error("D3D device failed");
         addi::Encoder encoder(device.Get(),width,height,fps,asynchronous,fast,singlePass,addi::qualityBitrate(quality,width),gopSeconds?gopSeconds*fps:NVENC_INFINITE_GOPLENGTH);
+        if(usbQueue)encoder.limitUsbQueue();
         if(!overloadPath.empty()){
             overloadCheck(encoder,*device.Get(),*context.Get(),fps,overloadPath,replace);
             return 0;
@@ -125,16 +135,33 @@ int main(int argc,char** argv){
             if(FAILED(device->CreateTexture2D(&desc,&data,&background))||FAILED(context.As(&drawing)))throw std::runtime_error("Generated detail setup failed");
         }
         using Clock=std::chrono::steady_clock;auto start=Clock::now();addi::Encoder::Timings total;UINT64 bytes=0;
-        struct Results {UINT completed=0,keyframes=0,interframes=0;double keyQp=0,interQp=0,latencyMs=0;Clock::time_point start;addi::Encoder::Timings total;UINT64 bytes=0;};
+        struct Results {UINT completed=0,keyframes=0,interframes=0;double keyQp=0,interQp=0,latencyMs=0;Clock::time_point start,end;addi::Encoder::Timings total;UINT64 bytes=0;};
         auto results=std::make_shared<Results>();
-        if(pipeline)encoder.startOutput([results](addi::Encoder::Output&& out){
-            UINT index=results->completed++;if(index==60)results->start=Clock::now();
+        auto sender=sendDelayUs ? std::make_shared<FramePacer>() : nullptr;
+        if(pipeline)encoder.startOutput([results,sender,sendDelayUs](addi::Encoder::Output&& out){
+            UINT index=results->completed++;
             if(out.keyframe){++results->keyframes;results->keyQp+=out.averageQp;}
             else{++results->interframes;results->interQp+=out.averageQp;}
             if(index>=60){auto t=out.timings;auto& sum=results->total;sum.copyMs+=t.copyMs;sum.mapMs+=t.mapMs;sum.submitMs+=t.submitMs;
-                sum.waitMs+=t.waitMs;sum.lockMs+=t.lockMs;sum.readMs+=t.readMs;sum.unmapMs+=t.unmapMs;results->bytes+=out.bytes.size();results->latencyMs+=out.latencyMs;}
+                sum.outputQueueMs+=t.outputQueueMs;sum.waitMs+=t.waitMs;sum.lockMs+=t.lockMs;sum.readMs+=t.readMs;sum.unmapMs+=t.unmapMs;results->bytes+=out.bytes.size();results->latencyMs+=out.latencyMs;}
+            if(sender)sender->waitUntil(Clock::now()+std::chrono::microseconds(*sendDelayUs));
+            // Time complete output intervals and exclude the final EOS flush.
+            results->end=Clock::now();
+            if(index==59)results->start=results->end;
         });
-        for(UINT i=0;i<count+60;++i){
+        // With a simulated sender, use the live slot grid and reject raw
+        // submissions under pressure. Still measure exactly count outputs.
+        std::optional<FramePacer> pacer;
+        if(sendDelayUs)pacer.emplace();
+        addi::FrameTimeline timeline(fps);
+        auto origin=Clock::now();
+        UINT rejected=0;
+        for(UINT i=0;i<count+60;){
+            UINT64 pts=UINT64(i)*1000000/fps;
+            if(pacer){
+                pacer->waitUntil(origin+std::chrono::nanoseconds(timeline.deadlineNs()));
+                pts=timeline.take(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-origin).count());
+            }
             if(i==60)start=Clock::now();
             float color[]={0.03f+float(i%120)/600,0.08f,0.12f,1};context->ClearRenderTargetView(target.Get(),color);
             if(detail){
@@ -143,18 +170,27 @@ int main(int argc,char** argv){
                 drawing->ClearView(target.Get(),color,&rect,1);
             }
             if(pipeline){
-                if(!encoder.waitForSpace(std::chrono::seconds(5))||!encoder.submit(nullptr,UINT64(i)*1000000/fps,i==0,true))throw std::runtime_error("Encoder pipeline stalled");
+                if(!pacer&&!encoder.waitForSpace(std::chrono::seconds(5)))throw std::runtime_error("Encoder pipeline stalled");
+                if(!encoder.submit(nullptr,pts,i==0,true)){
+                    if(!pacer)throw std::runtime_error("Encoder rejected a free slot");
+                    ++rejected;
+                    continue;
+                }
+                ++i;
                 continue;
             }
-            auto data=encoder.encode(nullptr,UINT64(i)*1000000/fps,i==0);
+            auto data=encoder.encode(nullptr,pts,i==0);
             if(i>=60){auto t=encoder.timings;total.copyMs+=t.copyMs;total.mapMs+=t.mapMs;total.submitMs+=t.submitMs;total.waitMs+=t.waitMs;total.lockMs+=t.lockMs;total.readMs+=t.readMs;total.unmapMs+=t.unmapMs;bytes+=data.size();}
+            ++i;
         }
         if(pipeline){encoder.finish();if(results->completed!=count+60)throw std::runtime_error("Missing encoder outputs");start=results->start;total=results->total;bytes=results->bytes;}
-        double elapsed=std::chrono::duration<double>(Clock::now()-start).count();
+        double elapsed=std::chrono::duration<double>((pipeline?results->end:Clock::now())-start).count();
         std::cout<<std::fixed<<std::setprecision(4)<<"{\"async\":"<<(asynchronous?"true":"false")<<",\"pipeline\":"<<(pipeline?"true":"false")<<",\"fastPreset\":"<<(fast?"true":"false")<<",\"multiPass\":"<<encoder.multiPass()<<",\"width\":"<<width<<",\"height\":"<<height<<",\"frames\":"<<count
             <<",\"quality\":\""<<quality<<"\",\"bitrateMbps\":"<<encoder.bitrate()/1000000
             <<",\"targetFps\":"<<fps<<",\"gopSeconds\":"<<gopSeconds<<",\"generatedDetail\":"<<(detail?"true":"false");
-        if(pipeline)std::cout<<",\"keyframesIncludingWarmup\":"<<results->keyframes<<",\"meanKeyframeQp\":"<<results->keyQp/std::max(1u,results->keyframes)
+        if(sendDelayUs)std::cout<<",\"sendDelayUs\":"<<*sendDelayUs<<",\"rejectedIncludingWarmup\":"<<rejected;
+        if(pipeline)std::cout<<",\"slots\":"<<encoder.capacity()<<",\"outputQueueMs\":"<<total.outputQueueMs/count
+            <<",\"keyframesIncludingWarmup\":"<<results->keyframes<<",\"meanKeyframeQp\":"<<results->keyQp/std::max(1u,results->keyframes)
             <<",\"meanInterQp\":"<<results->interQp/std::max(1u,results->interframes)<<",\"meanPipelineLatencyMs\":"<<results->latencyMs/count;
         std::cout<<",\"elapsedSeconds\":"<<elapsed<<",\"fps\":"<<count/elapsed<<",\"copyMs\":"<<total.copyMs/count
             <<",\"mapMs\":"<<total.mapMs/count<<",\"submitMs\":"<<total.submitMs/count<<",\"waitMs\":"<<total.waitMs/count<<",\"lockMs\":"<<total.lockMs/count

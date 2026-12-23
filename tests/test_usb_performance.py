@@ -157,6 +157,35 @@ USB Android HELLO: after_ready_ms=17000
         self.assertEqual(trial["startup"]["median_send_us"], 1550)
         self.assertEqual(trial["host_intervals"]["median_copy_ms"], 14.76)
 
+    def test_nvenc_queue_and_frame_sizes(self):
+        trace = HEADER + sample(detail="submit_us=400 output_queue_us=12200 peak_output_queue_us=15000 "
+                                      "completion_wait_us=20 frame_bytes=76000 peak_frame_bytes=90000")
+        trace += sample(detail="submit_us=600 output_queue_us=800 peak_output_queue_us=2500 "
+                               "completion_wait_us=2000 frame_bytes=80000 peak_frame_bytes=110000")
+        trace += "frames=198 recent_mbps=37.44\n"
+        trial, = usb.report([self.log(trace)])["trials"]
+        startup = trial["startup"]
+        self.assertEqual(startup["median_submit_us"], 500)
+        self.assertEqual(startup["median_output_queue_us"], 6500)
+        self.assertEqual(startup["peak_output_queue_us"], 15000)
+        self.assertEqual(startup["median_completion_wait_us"], 1010)
+        self.assertEqual(startup["median_frame_bytes"], 78000)
+        self.assertEqual(startup["peak_frame_bytes"], 110000)
+        self.assertEqual(trial["host_intervals"]["median_recent_mbps"], 37.44)
+
+    @patch.object(usb.subprocess, "check_output", return_value=b'[{"Path":"usb"}]')
+    @patch.object(usb.subprocess, "run")
+    def test_fixed_target_verified_against_encoder(self, launch, inventory):
+        def run(command, **args):
+            self.assertEqual(command[-4:], ["--streaming-quality", "custom", "--target-mbps", "78"])
+            args["stdout"].write(synthetic().replace("@ 60", "@ 144").encode())
+            return subprocess.CompletedProcess(command, 0)
+        launch.side_effect = run
+        args = SimpleNamespace(host="mock", seconds=20, out=self.root, repeat=1, resolution="native", fps=144,
+                               encoder="nvenc-p3", latency="adaptive", target_mbps=78)
+        with self.assertRaisesRegex(ValueError, "requested settings"):
+            usb.run_trials(args)
+
     @patch.object(usb.subprocess, "check_output", return_value=b'[{"Path":"usb"}]')
     @patch.object(usb.subprocess, "run")
     def test_access_denied_explains_next_step(self, launch, inventory):
@@ -165,7 +194,7 @@ USB Android HELLO: after_ready_ms=17000
             return subprocess.CompletedProcess(command, 1)
         launch.side_effect = denied
         args = SimpleNamespace(host="mock", seconds=20, out=self.root, repeat=1, resolution="native", fps=60,
-                               encoder="nvenc-p3", latency="adaptive")
+                               encoder="nvenc-p3", latency="adaptive", target_mbps=None)
         with self.assertRaisesRegex(ValueError, "Windows denied USB access"):
             usb.run_trials(args)
 
@@ -216,7 +245,7 @@ USB Android HELLO: after_ready_ms=17000
         accessory = {"Path": "accessory", "Accessory": True, "Name": "Android"}
         inventory.side_effect = [json.dumps([bootstrap]), json.dumps([accessory]), json.dumps([bootstrap, accessory])]
         args = SimpleNamespace(host="mock", seconds=20, out=self.root, repeat=2, resolution="native", fps=60,
-                               encoder="nvenc-p3", latency="adaptive")
+                               encoder="nvenc-p3", latency="adaptive", target_mbps=None)
         logs = usb.run_trials(args)
         self.assertEqual(len(logs), 2)
         commands = [request.args[0] for request in launch.call_args_list]
