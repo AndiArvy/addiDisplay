@@ -30,9 +30,11 @@
 
 ## Downloads
 
-**[addiDisplay 0.8.0](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.8.0) · Android build 22**
+**[addiDisplay 0.8.1](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.8.1) · Android build 23**
 
-[Windows Setup](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.0/addiDisplay-v0.8.0-win-x64-Setup.exe) · [Windows Portable](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.0/addiDisplay-v0.8.0-win-x64-Portable.zip) · [Android APK](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.0/addiDisplay-v0.8.0-android.apk) · [SHA-256 checksums](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.0/SHA256SUMS.txt)
+[Windows Setup](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Setup.exe) · [Windows Portable](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Portable.zip) · [Android APK](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-android.apk) · [SHA-256 checksums](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/SHA256SUMS.txt)
+
+**Upgrading from 0.8.0?** Quit the Windows tray app and update both devices. Install the APK over the previous release, then run Setup or extract Portable into a new folder. Check the display driver in **Settings** before choosing a new refresh rate. If a new mode fails to connect, select **Try Native at 60 FPS** on the Dashboard. This retry leaves your saved Windows profile unchanged.
 
 Both Windows packages include the Android APK. Review the [development driver requirements](#requirements) before installing. If you used a preview, read the [Android upgrade instructions](#install-on-android) first. For a local Linux build, see [addiDisplay on Linux](linux/README.md).
 
@@ -59,8 +61,8 @@ Start with Windows, copy the APK to Android, then set up the drivers. **Copy the
 
 Install both runtimes and quit any running copy of addiDisplay from the tray. Choose one package.
 
-- **Setup** — Run `addiDisplay-v0.8.0-win-x64-Setup.exe`. Leave **Open Settings to check compatibility and set up drivers** selected. Click **Install**. The app opens **Settings** with auto-connect paused.
-- **Portable** — Extract `addiDisplay-v0.8.0-win-x64-Portable.zip` to a writable folder and open `addiDisplay.exe`. A fresh copy checks compatibility automatically. Open **Settings** from the sidebar.
+- **Setup** — Run `addiDisplay-v0.8.1-win-x64-Setup.exe`. Leave **Open Settings to check compatibility and set up drivers** selected. Click **Install**. The app opens **Settings** with auto-connect paused.
+- **Portable** — Extract `addiDisplay-v0.8.1-win-x64-Portable.zip` to a writable folder and open `addiDisplay.exe`. A fresh copy checks compatibility automatically. Open **Settings** from the sidebar.
 
 Both packages include the same Android app and require the same Windows drivers. Setup installs the app for the current user. Driver installation is a separate step.
 
@@ -72,7 +74,7 @@ Both packages include the same Android app and require the same Windows drivers.
 
 > **Moving from a preview or debug APK?** Android blocks updates signed with a different key. Record your preferences before removing the old receiver. **Uninstalling deletes its local settings and saved Wi-Fi pairings.** Install the new APK and pair again if you use Wi-Fi. Updates signed with the same release key can install in place.
 
-1. On Windows, choose **Settings → Install on Android → Show Android APK**. Copy `addiDisplay.apk` to the Android **Downloads** folder. The standalone `addiDisplay-v0.8.0-android.apk` is identical.
+1. On Windows, choose **Settings → Install on Android → Show Android APK**. Copy `addiDisplay.apk` to the Android **Downloads** folder. The standalone `addiDisplay-v0.8.1-android.apk` is identical.
 2. On Android, open the APK in your file manager. If prompted, allow that app to install the APK, then tap **Install**.
 3. Open addiDisplay and select **USB**. If you copied the file by cable, unplug it for now.
 
@@ -176,7 +178,7 @@ For a recommendation, set **Settings → Display → Latency preset → Follow P
 
 ### Choose streaming quality on Windows
 
-Leave **Streaming Quality** on **Auto** to match the video bitrate to the resolution and frame rate. New Wi-Fi profiles also adjust bitrate as the connection changes. Saved profiles keep their previous settings.
+Leave **Streaming Quality** on **Auto** to match the video bitrate to the resolution and frame rate. During motion, USB Auto reduces the target after sustained output congestion and raises it gradually when delivery stays healthy. The encoder must support bitrate changes. The USB link speed describes the negotiated connection. Check **Video throughput** to see the actual stream rate. New Wi-Fi profiles also adjust bitrate as the connection changes. Saved profiles keep their previous settings.
 
 If the connection struggles during motion, try **Low Bandwidth**. To set a ceiling for the presets, open **Advanced display settings → Limit bitrate** and choose a value. Turning it off restores the full preset range. **Custom** uses its own target instead. The app supports targets from 3 to 120 Mbps. **Video throughput** shows actual usage, which can fall on a still desktop or briefly exceed the target.
 

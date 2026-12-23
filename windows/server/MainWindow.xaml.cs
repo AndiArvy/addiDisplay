@@ -43,8 +43,8 @@ public partial class MainWindow : Window
 {
     private static readonly string[] Methods = ["usb", "adb", "wifi"];
     private const int MinimumAndroidVersionCode = 9;
-    internal const int BundledAndroidVersionCode = 22;
-    internal const string BundledAndroidVersion = "0.8.0";
+    internal const int BundledAndroidVersionCode = 23;
+    internal const string BundledAndroidVersion = "0.8.1";
     private static readonly int[] FrameRates = ModeChoice.Rates;
     private int[] availableRates = FrameRates;
     private static readonly ModeChoice[] AutoModes = ModeChoice.ForSize(0,0).ToArray();
@@ -482,7 +482,7 @@ public partial class MainWindow : Window
         await RunConnectionAsync();
     }
 
-    private async Task RunConnectionAsync(bool replace = false, bool devicesScanned = false)
+    private async Task RunConnectionAsync(bool replace = false, bool devicesScanned = false, bool compatibility = false)
     {
         if (busy || closeRequested) return;
         connectionRevision++;
@@ -515,7 +515,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            await StartHostAsync(SelectedDevice);
+            await StartHostAsync(SelectedDevice, compatibility);
         }
         catch (Exception error)
         {
@@ -561,10 +561,13 @@ public partial class MainWindow : Window
         UpdateButtons();
     }
 
-    private async Task StartHostAsync(AndroidDevice? device)
+    private async Task StartHostAsync(AndroidDevice? device, bool compatibility = false)
     {
         string hostPath = HostExecutable();
         var config = trial?.Mode ?? Preferences();
+        compatibilitySession = compatibility && trial == null;
+        if (compatibilitySession) config = CompatibilityMode(config);
+        usbLink = null;
         rendered = false;
         firstFrameDeadline = 0;
         waitingForUsbHello = false;
@@ -619,6 +622,7 @@ public partial class MainWindow : Window
                 "--saved-manual", quality.Manual.ToString()]);
             if (!IsUsb) args.AddRange(["--resolution", mode.Key, "--fps", fps.ToString()]);
         }
+        if (compatibilitySession) args.Add("--temporary-mode");
         if (eco) args.Add("--eco");
         if (trial != null) args.Add("--test-pattern");
         if (IsUsb) args.AddRange(["--usb", "--usb-path", device!.Serial, "--resolution", mode.Key, "--fps", fps.ToString(), "--usb-auto"]);
@@ -688,7 +692,7 @@ public partial class MainWindow : Window
             await Adb(serial, ["shell", "input", "keyevent", "KEYCODE_WAKEUP"]);
             await Adb(serial, ["shell", "am", "start", "-n", "dev.addidisplay/.MainActivity",
                 "--es", "token", token, "--es", "resolution", mode.Key, "--ei", "fps", fps.ToString(),
-                "--ez", "temporaryMode", trial != null ? "true" : "false"]);
+                "--ez", "temporaryMode", trial != null || compatibilitySession ? "true" : "false"]);
             if (connectionState == ConnectionState.Connecting) Status.Text = "Unlock your Android device to show the display.";
         }
     }
@@ -782,6 +786,8 @@ public partial class MainWindow : Window
             SetConnection(ConnectionState.Connecting);
             Status.Text = "Open addiDisplay on Android and allow the USB accessory prompt if it appears.";
         }
+        if (IsUsb && line.StartsWith("USB link: ")) usbLink = line["USB link: ".Length..];
+        if (IsUsb && line.StartsWith("USB quality: encoder kept")) adaptiveEncoding = false;
         if (line.StartsWith("Encoder: "))
         {
             var encoding = Regex.Match(line, @"quality=(\w+) bitrate_mbps=(\d+)");
@@ -789,7 +795,7 @@ public partial class MainWindow : Window
             {
                 encoderStatus = ReadEncoderStatus(line);
                 SetEncoderFallback("");
-                adaptiveEncoding = IsWifi && activeImageSettings.Adaptive && encoding.Groups[1].Value == "auto";
+                adaptiveEncoding = (IsUsb || (IsWifi && activeImageSettings.Adaptive)) && encoding.Groups[1].Value == "auto";
                 ShowEncodingDetail(int.Parse(encoding.Groups[2].Value, CultureInfo.InvariantCulture));
             }
         }

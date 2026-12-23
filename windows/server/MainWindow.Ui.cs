@@ -24,6 +24,7 @@ public partial class MainWindow {
     private static readonly EncoderOption[] LatencyOptions =
         [new("balanced", "Balanced"), new("fast", "Ultra Low Latency"), new("smooth", "Smooth"), new("adaptive", "Adaptive")];
     private bool adaptiveEncoding;
+    private string? usbLink;
     private StreamQuality activeImageSettings = StreamQuality.Automatic;
     private StreamQuality qualityBase = StreamQuality.Automatic;
     private string activePlacement = "right", activePreset = "Custom";
@@ -129,6 +130,12 @@ public partial class MainWindow {
         bool active = running || connecting || connectionState == ConnectionState.Streaming;
         StartButton.Visibility = (paused || !active || connectionState == ConnectionState.Error) && !setupNeeded
             ? Visibility.Visible : Visibility.Collapsed;
+        bool showUpgrade = (IsUsb || IsWifi) && !setupNeeded && trial == null &&
+            (connecting || connectionState is ConnectionState.Error or ConnectionState.Disconnected ||
+             (IsWifi && connectionState == ConnectionState.Ready)) &&
+            receiverBuild < BundledAndroidVersionCode && NeedsNewReceiver(Preferences());
+        UpgradeHint.Visibility = showUpgrade ? Visibility.Visible : Visibility.Collapsed;
+        CompatibilityButton.IsEnabled = !busy;
         StartButton.IsEnabled = !busy;
         StartButton.Content = connectionState == ConnectionState.Error ? "Retry connection" : "Connect";
         StopButton.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
@@ -305,6 +312,7 @@ public partial class MainWindow {
         {
             QualityHint.Text = quality.Adaptive
                 ? "Matches resolution and frame rate, then adjusts to Wi-Fi conditions."
+                : IsUsb ? "Starts from resolution and frame rate, then adjusts during motion using USB feedback."
                 : "Automatically matches your resolution and frame rate.";
             return;
         }
@@ -375,6 +383,8 @@ public partial class MainWindow {
     private void ShowEncodingDetail(int bitrate)
     {
         string target = adaptiveEncoding ? $"Adaptive Wi-Fi · {bitrate} Mbps target" : $"{bitrate} Mbps target";
+        if (IsUsb && usbLink != null)
+            target = $"USB {usbLink} \u00b7 {(adaptiveEncoding ? "Auto \u00b7 " : "")}{bitrate} Mbps target";
         LiveEncoder.Visibility = Visibility.Visible;
         EncodingDetail.Text = encoderStatus is null
             ? target

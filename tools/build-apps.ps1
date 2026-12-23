@@ -66,7 +66,7 @@ $linux=Join-Path $destination 'linux'
 New-Item -ItemType Directory -Force $linux | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'linux\README.md') -Destination $linux
 $windowsVersion=([xml](Get-Content -LiteralPath (Join-Path $root 'windows\server\AddiDisplay.Server.csproj') -Raw)).Project.PropertyGroup.Version
-$manifest=@{version=$windowsVersion;androidVersion=$androidVersion;androidVersionCode=$androidCode;usbDriverVersion='0.3.3';touchDriverVersion='0.1.1';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
+$manifest=@{version=$windowsVersion;androidVersion=$androidVersion;androidVersionCode=$androidCode;displayDriverVersion='0.2.1.0';usbDriverVersion='0.3.3';touchDriverVersion='0.1.1';built=(Get-Date).ToString('o');files=@(Get-ChildItem $destination -File -Recurse | Where-Object {$_.Name -ne 'manifest.json'} | ForEach-Object {@{path=$_.FullName.Substring($destination.Length+1);sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}})}
 if ($SourceRevision) { $manifest.sourceRevision = $SourceRevision }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $destination 'manifest.json')
 $archive=if($ArchivePath){[System.IO.Path]::GetFullPath($ArchivePath)}else{Join-Path $root "out\app\addiDisplay-$($manifest.version)-win-x64.zip"}

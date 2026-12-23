@@ -1,5 +1,5 @@
 param([switch]$SkipNativeBuild, [switch]$SkipAndroidBuild, [switch]$ReuseDriverPackages,
-      [ValidatePattern('^[0-9a-f]{40}$')][string]$SourceRevision,[switch]$Stable)
+      [ValidatePattern('^[0-9a-f]{40}$')][string]$SourceRevision,[switch]$Stable, [string]$PreviousPortable)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 if ($Stable -and !$SourceRevision) { throw 'Supply the tested source revision for a stable build' }
@@ -12,7 +12,9 @@ New-Item -ItemType Directory -Path $release -Force | Out-Null
 $zip = Join-Path $release "$base-win-x64-Portable.zip"
 $setup = Join-Path $release "$base-win-x64-Setup.exe"
 $apk = Join-Path $release "$base-android.apk"
-& "$PSScriptRoot\build-apps.ps1" @PSBoundParameters -DestinationDirectory $folder -ArchivePath $zip
+$buildOptions = @{} + $PSBoundParameters
+$buildOptions.Remove('PreviousPortable')
+& "$PSScriptRoot\build-apps.ps1" @buildOptions -DestinationDirectory $folder -ArchivePath $zip
 Copy-Item -LiteralPath "$folder\addiDisplay.apk" -Destination $apk
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $flags = @('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$setup","/resource:$zip,portable.zip",
@@ -22,10 +24,13 @@ $flags = @('/nologo','/target:winexe','/platform:x64','/optimize+',"/out:$setup"
 if ($LASTEXITCODE) { throw 'Setup compilation failed' }
 if ($Stable) { & "$PSScriptRoot\sign-windows.ps1" -Files $setup }
 $argsTest = @('--self-test')
-$preview = Join-Path $root 'out\app\addiDisplay-0.8.0-preview.4-win-x64.zip'
-if (Test-Path -LiteralPath $preview) {
-    Write-Output 'Testing rollback and upgrade from the local Preview 4 archive'
-    $argsTest += '"' + $preview + '"'
+if ($PreviousPortable) {
+    $previous = (Resolve-Path -LiteralPath $PreviousPortable).Path
+    if ((Get-FileHash -LiteralPath $previous).Hash -ne 'd6d24f24c08b923605dfe4760645244afdbeef7c90f28718ec839246f0c7c1a5') {
+        throw 'Expected the published v0.8.0 portable ZIP'
+    }
+    Write-Output 'Testing rollback and upgrade from v0.8.0 Stable'
+    $argsTest += '"' + $previous + '"'
 }
 $test = Start-Process -FilePath $setup -ArgumentList $argsTest -WindowStyle Hidden -PassThru -Wait -RedirectStandardError "$work\setup-error.log"
 if ($test.ExitCode) { throw "Setup staging, rollback or repair failed. See $work\setup-error.log" }

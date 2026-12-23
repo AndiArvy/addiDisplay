@@ -232,6 +232,35 @@ int main() {
         check(customQuality.targetMbps(1600)==26);
         const addi::StreamQuality minimumQuality{1,120};
         check(minimumQuality.targetMbps(3200)==3 && minimumQuality.targetMbps(1600)==3);
+        {
+            addi::UsbQuality usb(40,41);
+            addi::DeliveryWindow motion{};
+            motion.sent=motion.fresh=60;
+            motion.bytes=4500000;
+            motion.sendUs=800000;
+            addi::WifiFeedback report{};
+            report.windowUs=1000000;
+            report.renderedMilliFps=60000;
+            auto sample=[&](unsigned rate,unsigned drops=0,bool startup=false,unsigned rtt=80000){
+                return usb.update(rate,60,motion,report,1000000,startup,drops,0,rtt);
+            };
+            check(sample(40,2,true)==40 && sample(40,2)==40);
+            motion.idle=true;
+            check(sample(40,2)==40);
+            motion.idle=false;
+            check(sample(40,2)==40 && sample(40,2)==32);
+            check(sample(3,2)==3 && sample(3,2)==3);
+            motion.sendUs=120000;
+            motion.fresh=1;
+            for(int i=0;i<10;++i)check(sample(40)==40);
+            motion.fresh=60;
+            for(int i=0;i<10;++i)check(sample(40,0,false,165000)==40);
+            for(int i=0;i<7;++i)check(sample(40)==40);
+            check(sample(40)==41);
+            for(int i=0;i<10;++i)check(sample(41)==41);
+            usb=addi::UsbQuality(40,120);
+            for(int i=0;i<10;++i)check(sample(48)==48);
+        }
         addi::WifiQuality autoQuality(3200,12);
         check(autoQuality.update(12,60,40000,120,200)==12);
         check(autoQuality.update(12,60,40000,120,200)==9);

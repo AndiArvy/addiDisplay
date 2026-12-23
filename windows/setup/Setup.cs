@@ -15,10 +15,10 @@ using System.Threading;
 using System.Windows.Forms;
 
 // Build with Windows' Framework compiler so setup can explain a missing Desktop Runtime.
-[assembly: AssemblyVersion("0.8.0.0")]
+[assembly: AssemblyVersion("0.8.1.0")]
 internal static class Setup
 {
-    const string Version = "0.8.0";
+    const string Version = "0.8.1";
     const string Marker = ".addiDisplay-install";
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string Registration = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\addiDisplay";
@@ -224,7 +224,7 @@ internal static class Setup
         finally { Registry.CurrentUser.DeleteSubKeyTree(testRoot, false); }
     }
 
-    static void SelfTest(string preview)
+    static void SelfTest(string previousZip)
     {
         string temp = Path.Combine(Path.GetTempPath(), "addiDisplay-test-" + Guid.NewGuid().ToString("N"));
         string target = Path.Combine(temp, "app");
@@ -232,13 +232,13 @@ internal static class Setup
         try
         {
             Replace(target, Verify);
-            if (preview != null)
+            if (previousZip != null)
             {
-                // Preview 4 was portable. Seed a managed test installation with
-                // the previous payload, without running the previous binaries.
+                // Seed a managed installation with the verified stable payload.
+                // Do not run binaries from the previous release.
                 Directory.Delete(target, true);
-                ZipFile.ExtractToDirectory(preview, temp);
-                Directory.Move(Path.Combine(temp, "addiDisplay-0.8.0-preview.4"), target);
+                ZipFile.ExtractToDirectory(previousZip, temp);
+                Directory.Move(Path.Combine(temp, "addiDisplay"), target);
             }
             File.WriteAllText(Path.Combine(target, Marker), "previous");
             var oldController = File.ReadAllBytes(Path.Combine(target, "addiDisplay.dll"));

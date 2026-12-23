@@ -117,6 +117,7 @@ inline std::shared_ptr<addi::usb::Device> connectNativeUsb(std::wstring& selecte
             auto path=*chosen;auto device=std::make_shared<addi::usb::Device>(path,&stopping);
             if(addi::usb::accessoryPath(path)){
                 device->configurePipes();
+                selected=path;
                 std::cout<<"USB accessory ready: existing interface"<<std::endl;
                 return device;
             }
@@ -148,7 +149,7 @@ inline std::shared_ptr<addi::usb::Device> connectNativeUsb(std::wstring& selecte
                     auto result=std::make_shared<addi::usb::Device>(accessories.front(),&stopping);
                     result->configurePipes();
                     std::cout<<"USB accessory ready: switched interface"<<std::endl;
-                    if(automatic)selected=accessories.front();
+                    selected=accessories.front();
                     return result;
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(200));

@@ -4,6 +4,7 @@
 
 #pragma once
 #include "protocol.hpp"
+#include <algorithm>
 #include <string_view>
 
 namespace addi {
@@ -29,6 +30,42 @@ struct DeliveryWindow {
     }
     unsigned rate(unsigned count,std::uint64_t us) const {
         return us ? static_cast<unsigned>(count*1000000000ull/us) : 0;
+    }
+};
+
+// USB Auto starts at the resolution/FPS estimate. Only sustained motion
+// with comparable sender and receiver windows may change the target.
+class UsbQuality {
+    unsigned ceiling_,poor_=0,healthy_=0;
+public:
+    // Limit probing to 20% above the mode estimate even on an uncapped link.
+    UsbQuality(unsigned initial,unsigned cap)
+        :ceiling_(std::min(std::clamp(cap,3u,120u),initial+initial/5)){}
+    unsigned update(unsigned current,unsigned fps,const DeliveryWindow& w,const WifiFeedback& feedback,
+                    std::uint64_t interval,bool warming,unsigned drops,unsigned missed,unsigned roundTripUs){
+        if(warming || w.idle || interval<750000 || interval>1500000 ||
+           feedback.windowUs+100000ull<interval || feedback.windowUs>interval+100000 ||
+           w.fresh<fps/4 || w.fresh*2<w.sent || !feedback.renderedMilliFps){
+            poor_=healthy_=0;
+            return current;
+        }
+        const auto budget=1000000ull*w.sent/fps;
+        const bool pressure=w.sendUs*4>=budget*3 || w.outputQueueUs>=budget;
+        const bool late=drops || missed>=2 || feedback.renderedMilliFps<fps*950;
+        const bool headroom=roundTripUs && roundTripUs<150000 && feedback.queueAgeUs<100000 &&
+            w.sendUs*2<budget && w.outputQueueUs*2<budget &&
+            w.bytes*8>=current*interval*3/5 && feedback.renderedMilliFps>=fps*980;
+        poor_=pressure && late ? poor_+1 : 0;
+        healthy_=headroom && !late ? healthy_+1 : 0;
+        if(poor_>=2){
+            poor_=0;
+            return std::max(3u,current*4/5);
+        }
+        if(healthy_>=8){
+            healthy_=0;
+            return std::min(ceiling_,current+1);
+        }
+        return current;
     }
 };
 

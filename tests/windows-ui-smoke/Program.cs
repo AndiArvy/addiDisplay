@@ -71,6 +71,16 @@ internal static class Program {
         var limit = Named<CheckBox>("LimitBitrate");
         var bitrateControls = Named<StackPanel>("BitrateControls");
         var adaptive = Named<CheckBox>("AdaptiveQuality");
+        var oldTarget = new DisplayPreferences(null, "half", 90, ImageSettings: StreamQuality.Automatic);
+        Check(!MainWindow.NeedsNewReceiver(oldTarget), "Legacy targets must remain available.");
+        foreach (var newMode in new[] { oldTarget with { Resolution = "scale85", Fps = 0 },
+            oldTarget with { Resolution = "scale75", Fps = 120 }, oldTarget with { Fps = 30 } })
+        {
+            var retry = MainWindow.CompatibilityMode(newMode);
+            Check(MainWindow.NeedsNewReceiver(newMode) && !MainWindow.NeedsNewReceiver(retry) &&
+                retry.Resolution == "native" && retry.Fps == 60 && retry.ImageSettings == newMode.ImageSettings,
+                "Compatibility retry must retain quality and use the original receiver's mode set.");
+        }
         var encoderMethod = Named<ComboBox>("EncoderMethod");
         var latencyMethod = Named<ComboBox>("LatencyMethod");
         Check(MainWindow.InstalledVersionCode("  versionCode=13 minSdk=31\nversionName=0.7.6-preview.3") == 13 &&
@@ -177,7 +187,7 @@ internal static class Program {
         Check(Named<Button>("StopButton").IsEnabled && Named<Button>("StopButton").Content.Equals("Pause auto-connect"),
             "Automatic detection must be pausable before a device appears");
         Field("paused",true);
-        ((Task)typeof(MainWindow).GetMethod("RunConnectionAsync",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(window,new object[]{false,false})!).GetAwaiter().GetResult();
+        ((Task)typeof(MainWindow).GetMethod("RunConnectionAsync",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(window,new object[]{false,false,false})!).GetAwaiter().GetResult();
         Check(Named<TextBlock>("Badge").Text=="Paused" && ColorOf(Named<TextBlock>("Badge").Foreground)==Palette("Muted") &&
             Named<TextBlock>("GlobalStatus").Text=="Auto-connect paused" &&
             Named<Button>("StartButton").Content.Equals("Connect") &&

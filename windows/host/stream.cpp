@@ -13,6 +13,7 @@
 #include "display.hpp"
 #include "pacing.hpp"
 #include "transport.hpp"
+#include "usb-speed.hpp"
 #include "software-touch.hpp"
 #include "pointer-touch.hpp"
 #include "../common/protocol.hpp"
@@ -107,7 +108,7 @@ int main(int argc,char** argv){
     try {
         std::string streaming="legacy",placement="right";
         std::string token,usbPath,resolution="native",quality="balanced",preferredEncoder="auto";
-        bool pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false,pointerTouch=false,softwareTouch=false,touchStatus=false,encoderCheck=false,displayStatus=false;
+        bool temporary=false,pattern=false,list=false,directUsb=false,usbList=false,controlledTcp=false,usbAuto=false,pointerTouch=false,softwareTouch=false,touchStatus=false,encoderCheck=false,displayStatus=false;
         int seconds=0,targetFps=120,port=27183;
         unsigned manual=0,qualityPercent=0,maxBandwidth=0,latency=0;
         bool eco=false,liveTouch=false,pointerDefault=false,sharedControls=false;
@@ -116,6 +117,7 @@ int main(int argc,char** argv){
             if(a=="--token"&&i+1<argc)token=argv[++i];
             else if(a=="--seconds"&&i+1<argc)seconds=std::stoi(argv[++i]);
             else if(a=="--test-pattern")pattern=true;
+            else if(a=="--temporary-mode")temporary=true;
             else if(a=="--list")list=true;
             else if(a=="--usb")directUsb=true;
             else if(a=="--usb-list")usbList=true;
@@ -277,6 +279,7 @@ int main(int argc,char** argv){
                 if(!usbDevice)usbDevice=connectNativeUsb(selectedUsbPath,stopping,usbAuto);
                 if(!usbDevice)break;
                 if(!usbReady)usbReady=Clock::now();
+                std::cout<<"USB link: "<<addi::usb::linkSpeed(selectedUsbPath)<<std::endl;
                 connection=std::make_unique<Channel>(usbDevice);
             }else{
                 fd_set readable;FD_ZERO(&readable);FD_SET(listener.value,&readable);timeval timeout{0,250000};
@@ -388,7 +391,7 @@ int main(int argc,char** argv){
                 if(touchRequested&&!touchEnabled)std::cout<<"Touch: Update the Android receiver for touch input."<<std::endl;
                 const bool feedbackEnabled=controlledTcp&&!directUsb&&(hello.timestamp_us&addi::wifi_feedback);
                 const auto features=(sync?addi::shared_controls_config:0u)|(notifyTouch?addi::live_touch_config:0u)|(touchEnabled?addi::native_touch:0)|(feedbackEnabled?addi::wifi_feedback:0)|
-                    (touchAck?addi::touch_ack_config:0u)|(pattern && (hello.timestamp_us&addi::temporary_mode)?addi::temporary_mode:0)|
+                    (touchAck?addi::touch_ack_config:0u)|((pattern||temporary) && (hello.timestamp_us&addi::temporary_mode)?addi::temporary_mode:0)|
                     (quick?addi::quick_presets:0)|addi::timingFeatures(hello.timestamp_us,sessionLatency);
                 const bool pipeline=(features&addi::pipeline_feedback)!=0;
                 auto csd=encoder.configuration();std::vector<unsigned char> config(20+csd.size()+(features?4:0)+(sync?controls.size():0));
@@ -546,6 +549,8 @@ int main(int argc,char** argv){
                     }
                 };
                 addi::WifiQuality adaptive(width,targetMbps);
+                addi::UsbQuality usbQuality(targetMbps,sessionSettings.bandwidth);
+                bool usbAutoQuality=directUsb && pipeline && sessionQuality=="auto";
                 bool adjusting=feedbackEnabled&&quality=="auto";
                 bool awaitingUsbRender=directUsb;
                 if(quality=="auto"&&!feedbackEnabled)std::cout<<"Wi-Fi quality: feedback unavailable"<<std::endl;
@@ -591,6 +596,16 @@ int main(int argc,char** argv){
                                 const unsigned rejected=addi::counterDelta(hostTotal,previousHostDrops);
                                 const auto missed=addi::counterDelta(feedback->missed,previousMissed);
                                 previousMissed=feedback->missed;
+                                if(usbAutoQuality){
+                                    const auto target=usbQuality.update(current,fps,w,*feedback,interval,
+                                        elapsed<3000000 || idleCadence.idle(),rejected+drops,missed,feedback->renderRoundTripUs(elapsed));
+                                    if(target!=current){
+                                        if(!encoder.setBitrate(target*1000000)){
+                                            usbAutoQuality=false;
+                                            std::cout<<"USB quality: encoder kept its current bitrate"<<std::endl;
+                                        }else std::cout<<"USB quality: bitrate_mbps="<<target<<std::endl;
+                                    }
+                                }
                                 const auto cause=addi::diagnose(w,*feedback,fps,interval,elapsed<2000000,rejected,drops,missed);
                                 previousDrops=feedback->drops;previousHostDrops=hostTotal;previousReport=feedback->received;
                                 line<<" elapsed_us="<<elapsed<<" window_us="<<feedback->windowUs

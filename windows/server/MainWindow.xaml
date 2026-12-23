@@ -259,6 +259,10 @@
           </StackPanel>
          </Expander>
         </StackPanel>
+        <StackPanel x:Name="UpgradeHint" Visibility="Collapsed" Margin="0,8,0,0">
+         <TextBlock Style="{StaticResource Description}" Text="Older Android apps may reject this mode. Update from Settings &#x2192; Install on Android, or try Native at 60 FPS without saving the change."/>
+         <Button x:Name="CompatibilityButton" Content="Try Native at 60 FPS" Click="TryNative_Click" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+        </StackPanel>
         <Button x:Name="RecoveryButton" Content="Open diagnostics" Click="Diagnostics_Click" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed"/>
        </StackPanel>
       </Border>
@@ -282,7 +286,7 @@
           </StackPanel>
           <StackPanel Grid.Column="2">
            <Label Content="_Frame rate" Target="{Binding ElementName=FrameRate}" Style="{StaticResource FieldLabel}"/>
-           <ComboBox x:Name="FrameRate" SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Target frame rate"/>
+           <ComboBox x:Name="FrameRate" ToolTip="Auto selects up to 120 FPS when connecting. Available rates depend on the Android panel and decoder. Desktop rates of 72, 144 and 165 FPS require display driver 0.2.1 or newer." SelectionChanged="ConfigurationChanged" AutomationProperties.Name="Target frame rate"/>
           </StackPanel>
          </Grid>
          <Label Content="Streaming _Quality" Target="{Binding ElementName=QualityMode}" Style="{StaticResource FieldLabel}" Margin="0,10,0,0"/>

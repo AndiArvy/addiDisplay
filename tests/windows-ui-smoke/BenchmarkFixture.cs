@@ -250,6 +250,19 @@ internal static class BenchmarkFixture
                     await Ready();
                 }
                 Console.WriteLine("PASS: missing first frame, last working mode recovery and three disconnect/reconnect cycles.");
+                rate.SelectedItem = "30 FPS";
+                Field("receiverBuild", 0);
+                Call("SetConnection", Enum.Parse(typeof(MainWindow).GetNestedType("ConnectionState", BindingFlags.NonPublic)!, "Error"));
+                Call("UpdateButtons");
+                Require(Get<StackPanel>("UpgradeHint").Visibility == Visibility.Visible,
+                    "Offer a compatible target before the Android build is known.");
+                string beforeRetry = File.ReadAllText(path);
+                Click("CompatibilityButton");
+                while ((bool)Read("busy")! || !Equals(Read("rendered"),true)) await Task.Delay(25,timeout.Token);
+                Require(Equals(Read("activeFps"),60) && Equals(Read("activeResolution"),"native") &&
+                    Equals(rate.SelectedItem,"30 FPS") && File.ReadAllText(path) == beforeRetry,
+                    "Temporary Native 60 retry must preserve the requested mode and saved profile.");
+                Console.WriteLine("PASS: temporary Native 60 retry preserves profile and mode.");
                 await (Task)typeof(MainWindow).GetMethod("StopCoreAsync",flags)!.Invoke(window,null)!;
                 Field("adb",Path.Combine(root,"addi-host.exe"));
                 Field("requestedSerial",null!);
@@ -257,7 +270,7 @@ internal static class BenchmarkFixture
                 Call("RestoreProfile","adb");
                 Device("tablet");
                 await (Task)typeof(MainWindow).GetMethod("StartHostAsync",flags)!.Invoke(window,
-                    [new AndroidDevice("tablet","device","Receiver")])!;
+                    [new AndroidDevice("tablet","device","Receiver"), false])!;
                 Require(File.ReadAllLines(Path.Combine(root,"adb-order.txt")).SequenceEqual(["stop","listen","reverse","start"]),
                     "The previous ADB receiver must stop before the new host can accept stale reconnects.");
                 Console.WriteLine("PASS: ADB receiver shutdown precedes listener startup and reverse mapping.");

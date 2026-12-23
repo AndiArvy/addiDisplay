@@ -14,7 +14,21 @@ public partial class MainWindow
     private bool autoTrayApplied;
     private Window? layoutDialog;
     private string? recentFailure;
-    private bool waitingForUsbHello;
+    private bool waitingForUsbHello, compatibilitySession;
+
+    public static bool NeedsNewReceiver(DisplayPreferences mode) =>
+        mode.Resolution is not ("native" or "half" or "quarter") || mode.Fps is not (60 or 90 or 120);
+
+    public static DisplayPreferences CompatibilityMode(DisplayPreferences requested) =>
+        requested with { Preset = "Custom", Resolution = "native", Fps = 60 };
+
+    private async void TryNative_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy || trial != null) return;
+        ResetRecovery();
+        paused = false;
+        await RunConnectionAsync(replace: true, compatibility: true);
+    }
 
     private static string? UsbRecoveryHint(string? reason) => reason switch
     {
@@ -79,7 +93,7 @@ public partial class MainWindow
         activeFps = fps;
         activeImageSettings = next.ImageSettings!.Resolve(width);
         streamingSize = $"{width} × {height}";
-        if (!pending) ShowPreferences(ActivePreferences(), IsWifi);
+        if (!pending && !compatibilitySession) ShowPreferences(ActivePreferences(), IsWifi);
     }
 
     private void ConfirmRender(Process owner)
@@ -104,6 +118,11 @@ public partial class MainWindow
                 Status.Text = "Restoring the previous desktop layout…";
                 return;
             }
+        }
+        if (compatibilitySession)
+        {
+            Status.Text = "Temporary connection. Your saved mode is unchanged. Update Android from Settings before applying it.";
+            return;
         }
         var confirmed = ActivePreferences();
         var working = settings.Working ?? new();

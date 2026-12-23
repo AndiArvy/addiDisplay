@@ -31,8 +31,8 @@ android {
         applicationId = "dev.addidisplay"
         minSdk = 31
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.8.0"
+        versionCode = 23
+        versionName = "0.8.1"
         testInstrumentationRunner = "dev.addidisplay.ProfileChangeInstrumentation"
     }
     compileOptions {

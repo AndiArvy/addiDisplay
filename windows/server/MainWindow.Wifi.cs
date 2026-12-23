@@ -109,6 +109,7 @@ public partial class MainWindow {
             }else if(state=="disconnected"){
                 bool wasStreaming = connectionState is ConnectionState.Streaming or ConnectionState.Error;
                 firstFrameDeadline = 0;
+                receiverBuild = 0;
                 layoutDialog?.Close();
                 ResetMetrics();ShowWifiWaiting(wasStreaming);
             }else if(state=="discovery-unavailable")WifiStatus.Text="Server running · discovery unavailable; use the pairing QR or saved PC address";
