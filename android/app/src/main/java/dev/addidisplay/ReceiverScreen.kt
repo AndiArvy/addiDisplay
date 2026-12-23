@@ -2,6 +2,7 @@ package dev.addidisplay
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.Gravity
@@ -611,8 +612,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         content.add(touchMethod)
         lockOrientation = settingSwitch("Lock current orientation", false) {
             activity.cancelRemoteTouch()
-            activity.requestedOrientation = if (it) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
-                else originalOrientation
+            updateOrientation()
         }.apply { tag = "quickLock" }
         content.add(lockOrientation)
         brightness = controlSlider("App brightness", "appBrightness", 0..100, 0, "%") { value ->
@@ -784,6 +784,15 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
 
     private fun immersive() = page == Page.DISPLAY || page == Page.CONTROLS
 
+    private fun updateOrientation() {
+        val target = when {
+            phase != ConnectionPhase.CONNECTED -> originalOrientation
+            lockOrientation.isChecked -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
+            else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        if (activity.requestedOrientation != target) activity.requestedOrientation = target
+    }
+
     @Suppress("DEPRECATION")
     fun updateBars() {
         val bars = WindowInsets.Type.systemBars()
@@ -893,6 +902,7 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
         }
         if (phase != next) {
             phase = next
+            if (wasActive || next == ConnectionPhase.CONNECTED) updateOrientation()
             linkTitle.text = phase.label
             paintLinkTitle()
             if (next == ConnectionPhase.CONNECTED && page == Page.HOME) show(Page.DISPLAY)
@@ -1029,10 +1039,15 @@ internal class ReceiverScreen(private val activity: MainActivity, private val su
     }
 
     private fun showLicenses() = ui.dialog("Software licenses", null) { box, dialog ->
-        val files = listOf("LICENSE", "LICENSES/GPL-3.0-only.txt") + activity.assets.list("third-party").orEmpty()
+        val files = listOf("NOTICE", "LICENSE", "third-party/README.md") + activity.assets.list("third-party").orEmpty()
             .filter { it.endsWith("-LICENSE.txt") }.map { "third-party/$it" }
         for (path in files) {
-            val name = if (path == "LICENSE") "addiDisplay" else path.substringAfterLast('/').removeSuffix("-LICENSE.txt")
+            val name = when (path) {
+                "NOTICE" -> "addiDisplay"
+                "LICENSE" -> "GNU GPL v3.0 only"
+                "third-party/README.md" -> "Third-party notices"
+                else -> path.substringAfterLast('/').removeSuffix("-LICENSE.txt")
+            }
             box.add(button(name).apply {
                 setOnClickListener {
                     dialog.dismiss()

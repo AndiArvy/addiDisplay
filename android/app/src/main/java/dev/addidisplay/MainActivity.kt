@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 AndiArvy
-// SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
-// See LICENSE for the addiDisplay proprietary terms.
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE for the license and attribution terms.
 
 package dev.addidisplay
 
@@ -166,6 +166,10 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         } catch (e: java.io.IOException) { android.util.Log.w("addiDisplay", "Device report unavailable", e) }
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // The video uses the full panel. ReceiverScreen insets interactive controls separately.
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         surfaceView = createDisplaySurface()
         screen = ReceiverScreen(this, surfaceView, profile, transport)
         setContentView(screen.create())
@@ -187,6 +191,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
     // The rendered surface owns remote touch coordinates. Local controls are separate views.
     @SuppressLint("ClickableViewAccessibility")
     private fun createDisplaySurface() = SurfaceView(this).apply {
+        tag = "videoSurface"
         holder.addCallback(this@MainActivity)
         setOnTouchListener { view, event ->
             connected && screen.forwardTouch && resumed && hasWindowFocus() && screen.showingVideoOnly &&

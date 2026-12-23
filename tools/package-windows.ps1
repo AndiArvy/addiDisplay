@@ -44,7 +44,7 @@ if ($Stable) {
     if ($appVersion -ne "$version+$SourceRevision") { throw 'Controller revision mismatch' }
     if ((Get-Item -LiteralPath $setup).VersionInfo.FileVersion -ne "$version.0") { throw 'Setup version mismatch' }
 }
-foreach ($required in 'LICENSE', 'LICENSES\GPL-3.0-only.txt', 'LICENSES\third-party\README.md', 'README.md', 'linux\README.md') {
+foreach ($required in 'LICENSE', 'NOTICE', 'LICENSES\GPL-3.0-only.txt', 'LICENSES\third-party\README.md', 'README.md', 'linux\README.md') {
     if (!(Test-Path -LiteralPath (Join-Path $copy $required) -PathType Leaf)) { throw "Missing $required" }
 }
 foreach ($file in $manifest.files) {

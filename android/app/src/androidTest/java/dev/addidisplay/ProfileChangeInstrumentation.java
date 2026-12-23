@@ -414,11 +414,21 @@ public final class ProfileChangeInstrumentation extends Instrumentation {
         long deadline = SystemClock.elapsedRealtime() + 30000;
         while (SystemClock.elapsedRealtime() < deadline) {
             boolean[] connected = {false};
-            runOnMainSync(() -> connected[0] = control("displaySettingsShortcut").getVisibility() == View.VISIBLE);
+            runOnMainSync(() -> {
+                if (control("displaySettingsShortcut").getVisibility() != View.VISIBLE) return;
+                View video = control("videoSurface");
+                View root = (View) video.getParent();
+                // A connection can be reported before Android completes the rotation.
+                connected[0] = root.getWidth() > root.getHeight() && video.getHeight() > 0
+                    && video.getWidth() > video.getHeight()
+                    && video.getLeft() >= 0 && video.getTop() >= 0
+                    && video.getRight() <= root.getWidth() && video.getBottom() <= root.getHeight()
+                    && (video.getWidth() == root.getWidth() || video.getHeight() == root.getHeight());
+            });
             if (connected[0]) return;
             SystemClock.sleep(200);
         }
-        throw new AssertionError("Initial stream did not start");
+        throw new AssertionError("Stream did not fill the landscape viewport without clipping");
     }
 
     private void apply(int scale, int rate, String expected) throws Exception {

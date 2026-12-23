@@ -5,6 +5,7 @@ The Windows bundle includes this document and the linked notices under `LICENSES
 ## Windows
 
 - **QRCoder 1.8.1** generates pairing QR codes under the MIT License. [Upstream](https://github.com/Shane32/QRCoder) · [License](QRCoder-LICENSE.txt)
+- QRCoder also resolves [System.Drawing.Common 6.0.0](https://www.nuget.org/packages/System.Drawing.Common/6.0.0) and [Microsoft.Win32.SystemEvents 6.0.0](https://www.nuget.org/packages/Microsoft.Win32.SystemEvents/6.0.0). Both declare the [MIT license](https://github.com/dotnet/runtime/blob/v6.0.0/LICENSE.TXT). The Windows host uses the separately installed .NET Desktop Runtime.
 - **NVIDIA NVENC API header** from `nv-codec-headers` n13.0.19.0 is downloaded by the build and supplies the native encoder's API declarations. [Pinned header](https://github.com/FFmpeg/nv-codec-headers/blob/n13.0.19.0/include/ffnvcodec/nvEncodeAPI.h) · [License](NVIDIA-NVENC-LICENSE.txt)
 
 ## Linux

@@ -1,0 +1,32 @@
+addiDisplay
+Copyright (c) 2026 AndiArvy
+SPDX-License-Identifier: GPL-3.0-only
+
+You may redistribute and modify the original addiDisplay material in
+this revision under version 3 only of the GNU General Public License.
+See LICENSE for the full terms. This covers the hosts, drivers, Android
+receiver, shared code, build scripts, tests, documentation and artwork,
+including the logo, to the extent the project owns the rights.
+
+Third-party materials retain their own licenses and notices. Earlier
+distributions retain the permissions granted with those copies.
+
+Additional terms under GPLv3 section 7(b), (c) and (e)
+
+Preserve the attribution "addiDisplay by AndiArvy" in the covered
+material or in the appropriate legal notices displayed by works that
+contain it. Identify modified versions as modified. Do not misrepresent
+their origin or present unofficial builds as official releases.
+No trademark rights in the addiDisplay name or logo are granted.
+
+Official project
+https://github.com/AndiArvy/addiDisplay
+
+Warranty and operating risks
+
+The software comes without warranty to the extent permitted by law.
+See GPLv3 sections 15-17 for warranty and liability terms. Driver changes
+can cause display or input failures, system instability and data loss.
+Network connections can expose screen contents and input to other parties.
+Back up important data and connect only to trusted devices and networks.
+The project makes no commitment to provide support or updates.

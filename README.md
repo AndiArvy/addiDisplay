@@ -135,7 +135,7 @@ Tap the floating monitor icon on Android to open **Display controls**. Press **B
 
 - Turn on **Forward touch to Windows**, or enable **Touch input** on the Windows Dashboard. Select **Windows Touch** for multitouch or **Pointer** for single-finger clicks and drags. Lift your finger before switching methods.
 - Use **Display settings** to adjust resolution, frame rate and quality. **Show FPS** toggles the counter. For more detail, choose **Settings → Overlay → Details**.
-- **Lock current orientation** and **App brightness** affect Android only. Set brightness to **0** to follow the system.
+- The receiver switches to landscape when connected, even with system auto-rotate off. **Lock current orientation** keeps the current landscape direction. Set **App brightness** to **0** to follow the system.
 
 <details>
 <summary>Show where to choose the touch method in Windows</summary>
@@ -226,6 +226,10 @@ If addiDisplay helps you work, you can support [AndiArvy](https://github.com/And
 
 ## License
 
-[![Personal and internal use](image/badges/license.svg)](LICENSE)
+[![GNU GPL v3.0 only](image/badges/license.svg)](LICENSE)
 
-The [addiDisplay proprietary license](LICENSE) allows free personal and internal use, including local builds and modifications. External redistribution, resale, bundling and reuse in other projects require prior written permission unless separately permitted. [Third-party components](LICENSES/third-party/README.md) retain their own licenses.
+Copyright © 2026 AndiArvy. This revision of addiDisplay is licensed under the [GNU General Public License, version 3 only](LICENSE). Official downloads are free. Forks may accept donations or charge for copies. Anyone distributing binaries must provide corresponding source as described in section 6.
+
+Preserve copyright and license notices, credit **addiDisplay by AndiArvy** and mark modified versions clearly. See [NOTICE](NOTICE) for attribution, branding and operating risks. [Third-party components](LICENSES/third-party/README.md) and earlier releases retain their respective terms.
+
+By submitting an original contribution for inclusion, you agree to license it under GPL-3.0-only. You keep your copyright. Submit only material you have permission to contribute and identify third-party sources and their terms.

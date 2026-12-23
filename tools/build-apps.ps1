@@ -59,7 +59,7 @@ if($Stable){
     & "$PSScriptRoot\sign-windows.ps1" -Files @("$destination\addiDisplay.exe", "$destination\addiDisplay.dll",
         "$destination\addi-host.exe", "$toolDir\addi-touch-check.exe")
 }
-foreach($file in @('LICENSE','README.md')){Copy-Item -LiteralPath (Join-Path $root $file) -Destination $destination}
+foreach($file in @('LICENSE','NOTICE','README.md')){Copy-Item -LiteralPath (Join-Path $root $file) -Destination $destination}
 Copy-Item -LiteralPath (Join-Path $root 'LICENSES') -Destination $destination -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $root 'image') -Destination $destination -Recurse -Force
 $linux=Join-Path $destination 'linux'

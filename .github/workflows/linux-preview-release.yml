@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 AndiArvy
-# SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
-# See LICENSE for the addiDisplay proprietary terms.
+# SPDX-License-Identifier: GPL-3.0-only
+# See LICENSE and NOTICE for the license and attribution terms.
 
 name: Linux build verification
 
@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
           ref: refs/tags/${{ env.RELEASE_TAG }}
 
-      # The current build links GPL dependencies. Keep the binary private.
+      # Test packaging locally in CI. Publishing requires a separate release review.
       - name: Build and verify the local archive
         run: |
           docker run --rm -i --volume "$PWD:/src" --workdir /src --env RELEASE_TAG ubuntu:22.04 bash -euo pipefail -s <<'BUILD'
@@ -51,6 +51,7 @@ jobs:
           extraction=$(mktemp -d)
           tar -xzf "$release_dir/$name.tar.gz" -C "$extraction"
           cmp LICENSE "$extraction/$name/LICENSE"
+          cmp NOTICE "$extraction/$name/NOTICE"
           cmp LICENSES/GPL-3.0-only.txt "$extraction/$name/COPYING"
           grep -Fx "Source revision $(git rev-parse HEAD)" "$extraction/$name/SOURCE.txt"
           cmp LICENSES/third-party/linux.md "$extraction/$name/THIRD-PARTY.md"

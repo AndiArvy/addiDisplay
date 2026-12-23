@@ -1,12 +1,12 @@
 <!--
 SPDX-FileCopyrightText: 2026 AndiArvy
-SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
-See LICENSE for the addiDisplay proprietary terms.
+SPDX-License-Identifier: GPL-3.0-only
+See LICENSE and NOTICE for the license and attribution terms.
 -->
 
 # Linux license notices
 
-The addiDisplay license in `LICENSE` covers the original code, themes and logo in this revision. It permits personal and internal builds. The Linux host links x265 and Ubuntu's GPL-enabled FFmpeg libraries. Keep this build private. Publishing a combined executable would require distribution rights compatible with all linked components.
+The Linux host is licensed under GPLv3 only. See `LICENSE` and `NOTICE`. It links x265 and Ubuntu's GPL-enabled FFmpeg libraries. Before distributing binaries, check the actual library builds and plugins for compatibility and provide corresponding source under GPLv3 section 6.
 
 `COPYING` contains the GPLv3 text for reference. `SOURCE.txt` identifies the revision used for a local build. The archive relies on Ubuntu system packages for shared libraries and GPU drivers.
 

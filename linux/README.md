@@ -1,7 +1,7 @@
 <!--
 SPDX-FileCopyrightText: 2026 AndiArvy
-SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
-See LICENSE for the addiDisplay proprietary terms.
+SPDX-License-Identifier: GPL-3.0-only
+See LICENSE and NOTICE for the license and attribution terms.
 -->
 
 # addiDisplay on Linux
@@ -10,7 +10,7 @@ Use a local Linux build with a compatible Android receiver. For an extended desk
 
 ## Run a local build
 
-The Linux host is available for personal and internal builds. It links GPL libraries and has no public binary download. On Ubuntu 22.04 x86-64, open a terminal in the extracted local package folder and run these commands.
+The Linux host is licensed under GPLv3 only. There is currently no official binary download. On Ubuntu 22.04 x86-64, open a terminal in the extracted local package folder and run these commands.
 
 ```sh
 sudo apt install libqt5network5 libssl3 libqrencode4 glib-networking libqt5widgets5 qtwayland5 libx11-xcb1 libxrandr2 libxcb1 \

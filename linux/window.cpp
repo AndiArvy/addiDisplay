@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 AndiArvy
-// SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
-// See LICENSE for the addiDisplay proprietary terms.
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE for the license and attribution terms.
 
 #include "window.hpp"
 #include "desktop-theme.hpp"
@@ -947,7 +947,7 @@ void Window::Ui::aboutPage(QVBoxLayout* layout) {
     about->addWidget(label("addiDisplay", "deviceName"));
     about->addWidget(label("v" + QApplication::applicationVersion(), "description"));
     about->addWidget(label("addiDisplay by AndiArvy"));
-    about->addWidget(label("Copyright © 2026 AndiArvy. For personal or internal use. "
+    about->addWidget(label("Copyright © 2026 AndiArvy. GNU GPL v3 only. No warranty. "
                            "See LICENSE for the addiDisplay terms and THIRD-PARTY.md for dependency notices.", "description", true));
     about->addSpacing(12);
     about->addWidget(label("Extend your Linux desktop to Android over USB accessory, ADB or encrypted Wi-Fi.", nullptr, true));

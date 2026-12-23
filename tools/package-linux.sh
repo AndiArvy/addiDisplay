@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 AndiArvy
-# SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
-# See LICENSE for the addiDisplay proprietary terms.
+# SPDX-License-Identifier: GPL-3.0-only
+# See LICENSE and NOTICE for the license and attribution terms.
 
 set -euo pipefail
 
@@ -21,13 +21,13 @@ trap 'rm -rf -- "$stage"' EXIT
 
 mkdir -p -- "$release_dir" "$stage/$name"
 install -m 0755 -- "$binary" "$stage/$name/addiDisplay-linux"
-install -m 0644 -- "$root/linux/70-addidisplay.rules" "$root/LICENSE" "$stage/$name/"
+install -m 0644 -- "$root/linux/70-addidisplay.rules" "$root/LICENSE" "$root/NOTICE" "$stage/$name/"
 install -m 0644 -- "$root/linux/70-addidisplay-touch.rules" "$stage/$name/"
 install -m 0644 -- "$root/linux/README.md" "$stage/$name/README.md"
 install -m 0644 -- "$root/LICENSES/third-party/linux.md" "$stage/$name/THIRD-PARTY.md"
 install -m 0644 -- "$root/LICENSES/GPL-3.0-only.txt" "$stage/$name/COPYING"
 cat > "$stage/$name/SOURCE.txt" <<SOURCE
-For personal or internal use only. Do not publish this build.
+GNU GPL v3 only. When distributing binaries, provide corresponding source under GPL section 6.
 See LICENSE for the project terms and THIRD-PARTY.md for dependencies.
 Source revision $revision
 SOURCE

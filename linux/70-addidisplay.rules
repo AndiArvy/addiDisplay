@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 AndiArvy
-# SPDX-License-Identifier: LicenseRef-addiDisplay-Proprietary
-# See LICENSE for the addiDisplay proprietary terms.
+# SPDX-License-Identifier: GPL-3.0-only
+# See LICENSE and NOTICE for the license and attribution terms.
 
 # Allow the active local desktop user to open supported Android USB devices.
 SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="18d1", ATTR{idProduct}=="2d00|2d01", TAG+="uaccess"
