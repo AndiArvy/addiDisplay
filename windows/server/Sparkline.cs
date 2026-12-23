@@ -7,7 +7,8 @@ namespace AddiDisplay.Server;
 
 public sealed class Sparkline : FrameworkElement
 {
-    private const int Capacity = 32;
+    // Presentation feedback arrives every second, more often than host counters.
+    private const int Capacity = 96;
     private const double WindowSeconds = 60;
     private const double Inset = 4;
     private readonly Queue<(double Time, double? Value)> samples = new(Capacity);

@@ -49,7 +49,7 @@ public partial class MainWindow {
     {
         Mode = qualityBase.Mode == "legacy" && QualityMode.SelectedIndex == 5 ? "legacy" :
             StreamQuality.Modes[Math.Max(0, QualityMode.SelectedIndex)],
-        MaxBandwidth = (int)MaxBandwidth.Value,
+        MaxBandwidth = LimitBitrate.IsChecked == true ? (int)MaxBandwidth.Value : StreamQuality.MaxBandwidthLimit,
         Manual = (int)ManualTarget.Value,
         Adaptive = IsWifi && AdaptiveQuality.IsChecked == true
     };
@@ -145,7 +145,7 @@ public partial class MainWindow {
         FrameRate.IsEnabled = !busy;
         QuickPreset.IsEnabled = QualityMode.IsEnabled = Placement.IsEnabled = !busy;
         ManualTarget.IsEnabled = CancelEdits.IsEnabled = !busy;
-        MaxBandwidth.IsEnabled = !busy;
+        LimitBitrate.IsEnabled = MaxBandwidth.IsEnabled = !busy;
         EncoderMethod.IsEnabled = !busy;
         LatencyMethod.IsEnabled = !busy;
         EcoMode.IsEnabled = !busy;
@@ -278,9 +278,12 @@ public partial class MainWindow {
     {
         var quality = SelectedQuality;
         bool custom = quality.Mode == "custom";
-        MaxBandwidth.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
+        bool limited = !custom && LimitBitrate.IsChecked == true;
+        LimitBitrate.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
+        BitrateControls.Visibility = custom || limited ? Visibility.Visible : Visibility.Collapsed;
+        MaxBandwidth.Visibility = limited ? Visibility.Visible : Visibility.Collapsed;
         ManualTarget.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
-        BandwidthValue.Text = custom ? $"Custom target · {quality.Manual} Mbps" : $"Maximum target · {quality.MaxBandwidth} Mbps";
+        BandwidthValue.Text = custom ? $"Custom target · {quality.Manual} Mbps" : $"Bitrate limit · {quality.MaxBandwidth} Mbps";
         var mode = SelectedMode;
         string fallback = QuickPreset.SelectedItem switch
         {
@@ -298,9 +301,18 @@ public partial class MainWindow {
         };
         string rateLabel = SelectedFps == 0 ? "Auto FPS" : $"{SelectedFps} FPS";
         PresetHint.Text = $"{purpose} · {mode.Label} · {rateLabel}{fallback}";
+        if (quality.Mode == "auto" && !limited)
+        {
+            QualityHint.Text = quality.Adaptive
+                ? "Matches resolution and frame rate, then adjusts to Wi-Fi conditions."
+                : "Automatically matches your resolution and frame rate.";
+            return;
+        }
         if ((mode.Width == 0 || SelectedFps == 0) && !custom && quality.Mode != "legacy")
         {
-            QualityHint.Text = $"Target calculated on connection · up to {quality.MaxBandwidth} Mbps.";
+            QualityHint.Text = limited
+                ? $"Target calculated on connection · limited to {quality.MaxBandwidth} Mbps."
+                : "Bitrate depends on the connected display and frame rate.";
             return;
         }
         int lower = quality.TargetMbps(mode.Width, mode.Height, SelectedFps);
@@ -308,7 +320,9 @@ public partial class MainWindow {
         string target = lower == upper ? $"{lower} Mbps" : $"{lower}–{upper} Mbps, depending on resolution";
         QualityHint.Text = quality.Adaptive ? $"Wi-Fi adjusts bitrate up to {target}." : $"Encoder target {target}.";
         if (quality.Mode == "legacy") QualityHint.Text += " Previous quality will convert to Custom on connection.";
-        else if (lower < quality.TargetMbps(mode.Width, mode.Height, SelectedFps, false)) QualityHint.Text += " Limited by maximum target.";
+        else if (limited && lower < quality.TargetMbps(mode.Width, mode.Height, SelectedFps, false))
+            QualityHint.Text = $"Limited to {lower} Mbps in Advanced display settings.";
+        else if (limited && lower < quality.MaxBandwidth) QualityHint.Text += $" Limit is {quality.MaxBandwidth} Mbps.";
     }
 
     private void PresetChanged(object sender, SelectionChangedEventArgs e)

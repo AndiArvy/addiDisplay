@@ -68,6 +68,8 @@ internal static class Program {
         var qualityMode = Named<ComboBox>("QualityMode");
         var manual = Named<Slider>("ManualTarget");
         var bandwidthSlider = Named<Slider>("MaxBandwidth");
+        var limit = Named<CheckBox>("LimitBitrate");
+        var bitrateControls = Named<StackPanel>("BitrateControls");
         var adaptive = Named<CheckBox>("AdaptiveQuality");
         var encoderMethod = Named<ComboBox>("EncoderMethod");
         var latencyMethod = Named<ComboBox>("LatencyMethod");
@@ -78,9 +80,12 @@ internal static class Program {
         Check(manual.Minimum==3 && manual.Maximum==120 && bandwidthSlider.Minimum==3 && bandwidthSlider.Maximum==120,
             "Slider bounds must match the native host limits");
         Invoke("RestoreProfile","usb");
+        Invoke("UpdateButtons");
         Check(encoderMethod.Items.Count == 5 && Equals(encoderMethod.SelectedValue, "auto"),
             "Legacy and new connection profiles must default to Auto with five encoder options.");
-        Check(qualityMode.SelectedIndex==0 && bandwidthSlider.Value==120 && !adaptive.IsChecked.GetValueOrDefault(),
+        Check(qualityMode.SelectedIndex==0 && bandwidthSlider.Value==120 && !adaptive.IsChecked.GetValueOrDefault() &&
+            limit.IsChecked==false && bitrateControls.Visibility==Visibility.Collapsed &&
+            !Named<TextBlock>("QualityHint").Text.Contains("Mbps"),
             "New wired profiles should start with automatic quality");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.AllowPublicWifi,"Legacy settings must keep Public firewall access opt-in");
         Check(!System.Text.Json.JsonSerializer.Deserialize<SavedSettings>("{\"Fps\":120}")!.NativeTouch,"Existing settings must keep native touch opt-in");
@@ -234,21 +239,27 @@ internal static class Program {
             "A newly connected device must wait for measured telemetry");
         Invoke("ProcessLine","frames=1 avg_fps=55.2 captured_fps=41.1 Mbps=8.14",false,owner);
         Check(Named<TextBlock>("ActualFps").Text==55.2.ToString("F0") && Named<TextBlock>("VideoMbps").Text==8.14.ToString("F1") &&
-            Named<TextBlock>("EncodeLatency").Text=="—","Older host counters must populate only the metrics they provide");
+            Named<TextBlock>("RenderLatency").Text=="—","Older host counters must populate only the metrics they provide");
         for (int i=0; i<30; i++)
         {
             string sample = FormattableString.Invariant($"frames={i + 2} avg_fps=50 captured_fps=30 recent_fps={54 + (i % 9) * 0.7} recent_capture_fps=42.1 encode_ms={4.5 + (i % 4) * 0.4} Mbps=20 sample_s={(i + 1) * 3.1} recent_mbps={23.0 + (i % 7) * 2.63}");
             Invoke("ProcessLine", sample, false, owner);
         }
+        Check(Named<TextBlock>("RenderLatency").Text=="—" && Named<Sparkline>("LatencyGraph").SampleCount==0,
+            "Host encoder samples alone must never populate round trip latency.");
+        for (int i=1; i<=96; i++)
+            Invoke("ProcessLine",$"Presentation: latency=1 render_roundtrip_us={60000 + i * 100} elapsed_us={i * 1000000}",false,owner);
         Invoke("ProcessLine","frames=32 recent_fps=58.8 recent_capture_fps=42.1 encode_ms=5.3 Mbps=20 sample_s=96.1 recent_mbps=38.27",false,owner);
         Check(Named<TextBlock>("ActualFps").Text==58.8.ToString("F0") && Named<TextBlock>("CapturedFps").Text==42.1.ToString("F0") &&
-            Named<TextBlock>("EncodeLatency").Text==5.3.ToString("F1") && Named<TextBlock>("VideoMbps").Text==38.27.ToString("F1") &&
+            Named<TextBlock>("RenderLatency").Text==69.6.ToString("F1") && Rows("PipelineStats").Contains("Encode latency, Value = "+5.3.ToString("F1")+" ms") &&
+            Named<TextBlock>("VideoMbps").Text==38.27.ToString("F1") &&
             Named<TextBlock>("PerformanceStatus").Text=="Live", "Performance must show the host's recent samples and live state");
-        Check(new[]{"FpsGraph","LatencyGraph","BandwidthGraph"}.All(name=>Named<Sparkline>(name).SampleCount==20) &&
-            Named<Sparkline>("FpsGraph").Maximum==72 && Named<Sparkline>("LatencyGraph").Maximum==40 && Named<Sparkline>("BandwidthGraph").Maximum==144,
+        Check(new[]{"FpsGraph","BandwidthGraph"}.All(name=>Named<Sparkline>(name).SampleCount==20) &&
+            Named<Sparkline>("LatencyGraph").SampleCount==61 &&
+            Named<Sparkline>("FpsGraph").Maximum==72 && Named<Sparkline>("LatencyGraph").Maximum==200 && Named<Sparkline>("BandwidthGraph").Maximum==144,
             "The graphs must use fixed ranges and retain only samples within the same 60-second window");
         Invoke("ProcessLine","frames=33 recent_fps=Infinity encode_ms=-1 Mbps=broken",false,owner);
-        Check(Named<TextBlock>("ActualFps").Text==58.8.ToString("F0") && Named<TextBlock>("EncodeLatency").Text==5.3.ToString("F1"),
+        Check(Named<TextBlock>("ActualFps").Text==58.8.ToString("F0") && Named<TextBlock>("RenderLatency").Text==69.6.ToString("F1"),
             "Malformed or non-finite metric fields must be ignored");
         Invoke("ProcessLine","Touch: Windows could not send pointer input (error 5).",false,owner);
         Check(Named<TextBlock>("TouchState").Text.Contains("pointer input")&&Named<TextBlock>("Badge").Text=="Streaming",
@@ -350,11 +361,21 @@ internal static class Program {
             "A quality edit must update the target for the negotiated resolution");
         qualityMode.SelectedIndex=0;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Collapsed,"Reverting quality must hide Apply");
+        limit.IsChecked=true;
         bandwidthSlider.Value=11;Invoke("UpdateButtons");
         Check(apply.Visibility==Visibility.Visible && Named<TextBlock>("BandwidthValue").Text.Contains("11 Mbps") &&
-            Named<TextBlock>("QualityHint").Text.Contains("11 Mbps"),"A bandwidth-only edit must enable Apply and cap the target");
-        bandwidthSlider.Value=120;Invoke("UpdateButtons");
-        Check(apply.Visibility==Visibility.Collapsed,"Reverting the bandwidth must hide Apply");
+            bitrateControls.Visibility==Visibility.Visible && bandwidthSlider.Visibility==Visibility.Visible &&
+            Named<TextBlock>("QualityHint").Text.Contains("Limited to 11 Mbps"),"A bandwidth-only edit must enable Apply and cap the target");
+        Named<Expander>("AdvancedDisplay").IsExpanded=true;
+        Capture("dashboard-limited",1060,1400);
+        Named<Expander>("AdvancedDisplay").IsExpanded=false;
+        qualityMode.SelectedIndex=5;Invoke("UpdateButtons");
+        Check(limit.Visibility==Visibility.Collapsed && bandwidthSlider.Visibility==Visibility.Collapsed &&
+            manual.Visibility==Visibility.Visible && Named<TextBlock>("QualityHint").Text.Contains("40 Mbps"),
+            "Custom must show only its own target and ignore the automatic limit.");
+        qualityMode.SelectedIndex=0;limit.IsChecked=false;Invoke("UpdateButtons");
+        Check(apply.Visibility==Visibility.Collapsed && bitrateControls.Visibility==Visibility.Collapsed &&
+            !Named<TextBlock>("QualityHint").Text.Contains("11 Mbps"),"Disabling the limit must ignore the old slider value.");
         Invoke("ProcessLine","Encoder: backend=NVENC slots=4 preset=P1 quality=custom bitrate_mbps=40",false,owner);
         Check(Named<TextBlock>("EncodingDetail").Text.Contains("NVIDIA NVENC P1") && Named<TextBlock>("EncodingDetail").Text.Contains("40 Mbps"),
             "The active encoder preset and target must come from the host confirmation.");
@@ -402,7 +423,7 @@ internal static class Program {
             Equals(kofi.Tag, "https://ko-fi.com/andiarvy"), "About must show the Ko-fi button");
         Invoke("ProcessLine","Session: fixture disconnect",true,owner);
         Check(badge.Text=="Connection failed" && ColorOf(badge.Foreground)==Palette("Error"),"Errors must use the error status and color");
-        Check(Named<TextBlock>("ActualFps").Text=="—" && Named<TextBlock>("EncodeLatency").Text=="—" &&
+        Check(Named<TextBlock>("ActualFps").Text=="—" && Named<TextBlock>("RenderLatency").Text=="—" &&
             Named<TextBlock>("VideoMbps").Text=="—" && Named<TextBlock>("PerformanceStatus").Text=="No active stream" &&
             new[]{"FpsGraph","LatencyGraph","BandwidthGraph"}.All(name=>Named<Sparkline>(name).SampleCount==0) &&
             Named<Sparkline>("FpsGraph").Target==0,"Errors must clear stale metrics, traces, and target");
@@ -430,31 +451,38 @@ internal static class Program {
         Check(!Named<Button>("WifiPairButton").IsEnabled&&Named<StackPanel>("WifiPairingPanel").Visibility==Visibility.Collapsed,"Pairing secrets must stay hidden until a server is started and QR requested");
         Invoke("RestoreProfile","wifi");
         Invoke("UpdateButtons");
-        Check(adaptive.Visibility==Visibility.Visible && adaptive.IsChecked==true && qualityMode.SelectedIndex==5 && bandwidthSlider.Value==12 &&
-            Named<TextBlock>("QualityHint").Text.Contains("8–12 Mbps"),"New Wi-Fi profiles must retain the previous automatic bitrate policy");
+        Check(adaptive.Visibility==Visibility.Visible && adaptive.IsChecked==true && qualityMode.SelectedIndex==0 &&
+            limit.IsChecked==false && bitrateControls.Visibility==Visibility.Collapsed &&
+            Named<TextBlock>("QualityHint").Text.Contains("Wi-Fi"),"New Wi-Fi profiles must use adaptive Auto without a user limit.");
+        Invoke("ShowPreferences",new DisplayPreferences(null,"native",60,Quality:"auto"),true,true);
+        Invoke("UpdateButtons");
+        Check(adaptive.IsChecked==true && limit.IsChecked==true && bandwidthSlider.Value==12 &&
+            Named<TextBlock>("QualityHint").Text.Contains("8–12 Mbps"),"Saved legacy Wi-Fi Auto must keep its adaptive 8–12 Mbps policy.");
+        Invoke("RestoreProfile","wifi");
         qualityMode.SelectedIndex=2;
+        limit.IsChecked=true;
         bandwidthSlider.Value=18;
         latencyMethod.SelectedValue = "adaptive";
         encoderMethod.SelectedValue = "nvenc-p3";
         Invoke("SaveProfile");Invoke("SaveSettings");
         var saved = System.Text.Json.JsonSerializer.Deserialize<SavedSettings>(File.ReadAllText(Path.Combine(output,"fixture-settings.json")))!;
-        Check(saved.Profiles!["wifi"].ImageSettings==new StreamQuality(10,18,true,"balanced"),"Wi-Fi sliders and adaptive state must persist together");
+        Check(saved.Profiles!["wifi"].ImageSettings==new StreamQuality(33,18,true,"balanced"),"Wi-Fi sliders and adaptive state must persist together");
         Check(saved.Profiles["wifi"].Encoder == "nvenc-p3", "The preferred encoder must persist with the Wi-Fi profile.");
         Check(saved.Profiles["wifi"].Latency == "adaptive", "Latency must persist per transport.");
         var oldProfile = System.Text.Json.JsonSerializer.Deserialize<DisplayPreferences>("{\"Resolution\":\"native\",\"Fps\":60,\"Quality\":\"wireless\"}")!;
         saved.Profiles["usb"] = oldProfile;
         Field("profiles",saved.Profiles);
         Named<ListBox>("Transport").SelectedIndex=0;Invoke("RestoreProfile","usb");
-        Check(qualityMode.SelectedIndex==5 && bandwidthSlider.Value==12 && adaptive.IsChecked==false,
+        Check(qualityMode.SelectedIndex==5 && bandwidthSlider.Value==12 && limit.IsChecked==true && adaptive.IsChecked==false,
             "An old fixed Wi-Fi preset must migrate to its original target even in a wired profile");
         Check(Equals(encoderMethod.SelectedValue, "auto"), "A wired profile must keep its own encoder selection.");
         Check(Equals(latencyMethod.SelectedValue,"balanced"),"Old profiles default to Balanced.");
         Named<ListBox>("Transport").SelectedIndex=2;Invoke("RestoreProfile","wifi");
-        Check(qualityMode.SelectedIndex==2 && bandwidthSlider.Value==18 && adaptive.IsChecked==true,"Switching back must restore the saved Wi-Fi settings");
+        Check(qualityMode.SelectedIndex==2 && bandwidthSlider.Value==18 && limit.IsChecked==true && adaptive.IsChecked==true,"Switching back must restore the saved Wi-Fi settings");
         Check(Equals(encoderMethod.SelectedValue, "nvenc-p3"), "Restoring Wi-Fi must restore its preferred encoder.");
         Field("host",owner);
         Field("wifiDeviceName","Wi-Fi tablet");
-        Field("activeImageSettings",new StreamQuality(10,18,true,"balanced"));
+        Field("activeImageSettings",new StreamQuality(33,18,true,"balanced"));
         Field("activeDevice",null!);
         Field("activeEncoder","nvenc-p3");
         Field("activeLatency","adaptive");
@@ -487,7 +515,7 @@ internal static class Program {
         Check(Named<TextBlock>("PresentationStats").Text.Contains("Ultra Low Latency") &&
               Rows("TimingRows").Contains("Android drops, Value = 7"),"Show the active receiver preset and counters.");
         Invoke("ProcessLine","Presentation: p95_us=16667 p99_us=16667 drops=0 lead_us=27777 latency=3 render_roundtrip_us=45200",false,owner);
-        Check(Named<TextBlock>("PresentationStats").Text.Contains("Adaptive") &&
+        Check(Named<TextBlock>("PresentationStats").Text.Contains("Adaptive") && Named<TextBlock>("RenderLatency").Text==45.2.ToString("F1") &&
               Rows("TimingRows").Contains("Render round trip, Value = "+45.2.ToString("F1")+" ms"),"Show the acknowledged frame duration.");
         Invoke("ProcessLine","Wi-Fi metrics: rendered_millifps=57700 bitrate_mbps=6",false,owner);
         Field("streamingSize","2560 × 1600");
@@ -518,6 +546,13 @@ internal static class Program {
               !Named<TextBlock>("PresentationStats").Text.Contains("Likely"),"Clear the previous finding on idle.");
         Invoke("ProcessLine","Presentation: latency=3 drops=2",false,owner);
         Check(!Named<TextBlock>("PresentationStats").Text.Contains("USB Accessory"),"Older feedback clears USB details.");
+        Check(Named<TextBlock>("RenderLatency").Text=="—","Older feedback must clear stale render latency.");
+        foreach (var invalid in new[]{"0", "-10", "Infinity", "bad", "10000001"})
+        {
+            Invoke("ProcessLine","Presentation: latency=0 render_roundtrip_us=62500",false,owner);
+            Invoke("ProcessLine","Presentation: latency=0 render_roundtrip_us="+invalid,false,owner);
+            Check(Named<TextBlock>("RenderLatency").Text=="—","Invalid render samples must leave a gap.");
+        }
         Check(Named<StackPanel>("AndroidFpsMetric").Visibility == Visibility.Visible &&
             Named<TextBlock>("ActualFps").FontSize < Named<TextBlock>("AndroidRenderFps").FontSize &&
             Named<TextBlock>("AndroidRenderFps").Text==57.7.ToString("F0")&&Named<TextBlock>("EncodingDetail").Text.Contains("6 Mbps"),

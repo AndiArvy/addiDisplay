@@ -19,8 +19,8 @@ public partial class MainWindow
         Preset: QuickPreset.SelectedItem as string ?? "Custom", Placement: SelectedPlacement);
 
     private DisplayPreferences TransportDefault(string method) =>
-        profiles.GetValueOrDefault(method) ?? new(null, "native", 60, ImageSettings:
-            method == "wifi" ? StreamQuality.FromPreset("auto", true) : StreamQuality.Automatic);
+        profiles.GetValueOrDefault(method) ?? new(null, "native", 60,
+            ImageSettings: StreamQuality.Automatic with { Adaptive = method == "wifi" });
 
     private void SelectDeviceProfile()
     {

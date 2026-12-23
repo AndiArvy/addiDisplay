@@ -33,16 +33,15 @@ public partial class MainWindow
 
         ActualFps.Text = DisplayMetric(sent, "F0");
         CapturedFps.Text = DisplayMetric(captured, "F0");
-        EncodeLatency.Text = DisplayMetric(encode, "F1");
         VideoMbps.Text = DisplayMetric(bandwidth, "F1");
         string Metric(string key, string format = "F1") => DisplayMetric(ReadMetric(line, key), format);
         PipelineStats.ItemsSource = new ReportMetric[] {
+            new("Encode latency", $"{DisplayMetric(encode, "F1")} ms"),
             new("Send / copy", $"{Metric("send_ms=")} / {Metric("copy_ms=")} ms"),
             new("Repeated frames", $"{Metric("repeated_fps=")} FPS"),
             new("PC drops", Metric("dropped_raw=", "F0"))
         };
         FpsGraph.Append(time, sent);
-        LatencyGraph.Append(time, encode);
         BandwidthGraph.Append(time, bandwidth);
         UpdatePerformanceStatus();
     }
@@ -53,10 +52,17 @@ public partial class MainWindow
     {
         int preset = (int)(ReadMetric(line, "latency=") ?? -1);
         if (preset < 0 || preset >= LatencyOptions.Length) return;
+        // A zero round trip means the receiver had no new matched render timestamp.
+        double? latency = ReadMetric(line, "render_roundtrip_us=") / 1000;
+        if (latency is not (> 0 and <= 10_000)) latency = null;
+        RenderLatency.Text = DisplayMetric(latency, "F1");
+        double time = ReadMetric(line, "elapsed_us=") / 1_000_000 ?? Stopwatch.GetElapsedTime(telemetryStart).TotalSeconds;
+        LatencyGraph.Append(time, latency);
+        UpdatePerformanceStatus();
         string Milliseconds(string key) => ReadMetric(line, key) is double us && us > 0 ? (us / 1000).ToString("F1") : "—";
         PresentationStats.Text = LatencyOptions[preset].Label;
         var timing = new List<ReportMetric> {
-            new("Render round trip", $"{Milliseconds("render_roundtrip_us=")} ms"),
+            new("Render round trip", $"{RenderLatency.Text} ms"),
             new("Android drops", DisplayMetric(ReadMetric(line, "drops="), "F0"))
         };
         var frames = new List<ReportMetric> {
@@ -166,7 +172,7 @@ public partial class MainWindow
         PipelineStats.ItemsSource = null;
         UpdateRenderedFps(null);
         TargetFps.Text = "Target — FPS";
-        EncodeLatency.Text = VideoMbps.Text = "—";
+        VideoMbps.Text = "—";
         if (activeWindows > 0)
         {
             previousSummary = SessionMetrics();
@@ -178,7 +184,6 @@ public partial class MainWindow
         telemetryClockOffset = null;
         FpsGraph.Clear();
         FpsGraph.Maximum = 144;
-        LatencyGraph.Clear();
         BandwidthGraph.Clear();
         BandwidthGraph.Maximum = 144;
         UpdatePerformanceStatus();
@@ -190,6 +195,8 @@ public partial class MainWindow
         lastRenderedSample = fps.HasValue ? Environment.TickCount64 : null;
         if (!fps.HasValue)
         {
+            RenderLatency.Text = "—";
+            LatencyGraph.Clear();
             TimingRows.ItemsSource = FrameRows.ItemsSource = null;
             pipelineAvailable = false;
             PresentationStats.Text = StreamAdvice.Text = "";

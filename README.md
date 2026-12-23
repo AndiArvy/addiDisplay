@@ -110,6 +110,8 @@ Both packages include the same Android app and require the same Windows drivers.
 
 The Dashboard replaces the connection steps with **Performance** once the stream starts. **Fresh** counts new desktop frames, **Sent** includes repeated frames, and **Rendered** shows Android's display feedback. A still document can have a low Fresh rate while the display stays connected.
 
+**Latency** shows the render round trip in milliseconds. It includes the time for Android's confirmation to reach Windows. It does not measure when pixels light up. A dash means there is no current render confirmation. Open **Advanced statistics** for **Encode latency** and other timing details.
+
 ![Streaming over USB with Native resolution, 60 FPS, Auto quality and separate Fresh, Sent and Rendered counters](image/windows-streaming-light.png)
 
 *Screenshots show the 0.8.0 Windows interface with example devices and readings. Your available modes and frame rates depend on both devices.*
@@ -171,6 +173,12 @@ Use matching host and receiver builds for the new modes. The 0.8.0 release suppo
 Higher targets can fall back to a supported rate. If motion stutters, try **Half** resolution at **60 FPS**. Manual edits switch the preset to **Custom**. To reuse a configuration, open **Device profiles**, enter a name and select **Save profile**.
 
 For a recommendation, set **Settings → Display → Latency preset → Follow PC** on Android. On Windows, choose **Benchmark → Run benchmark**. A test pattern temporarily replaces the desktop on Android. Review **Compare results** before choosing **Apply recommendation**. Use **Revert settings** to undo it.
+
+### Choose streaming quality on Windows
+
+Leave **Streaming Quality** on **Auto** to match the video bitrate to the resolution and frame rate. New Wi-Fi profiles also adjust bitrate as the connection changes. Saved profiles keep their previous settings.
+
+If the connection struggles during motion, try **Low Bandwidth**. To set a ceiling for the presets, open **Advanced display settings → Limit bitrate** and choose a value. Turning it off restores the full preset range. **Custom** uses its own target instead. The app supports targets from 3 to 120 Mbps. **Video throughput** shows actual usage, which can fall on a still desktop or briefly exceed the target.
 
 ### Pause or finish
 

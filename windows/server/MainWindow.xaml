@@ -306,10 +306,15 @@
          <Border Height="1" Background="{DynamicResource Line}" Margin="0,14,0,8"/>
          <Expander x:Name="AdvancedDisplay" Header="Advanced display settings">
           <StackPanel>
-           <TextBlock x:Name="BandwidthValue" FontWeight="SemiBold" Margin="0,8,0,0"/>
-           <Slider x:Name="MaxBandwidth" Minimum="3" Maximum="120" Value="120" AutomationProperties.Name="Maximum encoder target in Mbps" ValueChanged="ConfigurationChanged"/>
-           <Slider x:Name="ManualTarget" Minimum="3" Maximum="120" Value="40" AutomationProperties.Name="Custom encoder target in Mbps" ValueChanged="ConfigurationChanged"/>
-           <TextBlock Text="Still images use less data. Throughput can briefly exceed the target." Style="{StaticResource Description}" Margin="0,4,0,10"/>
+           <CheckBox x:Name="LimitBitrate" Content="Limit bitrate" Margin="0,8,0,8"
+                     ToolTip="Set a lower maximum for automatic quality presets on this connection."
+                     Checked="ConfigurationChanged" Unchecked="ConfigurationChanged"/>
+           <StackPanel x:Name="BitrateControls" Visibility="Collapsed">
+            <TextBlock x:Name="BandwidthValue" FontWeight="SemiBold" Margin="0,4,0,0"/>
+            <Slider x:Name="MaxBandwidth" Minimum="3" Maximum="120" Value="120" AutomationProperties.Name="Maximum encoder target in Mbps" ValueChanged="ConfigurationChanged"/>
+            <Slider x:Name="ManualTarget" Minimum="3" Maximum="120" Value="40" AutomationProperties.Name="Custom encoder target in Mbps" ValueChanged="ConfigurationChanged"/>
+            <TextBlock Text="Still images use less data. Throughput can briefly exceed the target." Style="{StaticResource Description}" Margin="0,4,0,10"/>
+           </StackPanel>
            <CheckBox x:Name="AdaptiveQuality" Content="Adjust bitrate automatically on Wi-Fi"
                      Checked="ConfigurationChanged" Unchecked="ConfigurationChanged" Visibility="Collapsed" Margin="0,0,0,8"/>
            <Label Content="_Latency preset" Target="{Binding ElementName=LatencyMethod}" Style="{StaticResource FieldLabel}"/>
@@ -387,14 +392,15 @@
           </ContentControl>
           <Grid Margin="0,15,0,0">
            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-           <StackPanel>
-            <TextBlock Text="Encode latency" Style="{StaticResource MetricLabel}"/>
+           <StackPanel ToolTip="Time from a Windows video frame to Android rendering it and the confirmation reaching Windows.">
+            <TextBlock Text="Latency" Style="{StaticResource MetricLabel}"/>
             <StackPanel Orientation="Horizontal">
-             <TextBlock x:Name="EncodeLatency" Text="—" Style="{StaticResource MetricValue}"/>
+             <TextBlock x:Name="RenderLatency" Text="—" Style="{StaticResource MetricValue}"
+                        AutomationProperties.Name="Render round trip in milliseconds"/>
              <TextBlock Text="ms" Style="{StaticResource MetricLabel}" Margin="5,0,0,4" VerticalAlignment="Bottom"/>
             </StackPanel>
             <ContentControl Style="{StaticResource ChartScale}">
-             <local:Sparkline x:Name="LatencyGraph" Maximum="40" MetricUnit="ms"/>
+             <local:Sparkline x:Name="LatencyGraph" Maximum="200" MetricUnit="ms"/>
             </ContentControl>
            </StackPanel>
            <StackPanel Grid.Column="2">

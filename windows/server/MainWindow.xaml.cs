@@ -270,6 +270,7 @@ public partial class MainWindow : Window
         QualityMode.SelectedIndex = quality.Mode == "legacy" ? 5 : Array.IndexOf(StreamQuality.Modes, quality.Mode);
         ManualTarget.Value = quality.Manual;
         MaxBandwidth.Value = quality.MaxBandwidth;
+        LimitBitrate.IsChecked = quality.MaxBandwidth < StreamQuality.MaxBandwidthLimit;
         AdaptiveQuality.IsChecked = quality.Adaptive;
     }
 
