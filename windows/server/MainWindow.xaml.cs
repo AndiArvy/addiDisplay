@@ -41,7 +41,9 @@ public record SavedSettings(string? Serial = null, string Resolution = "native",
 
 public partial class MainWindow : Window
 {
-    private static readonly string[] Methods = ["usb", "adb", "wifi"];
+    private static readonly (string Id, string Label)[] ConnectionMethods =
+        [("usb", "USB accessory"), ("wifi", "Wi-Fi"), ("adb", "ADB")];
+    private static readonly string[] Methods = ConnectionMethods.Select(method => method.Id).ToArray();
     private const int MinimumAndroidVersionCode = 9;
     internal const int BundledAndroidVersionCode = 24;
     internal const string BundledAndroidVersion = "0.8.1";
@@ -112,7 +114,7 @@ public partial class MainWindow : Window
         string method = Option("--transport") ?? settings.Transport;
         if (!Methods.Contains(method)) method = "usb";
         requestedSerial = args.Contains("--auto-start") ? Option("--serial") : null;
-        Transport.ItemsSource = GuideMethod.ItemsSource = new[] { "USB accessory", "ADB", "Wi-Fi" };
+        Transport.ItemsSource = GuideMethod.ItemsSource = ConnectionMethods.Select(method => method.Label).ToArray();
         GuideResults.ItemsSource = guideChecks;
         Transport.SelectedIndex = Array.IndexOf(Methods, method);
         EncoderMethod.ItemsSource = EncoderOptions;

@@ -55,6 +55,21 @@ internal static class Program {
         Field("settingsPath",Path.Combine(output,"fixture-settings.json"));
         Field("settings",new SavedSettings());
         Field("profiles",new Dictionary<string,DisplayPreferences>());
+        string[] labels = ["USB accessory", "Wi-Fi", "ADB"];
+        var dashboardMethods = Named<ListBox>("Transport");
+        Check(dashboardMethods.Items.Cast<string>().SequenceEqual(labels) &&
+              Named<ListBox>("GuideMethod").Items.Cast<string>().SequenceEqual(labels),
+              "Dashboard and Diagnostics must match the Android connection order.");
+        var initialMethod = dashboardMethods.SelectedItem;
+        foreach (var (label, id) in new[] { ("USB accessory", "usb"), ("Wi-Fi", "wifi"), ("ADB", "adb") })
+        {
+            dashboardMethods.SelectedItem = label;
+            Invoke("SaveProfile");
+            var savedMethod = (SavedSettings)typeof(MainWindow).GetField("settings", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!;
+            Check(savedMethod.Transport == id, $"{label} must keep its saved transport ID.");
+        }
+        dashboardMethods.SelectedItem = initialMethod;
+        Console.WriteLine("PASS: USB accessory, Wi-Fi, ADB order and saved transport IDs.");
         string legacyPath = Path.Combine(output, Guid.NewGuid().ToString("N") + ".json");
         File.WriteAllText(legacyPath, """{"Fps":90,"Quality":"high"}""");
         Field("settingsPath",legacyPath);
@@ -206,7 +221,7 @@ internal static class Program {
         Field("refreshing",true);
         Named<ComboBox>("Devices").ItemsSource=new[]{new AndroidDevice("test-device","device","Test Android tablet")};
         Named<ComboBox>("Devices").SelectedIndex=0;
-        Named<ListBox>("Transport").SelectedIndex=1;
+        Named<ListBox>("Transport").SelectedItem="ADB";
         Named<ComboBox>("Resolution").ItemsSource=ModeChoice.ForSize(2560,1600);Named<ComboBox>("Resolution").SelectedIndex=0;
         Named<ComboBox>("FrameRate").SelectedItem="60 FPS";
         Invoke("SyncDeviceCard");State("Ready");
@@ -443,14 +458,14 @@ internal static class Program {
         State("Detected");Invoke("SyncDeviceCard");Invoke("ShowWiredStatus");
         Check(Named<ComboBox>("Devices").Visibility==Visibility.Visible,"Multiple devices must allow switching");
         Check(Named<TextBlock>("Status").Text.Contains("allow USB debugging"),"Unauthorized devices must show the Android permission step");
-        Named<ComboBox>("Devices").SelectedIndex=1;Named<ListBox>("Transport").SelectedIndex=0;
+        Named<ComboBox>("Devices").SelectedIndex=1;Named<ListBox>("Transport").SelectedItem="USB accessory";
         Field("usbStateKnown",true);Field("usbEnabled",false);Invoke("SyncDeviceCard");
         Check(Named<Button>("UsbSetupButton").Visibility==Visibility.Visible,"Direct USB must offer one-time driver setup from the Dashboard");
         Field("usbEnabled",true);Invoke("SyncDeviceCard");
         Check(Named<Button>("UsbSetupButton").Visibility==Visibility.Collapsed,"Installed USB driver must hide its setup action");
         Check(Named<ToggleButton>("UsbServerToggle").IsChecked == true &&
             Named<TextBlock>("UsbServiceStatus").Text == "Enabled", "The switch must reflect the confirmed USB driver status.");
-        Named<ListBox>("Transport").SelectedIndex=2;Field("usbEnabled",false);
+        Named<ListBox>("Transport").SelectedItem="Wi-Fi";Field("usbEnabled",false);
         Named<ComboBox>("Devices").ItemsSource=null;
         Named<ComboBox>("Resolution").ItemsSource=new[]{new ModeChoice("native","Native · auto size",1,0,0)};Named<ComboBox>("Resolution").SelectedIndex=0;
         Field("host",owner);
@@ -482,12 +497,12 @@ internal static class Program {
         var oldProfile = System.Text.Json.JsonSerializer.Deserialize<DisplayPreferences>("{\"Resolution\":\"native\",\"Fps\":60,\"Quality\":\"wireless\"}")!;
         saved.Profiles["usb"] = oldProfile;
         Field("profiles",saved.Profiles);
-        Named<ListBox>("Transport").SelectedIndex=0;Invoke("RestoreProfile","usb");
+        Named<ListBox>("Transport").SelectedItem="USB accessory";Invoke("RestoreProfile","usb");
         Check(qualityMode.SelectedIndex==5 && bandwidthSlider.Value==12 && limit.IsChecked==true && adaptive.IsChecked==false,
             "An old fixed Wi-Fi preset must migrate to its original target even in a wired profile");
         Check(Equals(encoderMethod.SelectedValue, "auto"), "A wired profile must keep its own encoder selection.");
         Check(Equals(latencyMethod.SelectedValue,"balanced"),"Old profiles default to Balanced.");
-        Named<ListBox>("Transport").SelectedIndex=2;Invoke("RestoreProfile","wifi");
+        Named<ListBox>("Transport").SelectedItem="Wi-Fi";Invoke("RestoreProfile","wifi");
         Check(qualityMode.SelectedIndex==2 && bandwidthSlider.Value==18 && limit.IsChecked==true && adaptive.IsChecked==true,"Switching back must restore the saved Wi-Fi settings");
         Check(Equals(encoderMethod.SelectedValue, "nvenc-p3"), "Restoring Wi-Fi must restore its preferred encoder.");
         Field("host",owner);
@@ -576,12 +591,12 @@ internal static class Program {
         Named<RadioButton>("DashboardNav").IsChecked=true;
         Capture("dashboard-wifi",640,520);
         Field("host",null!);
-        Named<ListBox>("Transport").SelectedIndex=1;Invoke("UpdateButtons");
+        Named<ListBox>("Transport").SelectedItem="ADB";Invoke("UpdateButtons");
         Check(Named<StackPanel>("WifiCard").Visibility==Visibility.Collapsed,"Wi-Fi controls must hide in USB modes");
         Invoke("RestoreProfile","adb");
         Check(adaptive.Visibility==Visibility.Collapsed && adaptive.IsChecked==false,"Adaptive bitrate must be limited to Wi-Fi");
         BenchmarkFixture.Verify(window, output, Capture);
-        Named<ListBox>("Transport").SelectedIndex=1;
+        Named<ListBox>("Transport").SelectedItem="ADB";
         Invoke("RestoreProfile","adb");
         State("Waiting");
         VerifyIdleDiscovery(window, output);
@@ -801,7 +816,7 @@ internal static class Program {
         Environment.SetEnvironmentVariable("ADDIDISPLAY_SMOKE_ANDROID_INSTALL", directory);
         var install = typeof(MainWindow).GetMethod("InstallAndroidAppAsync", flags)!;
         var transport = (ListBox)window.FindName("Transport");
-        transport.SelectedIndex = 2;
+        transport.SelectedItem = "Wi-Fi";
         new WindowInteropHelper(window).EnsureHandle();
 
         Task StartInstall() => (Task)install.Invoke(window, null)!;
@@ -863,7 +878,7 @@ internal static class Program {
                 if (File.Exists(installed)) throw new InvalidOperationException("Cancel must leave Android untouched.");
                 await UseDialogAsync(accept: true);
                 var toast = (TextBlock)window.FindName("ToastMessage");
-                if (File.ReadAllText(installed) != "second" || !toast.Text.Contains("installed on Second Tablet") || transport.SelectedIndex != 2)
+                if (File.ReadAllText(installed) != "second" || !toast.Text.Contains("installed on Second Tablet") || !Equals(transport.SelectedItem, "Wi-Fi"))
                     throw new InvalidOperationException("The installer must use the selected serial, verify its version, and keep the selected transport.");
             }
             catch (Exception error) { failure = error; }

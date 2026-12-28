@@ -91,7 +91,7 @@ internal static class BenchmarkFixture
         var name = Get<ComboBox>("ProfileName");
         void Click(string button) => Get<Button>(button).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         void Device(string serial) => Call("ApplyDeviceSnapshot", new List<AndroidDevice>{new(serial,"device","Same model")});
-        Get<ListBox>("Transport").SelectedIndex = 1;
+        Get<ListBox>("Transport").SelectedItem = "ADB";
         Call("RestoreProfile","adb");
         Device("tablet");
         rate.SelectedItem = "120 FPS";
@@ -102,7 +102,7 @@ internal static class BenchmarkFixture
         Call("SaveProfile");
         Device("tablet");
         Require(Equals(rate.SelectedItem,"120 FPS"), "The returning tablet lost its settings.");
-        Get<ListBox>("Transport").SelectedIndex = 0;
+        Get<ListBox>("Transport").SelectedItem = "USB accessory";
         Call("RestoreProfile","usb");
         Require(Equals(rate.SelectedItem,"60 FPS"),"USB inherited the ADB profile.");
         Field("requestedSerial","mock");
@@ -266,7 +266,7 @@ internal static class BenchmarkFixture
                 await (Task)typeof(MainWindow).GetMethod("StopCoreAsync",flags)!.Invoke(window,null)!;
                 Field("adb",Path.Combine(root,"addi-host.exe"));
                 Field("requestedSerial",null!);
-                Get<ListBox>("Transport").SelectedIndex = 1;
+                Get<ListBox>("Transport").SelectedItem = "ADB";
                 Call("RestoreProfile","adb");
                 Device("tablet");
                 await (Task)typeof(MainWindow).GetMethod("StartHostAsync",flags)!.Invoke(window,
