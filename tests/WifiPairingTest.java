@@ -14,6 +14,19 @@ public final class WifiPairingTest {
         check(selected!=null&&selected.host.equals("192.168.137.1")&&selected.port==28000);
         check(selected.pin.equals(pin)&&selected.key.equals(key)&&selected.id.equals(id));
         check(pairing.forDiscoveredPc("d".repeat(32),"192.168.1.30",27184)==null);
+        // A QR from the laptop's upstream interface can be unreachable on its hotspot.
+        check(!WifiPairing.shouldDiscover(0)&&WifiPairing.shouldDiscover(1));
+        check(!WifiPairing.shouldDiscover(2)&&WifiPairing.shouldDiscover(3)&&!WifiPairing.shouldDiscover(4));
+        WifiPairing hotspot=pairing.retryEndpoint(id,"192.168.137.1",27184);
+        check(hotspot.host.equals("192.168.137.1")&&hotspot.port==27184);
+        check(hotspot.pin.equals(pin)&&hotspot.key.equals(key)&&hotspot.id.equals(id));
+        check(hotspot.retryEndpoint(id,pairing.host,pairing.port).code().equals(code));
+        check(pairing.retryEndpoint("d".repeat(32),"192.168.137.1",27184)==pairing);
+        check(pairing.retryEndpoint(id,"192.168.137.1",0)==pairing);
+        check(pairing.retryEndpoint(id,"not-an-address",27184)==pairing);
+        check(pairing.retryEndpoint(id,pairing.host,pairing.port)==pairing);
+        check(pairing.retryEndpoint(id,pairing.host,28000).port==28000);
+        check(pairing.code().equals(code));
         check(pairing.host.equals("192.168.1.20")&&pairing.port==27184);
         boolean invalid=false;try{pairing.withEndpoint("192.168.1.30",0);}catch(IllegalArgumentException expected){invalid=true;}check(invalid);
         invalid=false;try{pairing.withEndpoint("192.168.1.30",65536);}catch(IllegalArgumentException expected){invalid=true;}check(invalid);

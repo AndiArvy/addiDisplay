@@ -352,13 +352,15 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         val useOfflineTiming = offlineTiming
         val rate = modes.panel.last()
         val surface = surfaceView.holder.surface
-        val reconnectCount = wifiFailures
+        val discoverRoute = pairing != null && WifiPairing.shouldDiscover(wifiFailures)
+        val selectedPc = selectedWifiPc.takeIf { wifiFailures == 0 }
         val requestedToken = token
         present(when {
             displayRequest != null -> ConnectionPhase.APPLYING
             reconnecting -> ConnectionPhase.RECONNECTING
             else -> ConnectionPhase.CONNECTING
-        }, if (afterUsbStop) "Waiting for the PC to start the next USB display session."
+        }, if (discoverRoute) "Looking for your paired PC on this network."
+           else if (afterUsbStop) "Waiting for the PC to start the next USB display session."
            else "${transport.label} · ${selected.width} × ${selected.height} · ${selected.fps} FPS target")
 
         worker.execute {
@@ -370,24 +372,27 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 var sessionToken = requestedToken
                 var link: StreamConnection? = null
                 if (pairing != null) {
-                    var endpoint = pairing
-                    if (reconnectCount > 0 && reconnectCount % 3 == 0) {
-                        val found = WifiDiscovery.find().firstOrNull { it.id == pairing.id }
-                        val updated = found?.let { pairing.forDiscoveredPc(it.id, it.host, it.port) }
-                        if (updated != null) {
-                            endpoint = updated
-                            onRequest(request) {
-                                wifiPairing = updated
-                                try { WifiCredentials.save(this, updated) }
-                                catch (error: Exception) { logConnection("Saving updated PC address: ${error.message}") }
-                                updateWifiSaved(updated.host)
-                            }
-                        }
-                    }
+                    val route = if (discoverRoute) {
+                        try { WifiDiscovery.find(pairing.id).firstOrNull() }
+                        catch (_: Exception) { null } // Some networks block broadcasts.
+                    } else selectedPc
+                    val endpoint = route?.let { pairing.retryEndpoint(it.id, it.host, it.port) } ?: pairing
                     if (generation.get() != request) return@execute
                     val session = WifiConnection.open(this, endpoint, Build.MODEL) { pending ->
                         pendingWifi = pending
                         if (generation.get() != request) pending?.close()
+                    }
+                    // UDP replies are hints. Only remember a route after pinned TLS
+                    // and the authenticated session prelude have both succeeded.
+                    onRequest(request) {
+                        selectedWifiPc = null
+                        if (endpoint !== pairing) {
+                            wifiPairing = endpoint
+                            try { WifiCredentials.save(this, endpoint) }
+                            catch (error: Exception) { logConnection("Saving updated PC address: ${error.message}") }
+                            logConnection("Verified a new Wi-Fi route for the paired PC")
+                        }
+                        updateWifiSaved(endpoint.host)
                     }
                     val target = usbSelection.negotiate(session.token, session.divisor, session.fps)
                     chosen = modes.resolve(selected, target[0], target[1])
@@ -602,6 +607,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         try {
             val updated = paired.withHost(screen.wifiAddress.text.toString().trim())
             WifiCredentials.save(this, updated)
+            selectedWifiPc = null
             wifiPairing = updated
             updateWifiSaved()
             stopClient()
@@ -664,8 +670,6 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 screen.showPairChoices(pc.name)
                 return
             }
-            WifiCredentials.save(this, paired)
-            wifiPairing = paired
             updateWifiSaved(pc.host)
             logConnection("Selected nearby PC ${pc.name} at ${pc.host}:${pc.port}")
             resumeConnection()
@@ -679,16 +683,15 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         try {
             val scanned = WifiPairing.parse(code)
             val selected = selectedWifiPc
-            val pairing = if (selected != null && selected.id == scanned.id) scanned.withEndpoint(selected.host, selected.port) else scanned
-            WifiCredentials.save(this, pairing)
+            WifiCredentials.save(this, scanned)
             stopClient()
             closeUsbLink()
-            if (selected?.id != pairing.id) selectedWifiPc = null
-            wifiPairing = pairing
+            if (selected?.id != scanned.id) selectedWifiPc = null
+            wifiPairing = scanned
             connected = false
             connecting = false
             rememberTransport(Transport.WIFI)
-            updateWifiSaved(pairing.host)
+            updateWifiSaved(scanned.host)
             present(ConnectionPhase.WAITING, "PC paired. Connecting over encrypted Wi-Fi.")
             resumeConnection()
         } catch (_: Exception) {

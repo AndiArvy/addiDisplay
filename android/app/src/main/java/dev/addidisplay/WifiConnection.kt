@@ -111,7 +111,7 @@ object WifiConnection {
 
 object WifiDiscovery {
     data class Pc(val id:String,val name:String,val host:String,val port:Int)
-    fun find():List<Pc> {
+    fun find(targetId:String? = null):List<Pc> {
         val found=linkedMapOf<String,Pc>()
         DatagramSocket().use {socket->
             socket.broadcast=true;socket.soTimeout=300
@@ -126,7 +126,9 @@ object WifiDiscovery {
                     val data=JSONObject(packet.data.copyOf(packet.length).toString(Charsets.UTF_8))
                     val id=data.getString("id");val port=data.getInt("port");val host=packet.address.hostAddress?:continue
                     if(data.optString("service")!="addiDisplay"||data.optInt("version")!=1||!id.matches(Regex("[0-9a-f]{32}"))||port !in 1..65535||!WifiPairing.validAddress(host))continue
-                    found[id]=Pc(id,data.optString("name","Windows PC").filterNot {it.isISOControl()}.take(64),host,port)
+                    val pc=Pc(id,data.optString("name","Windows PC").filterNot {it.isISOControl()}.take(64),host,port)
+                    if(targetId==id)return listOf(pc)
+                    if(targetId==null)found[id]=pc
                 }catch(_:java.net.SocketTimeoutException){}catch(_:Exception){}
             }
         }

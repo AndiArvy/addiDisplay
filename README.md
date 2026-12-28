@@ -30,7 +30,7 @@
 
 ## Downloads
 
-**[addiDisplay 0.8.1](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.8.1) · Android build 23**
+**[addiDisplay 0.8.1](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.8.1) · Android build 24**
 
 [Windows Setup](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Setup.exe) · [Windows Portable](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Portable.zip) · [Android APK](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-android.apk) · [SHA-256 checksums](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/SHA256SUMS.txt)
 
@@ -198,7 +198,9 @@ Disconnect the current stream before changing connection methods.
 
 1. Join the same trusted local network on both devices. Select **Wi-Fi** on the Windows Dashboard and choose **Connect** if paused.
 2. When Windows shows **Listening**, click **Pair an Android device**. On Android, select **Wi-Fi → Scan pairing QR** and scan the private code.
-3. Choose the paired PC on Android. Use **Find nearby PCs** to locate it again. If the camera is unavailable, use **Copy pairing code** on Windows and **Wi-Fi options → Paste pairing code** on Android.
+3. Android tries the address in the QR code. If that fails, it looks for the paired PC on the local network on the first retry. You can also select **Find nearby PCs** and choose your PC. If the camera is unavailable, use **Copy pairing code** on Windows and **Wi-Fi options → Paste pairing code** on Android.
+
+If the laptop is also a mobile hotspot, the PC can have two addresses. In **Network and firewall → PC network address**, choose the hotspot adapter's address for a tablet on the hotspot, or the Wi-Fi adapter's address for a tablet on the same router. Reopen **Pair an Android device** to generate a new QR code after changing the address.
 
 Keep the QR and pairing code private. **Settings → Reset pairing** on Windows revokes access for all paired devices.
 

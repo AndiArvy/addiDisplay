@@ -40,6 +40,14 @@ public final class WifiPairing {
     }
     // Discovery supplies an endpoint, never replacement trust credentials.
     public WifiPairing forDiscoveredPc(String pcId,String address,int selectedPort){return id.equals(pcId)?withEndpoint(address,selectedPort):null;}
+    // Try the supplied address first. Alternate discovery and direct retries so a
+    // missing or unusable broadcast reply cannot replace the saved route.
+    public static boolean shouldDiscover(int failures){return failures==1||failures==3;}
+    public WifiPairing retryEndpoint(String pcId,String address,int selectedPort){
+        if(!id.equals(pcId)||!validAddress(address)||selectedPort<1||selectedPort>65535)return this;
+        if(host.equals(address)&&port==selectedPort)return this;
+        return withEndpoint(address,selectedPort);
+    }
     public byte[] keyBytes(){return decodeHex(key);}
     public static byte[] decodeHex(String value){byte[] result=new byte[value.length()/2];for(int i=0;i<result.length;i++)result[i]=(byte)Integer.parseInt(value.substring(i*2,i*2+2),16);return result;}
     public String code(){return "addidisplay://pair?v=1&host="+host+"&port="+port+"&id="+id+"&pin="+pin+"&key="+key;}
