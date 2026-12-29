@@ -5,61 +5,49 @@
 <h1 align="center">Use Android as a second monitor</h1>
 
 <p align="center">
-  Extend your Windows desktop to a tablet or phone and control it by touch.
+  Extend your Windows 11 x64 desktop to an Android 12+ tablet or phone.
 </p>
 
 <p align="center">
-  <a href="#requirements"><img src="image/badges/windows.svg" width="112" alt="Windows 11 x64"></a>
-  <a href="#install-on-android"><img src="image/badges/android.svg" width="100" alt="Android 12+"></a>
-  <a href="linux/README.md"><img src="image/badges/linux.svg" width="86" alt="Linux guide"></a>
+  <strong><a href="https://github.com/AndiArvy/addiDisplay/releases/latest">Latest release</a></strong> ·
+  <a href="https://github.com/AndiArvy/addiDisplay/releases">All releases</a>
+</p>
+
+<h2 align="center">Downloads</h2>
+
+<p align="center">
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/tag/v0.8.1">v0.8.1 release notes</a> · Android build 24
 </p>
 
 <p align="center">
-  <a href="#downloads"><img src="image/badges/downloads.svg" alt="Download addiDisplay"></a>
-  <a href="#installation"><img src="image/badges/first-setup.svg" alt="First setup guide"></a>
-  <a href="https://github.com/sponsors/AndiArvy"><img src="image/badges/github-sponsors.svg" alt="Sponsor AndiArvy on GitHub"></a>
-  <a href="https://ko-fi.com/andiarvy"><img src="image/badges/ko-fi.svg" alt="Support AndiArvy on Ko-fi"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Setup.exe"><img src="image/badges/windows-setup.svg" alt="Download Windows Setup (EXE, x64)"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-android.apk"><img src="image/badges/android-apk.svg" alt="Download the Android APK (build 24)"></a>
+  <br>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Portable.zip"><img src="image/badges/windows-portable.svg" alt="Download Windows Portable (ZIP, x64)"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/SHA256SUMS.txt"><img src="image/badges/checksums.svg" alt="Download SHA-256 checksums for all three packages"></a>
 </p>
 
-<p align="center">
-  <a href="#two-screens-in-use">Demo</a> ·
-  <a href="#quick-start">Connect over USB</a> ·
-  <a href="#use-the-second-screen">Display controls</a> ·
-  <a href="#other-connections">Wi&#8209;Fi and ADB</a> ·
-  <a href="#troubleshooting">Troubleshooting</a>
-</p>
+- **Windows** — Choose **Windows Setup** for a guided install or **Portable ZIP** to run from a folder. Both require the same drivers.
+- **Android** — Download the **Android APK** directly or [copy it from either Windows package](#install-on-android).
+- **Linux** — Follow the [local build guide](linux/README.md).
 
-## Two screens in use
+**First time?** Check the [requirements and driver certificate](#requirements), then [install both apps](#installation) and [connect over USB](#quick-start).
 
-Keep your code and its documentation in view at the same time. Here, the editor shows how addiDisplay chooses a refresh rate. The tablet shows the matching table in a Windows browser.
+<details>
+<summary>Find the files on GitHub Releases</summary>
 
-<table>
-  <tr>
-    <th width="50%">Laptop · VS Code</th>
-    <th width="50%">Tablet · Guide</th>
-  </tr>
-  <tr>
-    <td><a href="image/windows-editor.png"><img src="image/windows-editor.png" width="100%" alt="VS Code showing the monitorRate function in modes.hpp with the 72 FPS case returning 144 Hz"></a></td>
-    <td><a href="image/android-reference.png"><img src="image/android-reference.png" width="100%" alt="Android displaying a Windows browser with the matching refresh rate table and the floating addiDisplay control"></a></td>
-  </tr>
-</table>
+Open the [v0.8.1 release](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.8.1) and expand **Assets** below the release notes. Choose the file for your device.
 
-*Select either image to enlarge it. Both were captured during one [ADB](#adb-for-developers) session with addiDisplay 0.8.1 at 1600 × 1068 and a 60 FPS target.*
+| Package | File |
+| --- | --- |
+| Windows installer | [addiDisplay-v0.8.1-win-x64-Setup.exe][setup] |
+| Windows portable | [addiDisplay-v0.8.1-win-x64-Portable.zip][portable] |
+| Android receiver | [addiDisplay-v0.8.1-android.apk][apk] |
+| Checksums | [SHA256SUMS.txt](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/SHA256SUMS.txt) |
 
-**Try it with your own apps.** [Connect over USB](#quick-start), open a guide in a separate browser window and drag its title bar past the right edge of your laptop screen. Leave your editor on the laptop. With [touch enabled](#control-windows-from-android), scroll the guide on the tablet.
+The **Source code** archives are for building the apps yourself. For a different version, choose it from [all releases](https://github.com/AndiArvy/addiDisplay/releases) and use the Windows and Android packages from the same release.
 
-## Downloads
-
-**[addiDisplay 0.8.1](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.8.1) · Android build 24**
-
-<p>
-  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Setup.exe"><img src="image/badges/windows-setup.svg" alt="Download Windows Setup (x64 EXE)"></a>
-  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Portable.zip"><img src="image/badges/windows-portable.svg" alt="Download Windows Portable (x64 ZIP)"></a>
-  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-android.apk"><img src="image/badges/android-apk.svg" alt="Download the Android APK"></a>
-  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/SHA256SUMS.txt"><img src="image/badges/checksums.svg" alt="View SHA-256 checksums for all three downloads"></a>
-</p>
-
-Choose **Windows Setup** for a guided install or **Windows Portable** to run from an extracted folder. Both include the Android APK and require the same drivers. Review the [requirements](#requirements) before installing. For a local Linux build, see [addiDisplay on Linux](linux/README.md).
+</details>
 
 <details>
 <summary>Upgrading from 0.8.0 or a preview</summary>
@@ -69,6 +57,33 @@ Quit addiDisplay from the Windows tray. Run Setup or extract Portable into a new
 Check the display driver in **Settings** before choosing a new refresh rate. If a new mode fails to connect, select **Try Native at 60 FPS** on the Dashboard. This retry leaves your saved Windows profile unchanged.
 
 </details>
+
+## Two screens in use
+
+Keep your editor on the laptop, drag the guide onto the tablet and [scroll it by touch](#control-windows-from-android).
+
+<table>
+  <tr>
+    <th width="50%">Laptop · Code</th>
+    <th width="50%">Tablet · Guide</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="image/windows-editor.png"><img src="image/windows-editor.png" width="100%" alt="VS Code showing the monitorRate function in modes.hpp with the 72 FPS case returning 144 Hz"></a></td>
+    <td align="center"><a href="image/android-reference.png"><img src="image/android-reference.png" width="100%" alt="Android displaying a Windows browser with the matching refresh rate table and the floating addiDisplay control"></a></td>
+  </tr>
+</table>
+
+<p align="center">
+  <em>One <a href="#adb-for-developers">ADB</a> session at 1600 × 1068 with a 60 FPS target. Select either image to enlarge it.</em>
+</p>
+
+<p align="center">
+  <a href="#quick-start">USB</a> ·
+  <a href="#wi-fi">Wi-Fi</a> ·
+  <a href="#adb-for-developers">ADB</a><br>
+  <a href="#use-the-second-screen">Display controls</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
+</p>
 
 ## Requirements
 
@@ -85,20 +100,18 @@ For the first connection, use **USB accessory**. You need a data cable and an un
 
 ## Installation
 
-![Setup or Portable](image/badges/setup.svg)
-
-Start with Windows, copy the APK to Android, then set up the drivers. **Copy the APK before enabling the USB accessory service** if you use USB file transfer.
+Start with Windows, install the Android app, then set up the drivers. If you use USB file transfer, **copy the APK before enabling the USB accessory service**.
 
 *The Windows setup and control screens below use the 0.8.1 interface with example devices and readings. Android screenshots were captured on a tablet running build 24.*
 
 ### Install on Windows
 
-Install both runtimes and quit any running copy of addiDisplay from the tray. Choose one package.
+Install [both runtimes](#requirements) and quit any running copy of addiDisplay from the tray. Choose one package.
 
-- **Setup** — Run `addiDisplay-v0.8.1-win-x64-Setup.exe`. Leave **Open Settings to check compatibility and set up drivers** selected. Click **Install**. The app opens **Settings** with auto-connect paused.
-- **Portable** — Extract `addiDisplay-v0.8.1-win-x64-Portable.zip` to a writable folder and open `addiDisplay.exe`. A fresh copy checks compatibility automatically. Open **Settings** from the sidebar.
+- **[Download Windows Setup (EXE)][setup]** and run the installer. Leave **Open Settings to check compatibility and set up drivers** selected. Click **Install**. The app opens **Settings** with auto-connect paused.
+- **[Download Windows Portable (ZIP)][portable]** and extract it to a writable folder. Open `addiDisplay.exe`. A fresh copy checks compatibility automatically. Open **Settings** from the sidebar.
 
-Both packages include the same Android app and require the same Windows drivers. Setup installs the app for the current user. Driver installation is a separate step.
+Setup installs the app for the current user. [Driver installation](#set-up-the-windows-display-driver) is a separate step for both packages.
 
 <p align="center">
   <img src="image/windows-setup.png" width="542" alt="Setup with the option to open Settings selected and optional desktop shortcut and sign-in startup unchecked">
@@ -108,7 +121,7 @@ Both packages include the same Android app and require the same Windows drivers.
 
 > **Moving from a preview or debug APK?** Android blocks updates signed with a different key. Record your preferences before removing the old receiver. **Uninstalling deletes its local settings and saved Wi-Fi pairings.** Install the new APK and pair again if you use Wi-Fi. Updates signed with the same release key can install in place.
 
-1. On Windows, choose **Settings → Install on Android → Show Android APK**. Copy `addiDisplay.apk` to the Android **Downloads** folder. The standalone `addiDisplay-v0.8.1-android.apk` is identical.
+1. [Download the APK on Android][apk] or use the identical copy on Windows. For the bundled copy, choose **Settings → Install on Android → Show Android APK** and copy `addiDisplay.apk` to the Android **Downloads** folder.
 2. On Android, open the APK in your file manager. If prompted, allow that app to install the APK, then tap **Install**.
 3. Open addiDisplay and select **USB**. If you copied the file by cable, unplug it for now.
 
@@ -136,7 +149,7 @@ Both packages include the same Android app and require the same Windows drivers.
 
 ## Quick start
 
-![USB accessory](image/badges/usb.svg)
+Once [both apps and the display driver](#installation) are installed, connect with a USB data cable. USB debugging can stay off.
 
 1. On the Windows **Dashboard**, select **USB accessory**. If you see **Enable USB accessory**, select it and approve the service setup. If auto-connect is paused, select **Connect**.
 2. Unlock Android, keep addiDisplay on **USB** and connect the data cable. Choose **File transfer** if Android asks for a USB mode.
@@ -148,8 +161,6 @@ Both packages include the same Android app and require the same Windows drivers.
 **To restore USB file transfer**, disconnect the stream and turn off **Settings → USB connection → USB accessory service**. Approve the change and reconnect the cable. File transfer stays unavailable while this service is enabled, even if you close the app.
 
 ## Use the second screen
-
-![Extended desktop](image/badges/display.svg)
 
 The Dashboard replaces the connection steps with **Performance** once the stream starts. **Fresh** counts new desktop frames, **Sent** includes repeated frames, and **Rendered** shows Android's display feedback. A still document can have a low Fresh rate while the display stays connected.
 
@@ -172,8 +183,6 @@ Use **Arrange displays** to open Windows Display Settings for finer alignment. C
 
 ### Control Windows from Android
 
-![Touch and pointer](image/badges/touch.svg)
-
 Tap the floating monitor icon on Android to open **Display controls**. Press **Back** to open them even when the icon is hidden.
 
 ![Android Display controls over the reference guide, with touch forwarding, orientation, brightness and disconnect controls](image/android-controls.png)
@@ -190,8 +199,6 @@ Tap the floating monitor icon on Android to open **Display controls**. Press **B
 </details>
 
 ### Choose a preset
-
-![Auto FPS](image/badges/performance.svg)
 
 Start with **Native**, **60 FPS** and **Auto** quality. To change several settings at once, choose **Quick Preset** on either device. On Windows, select **Apply changes**. Choosing a preset on Android briefly restarts the stream.
 
@@ -244,7 +251,7 @@ Disconnect the current stream before changing connection methods.
 
 ### Wi-Fi
 
-![Experimental Wi-Fi](image/badges/wifi.svg)
+Wi-Fi is experimental. Start at **60 FPS** or lower.
 
 1. Join the same trusted local network on both devices. Select **Wi-Fi** on the Windows Dashboard and choose **Connect** if paused.
 2. When Windows shows **Listening**, click **Pair an Android device**. On Android, select **Wi-Fi → Scan pairing QR** and scan the private code.
@@ -281,9 +288,7 @@ On Windows, open **Diagnostics**, choose the connection method and select **Run 
 | An extra monitor remains after a crash | Reconnect and choose **Disconnect**. If necessary, disconnect the addiDisplay monitor in Windows Display Settings. |
 | Linux shows only the built-in screen | Follow [Extend on GNOME Wayland](linux/README.md#extend-on-gnome-wayland). |
 
-[![Report an issue](image/badges/diagnostics.svg)](https://github.com/AndiArvy/addiDisplay/issues)
-
-Include the app versions, Android model, connection method and steps to reproduce. In **Diagnostics → Troubleshooting data**, choose **Copy diagnostic summary** or **Export diagnostic report**. Review the report before sharing and keep private codes and raw logs out of public issues.
+Check [existing issues](https://github.com/AndiArvy/addiDisplay/issues) before [reporting a new issue](https://github.com/AndiArvy/addiDisplay/issues/new). Include the app versions, Android model, connection method and steps to reproduce. In **Diagnostics → Troubleshooting data**, choose **Copy diagnostic summary** or **Export diagnostic report**. Review the report before sharing and keep private codes and raw logs out of public issues.
 
 ## Uninstall on Windows
 
@@ -291,17 +296,23 @@ Restore USB file transfer first if needed. Disable **Start addiDisplay when I si
 
 ## Support addiDisplay
 
-If addiDisplay helps you work, you can support [AndiArvy](https://github.com/AndiArvy) using either platform. Both options are also in **About** on Windows and **Settings → About** on Android.
+<p align="center">
+  If addiDisplay helps you work, you can support <a href="https://github.com/AndiArvy">AndiArvy</a> on either platform.
+</p>
 
-[![Sponsor AndiArvy on GitHub](image/badges/github-sponsors.svg)](https://github.com/sponsors/AndiArvy)
-[![Support AndiArvy on Ko-fi](image/badges/ko-fi.svg)](https://ko-fi.com/andiarvy)
+<p align="center">
+  <a href="https://github.com/sponsors/AndiArvy"><img src="image/badges/github-sponsors.svg" alt="Sponsor AndiArvy on GitHub"></a>
+  <a href="https://ko-fi.com/andiarvy"><img src="image/badges/ko-fi.svg" alt="Support AndiArvy on Ko-fi"></a>
+</p>
 
 ## License
-
-[![GNU GPL v3.0 only](image/badges/license.svg)](LICENSE)
 
 Copyright © 2026 AndiArvy. This revision of addiDisplay is licensed under the [GNU General Public License, version 3 only](LICENSE). Official downloads are free. Forks may accept donations or charge for copies. Anyone distributing binaries must provide corresponding source as described in section 6.
 
 Preserve copyright and license notices, credit **addiDisplay by AndiArvy** and mark modified versions clearly. See [NOTICE](NOTICE) for attribution, branding and operating risks. [Third-party components](LICENSES/third-party/README.md) and earlier releases retain their respective terms.
 
 By submitting an original contribution for inclusion, you agree to license it under GPL-3.0-only. You keep your copyright. Submit only material you have permission to contribute and identify third-party sources and their terms.
+
+[setup]: https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Setup.exe
+[portable]: https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Portable.zip
+[apk]: https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-android.apk

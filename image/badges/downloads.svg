@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="152" height="40" viewBox="0 -2 152 40" role="img" aria-label="Download">
-  <title>Download</title>
-  <rect width="152" height="36" rx="6" fill="#185ABA"/>
-  <path d="M6 0h28v36H6a6 6 0 0 1-6-6V6a6 6 0 0 1 6-6z" fill="#0F1521" opacity=".18"/>
-  <g transform="translate(7 8)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/>
-  </g>
-  <text x="93" y="23" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">Download</text>
-</svg>
