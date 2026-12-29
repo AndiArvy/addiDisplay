@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="40" viewBox="0 -2 152 40" role="img" aria-label="SHA-256 sums">
+  <title>SHA-256 sums</title>
+  <rect width="152" height="36" rx="6" fill="#465974"/>
+  <g transform="translate(10 8)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 1.5 17 4v5c0 4-2.7 7.1-7 9.5C5.7 16.1 3 13 3 9V4zM6.8 10l2.1 2.1 4.6-4.6"/>
+  </g>
+  <text x="89" y="23" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">SHA-256 sums</text>
+</svg>

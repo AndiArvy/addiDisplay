@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="40" viewBox="0 -2 152 40" role="img" aria-label="Portable ZIP">
+  <title>Portable ZIP</title>
+  <rect width="152" height="36" rx="6" fill="#2655A8"/>
+  <g transform="translate(10 8)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2 7V4a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7h16"/><path d="M9 9h1m0 2h1m-2 2h1v1H9z"/>
+  </g>
+  <text x="89" y="23" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">Portable ZIP</text>
+</svg>

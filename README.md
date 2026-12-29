@@ -1,42 +1,74 @@
 <p align="center">
-  <img src="image/banner.png" width="100%" alt="addiDisplay — a laptop and Android tablet sharing an extended desktop over USB">
+  <img src="image/banner.svg" width="100%" alt="addiDisplay — drag a window from a Windows laptop to an Android tablet">
 </p>
 
 <h1 align="center">Use Android as a second monitor</h1>
 
 <p align="center">
-  With addiDisplay, you can drag a window onto your tablet or phone and control Windows by touch.
+  Extend your Windows desktop to a tablet or phone and control it by touch.
 </p>
 
 <p align="center">
-  <a href="#requirements"><img src="image/badges/windows.svg" alt="Windows 11 x64"></a>
-  <a href="#install-on-android"><img src="image/badges/android.svg" alt="Android 12+"></a>
-  <a href="linux/README.md"><img src="image/badges/linux.svg" alt="Linux guide"></a>
+  <a href="#requirements"><img src="image/badges/windows.svg" width="112" alt="Windows 11 x64"></a>
+  <a href="#install-on-android"><img src="image/badges/android.svg" width="100" alt="Android 12+"></a>
+  <a href="linux/README.md"><img src="image/badges/linux.svg" width="86" alt="Linux guide"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/sponsors/AndiArvy"><img src="image/badges/github-sponsors.svg" width="144" alt="Sponsor AndiArvy on GitHub"></a>
-  <a href="https://ko-fi.com/andiarvy"><img src="image/badges/ko-fi.svg" width="144" alt="Support AndiArvy on Ko-fi"></a>
+  <a href="#downloads"><img src="image/badges/downloads.svg" alt="Download addiDisplay"></a>
+  <a href="#installation"><img src="image/badges/first-setup.svg" alt="First setup guide"></a>
+  <a href="https://github.com/sponsors/AndiArvy"><img src="image/badges/github-sponsors.svg" alt="Sponsor AndiArvy on GitHub"></a>
+  <a href="https://ko-fi.com/andiarvy"><img src="image/badges/ko-fi.svg" alt="Support AndiArvy on Ko-fi"></a>
 </p>
 
 <p align="center">
-  <a href="#installation">First setup</a> ·
+  <a href="#two-screens-in-use">Demo</a> ·
   <a href="#quick-start">Connect over USB</a> ·
   <a href="#use-the-second-screen">Display controls</a> ·
-  <a href="#other-connections">Wi-Fi and ADB</a> ·
-  <a href="#troubleshooting">Troubleshooting</a> ·
-  <a href="#support-addidisplay">Support</a>
+  <a href="#other-connections">Wi&#8209;Fi and ADB</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
 </p>
+
+## Two screens in use
+
+Keep your code and its documentation in view at the same time. Here, the editor shows how addiDisplay chooses a refresh rate. The tablet shows the matching table in a Windows browser.
+
+<table>
+  <tr>
+    <th width="50%">Laptop · VS Code</th>
+    <th width="50%">Tablet · Guide</th>
+  </tr>
+  <tr>
+    <td><a href="image/windows-editor.png"><img src="image/windows-editor.png" width="100%" alt="VS Code showing the monitorRate function in modes.hpp with the 72 FPS case returning 144 Hz"></a></td>
+    <td><a href="image/android-reference.png"><img src="image/android-reference.png" width="100%" alt="Android displaying a Windows browser with the matching refresh rate table and the floating addiDisplay control"></a></td>
+  </tr>
+</table>
+
+*Select either image to enlarge it. Both were captured during one [ADB](#adb-for-developers) session with addiDisplay 0.8.1 at 1600 × 1068 and a 60 FPS target.*
+
+**Try it with your own apps.** [Connect over USB](#quick-start), open a guide in a separate browser window and drag its title bar past the right edge of your laptop screen. Leave your editor on the laptop. With [touch enabled](#control-windows-from-android), scroll the guide on the tablet.
 
 ## Downloads
 
 **[addiDisplay 0.8.1](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.8.1) · Android build 24**
 
-[Windows Setup](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Setup.exe) · [Windows Portable](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Portable.zip) · [Android APK](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-android.apk) · [SHA-256 checksums](https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/SHA256SUMS.txt)
+<p>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Setup.exe"><img src="image/badges/windows-setup.svg" alt="Download Windows Setup (x64 EXE)"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-win-x64-Portable.zip"><img src="image/badges/windows-portable.svg" alt="Download Windows Portable (x64 ZIP)"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/addiDisplay-v0.8.1-android.apk"><img src="image/badges/android-apk.svg" alt="Download the Android APK"></a>
+  <a href="https://github.com/AndiArvy/addiDisplay/releases/download/v0.8.1/SHA256SUMS.txt"><img src="image/badges/checksums.svg" alt="View SHA-256 checksums for all three downloads"></a>
+</p>
 
-**Upgrading from 0.8.0?** Quit the Windows tray app and update both devices. Install the APK over the previous release, then run Setup or extract Portable into a new folder. Check the display driver in **Settings** before choosing a new refresh rate. If a new mode fails to connect, select **Try Native at 60 FPS** on the Dashboard. This retry leaves your saved Windows profile unchanged.
+Choose **Windows Setup** for a guided install or **Windows Portable** to run from an extracted folder. Both include the Android APK and require the same drivers. Review the [requirements](#requirements) before installing. For a local Linux build, see [addiDisplay on Linux](linux/README.md).
 
-Both Windows packages include the Android APK. Review the [development driver requirements](#requirements) before installing. If you used a preview, read the [Android upgrade instructions](#install-on-android) first. For a local Linux build, see [addiDisplay on Linux](linux/README.md).
+<details>
+<summary>Upgrading from 0.8.0 or a preview</summary>
+
+Quit addiDisplay from the Windows tray. Run Setup or extract Portable into a new folder. Install Android build 24 over the previous release. For a preview or debug APK, check the [Android signing instructions](#install-on-android) first.
+
+Check the display driver in **Settings** before choosing a new refresh rate. If a new mode fails to connect, select **Try Native at 60 FPS** on the Dashboard. This retry leaves your saved Windows profile unchanged.
+
+</details>
 
 ## Requirements
 
@@ -56,6 +88,8 @@ For the first connection, use **USB accessory**. You need a data cable and an un
 ![Setup or Portable](image/badges/setup.svg)
 
 Start with Windows, copy the APK to Android, then set up the drivers. **Copy the APK before enabling the USB accessory service** if you use USB file transfer.
+
+*The Windows setup and control screens below use the 0.8.1 interface with example devices and readings. Android screenshots were captured on a tablet running build 24.*
 
 ### Install on Windows
 
@@ -78,7 +112,14 @@ Both packages include the same Android app and require the same Windows drivers.
 2. On Android, open the APK in your file manager. If prompted, allow that app to install the APK, then tap **Install**.
 3. Open addiDisplay and select **USB**. If you copied the file by cable, unplug it for now.
 
+![Android receiver with USB selected, waiting for the PC, with Wi-Fi and ADB beside it](image/android-home.png)
+
+<details>
+<summary>Find the bundled APK in Windows Settings</summary>
+
 ![Windows Settings showing Show Android APK, Recheck compatibility and the disabled USB accessory service](image/windows-android-install.png)
+
+</details>
 
 ### Set up the Windows display driver
 
@@ -116,8 +157,6 @@ The Dashboard replaces the connection steps with **Performance** once the stream
 
 ![Streaming over USB with Native resolution, 60 FPS, Auto quality and separate Fresh, Sent and Rendered counters](image/windows-streaming-light.png)
 
-*Screenshots show the 0.8.0 Windows interface with example devices and readings. Your available modes and frame rates depend on both devices.*
-
 ### Position the display
 
 Open **Dashboard → Display management → Extend desktop**. Choose **Right**, **Left**, **Above** or **Below**, then select **Apply changes**. The stream briefly restarts. Choose **Keep changes** within **15 seconds** or the previous position returns.
@@ -136,6 +175,8 @@ Use **Arrange displays** to open Windows Display Settings for finer alignment. C
 ![Touch and pointer](image/badges/touch.svg)
 
 Tap the floating monitor icon on Android to open **Display controls**. Press **Back** to open them even when the icon is hidden.
+
+![Android Display controls over the reference guide, with touch forwarding, orientation, brightness and disconnect controls](image/android-controls.png)
 
 - Turn on **Forward touch to Windows**, or enable **Touch input** on the Windows Dashboard. Select **Windows Touch** for multitouch or **Pointer** for single-finger clicks and drags. Lift your finger before switching methods.
 - Use **Display settings** to adjust resolution, frame rate and quality. **Show FPS** toggles the counter. For more detail, choose **Settings → Overlay → Details**.
@@ -165,7 +206,16 @@ Start with **Native**, **60 FPS** and **Auto** quality. To change several settin
 
 ### Choose a resolution and frame rate
 
-Use matching host and receiver builds for the new modes. The 0.8.0 release supports Native, Half and Quarter at 60, 90 or 120 FPS.
+Open **Display settings** on Android or use the Windows Dashboard. Update both apps to 0.8.1 for the full set of modes. Available rates depend on the panel, decoder and PC.
+
+<details>
+<summary>See resolution, frame rate and latency controls on Android</summary>
+
+![Android Display settings with 75% resolution, a 144 FPS target and Follow PC for latency](image/android-display.png)
+
+The screenshot shows the settings saved on this tablet. For a first connection, start with **Native** and **60 FPS**.
+
+</details>
 
 - **Native**, **85%**, **75%**, **67%**, **Half** and **Quarter** scale both dimensions of the panel, rounded down to even pixels.
 - **720p**, **1080p**, **1440p** and **4K UHD** use a 16:9 desktop. Other screen shapes show black bars so the full desktop remains visible. Above-native sizes are downscaled and can increase encoding cost. Android filters standard modes using reported HEVC support.

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="40" viewBox="0 -2 152 40" role="img" aria-label="First setup">
+  <title>First setup</title>
+  <rect width="152" height="36" rx="6" fill="#2655A8"/>
+  <path d="M6 0h28v36H6a6 6 0 0 1-6-6V6a6 6 0 0 1 6-6z" fill="#0F1521" opacity=".18"/>
+  <g transform="translate(7 8)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 5Q6 2 2 4v12q4-2 8 1 4-3 8-1V4q-4-2-8 1v12"/>
+  </g>
+  <text x="93" y="23" text-anchor="middle" fill="white" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="bold">First setup</text>
+</svg>

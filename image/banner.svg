@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 336" width="1280" height="336"
+     role="img" aria-label="addiDisplay. Drag a window from a Windows laptop onto an Android tablet.">
+  <title>addiDisplay</title>
+  <desc>A code editor stays on the laptop while a reference window moves onto the tablet.</desc>
+  <defs>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.3" fill="#32435c"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="336" rx="22" fill="#0f1521"/>
+  <rect x="540" y="20" width="700" height="300" fill="url(#dots)"/>
+
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <text x="63" y="178" font-weight="700" font-size="86" letter-spacing="-4.3" fill="#f1f6ff">addi<tspan fill="#a4cbff">Display</tspan></text>
+    <g font-size="24" font-weight="500" fill="#b3c3db">
+      <text x="106" y="237">USB</text>
+      <text x="237" y="237">Wi-Fi</text>
+      <text x="388" y="237">ADB</text>
+    </g>
+  </g>
+  <g stroke="#a4cbff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M81 238v-21m-3 3 3-3 3 3m-3 14-7-6v-3m7 5 7-6v-2"/>
+    <circle cx="81" cy="239" r="2"/><circle cx="74" cy="224" r="1.6"/><path d="M86 219h4v4h-4z"/>
+    <path d="M194 223q13-11 26 0m-22 5q9-8 18 0m-14 5q5-5 10 0"/>
+    <circle cx="207" cy="238" r="1"/>
+    <rect x="344" y="217" width="29" height="22" rx="4"/>
+    <path d="m350 224 4 4-4 4m9 0h7"/>
+  </g>
+
+  <!-- The two screens share an edge. The dragged window is clipped at the bezel. -->
+  <g stroke="#a4cbff" stroke-width="3">
+    <rect x="567" y="52" width="359" height="220" rx="15" fill="#151f30"/>
+    <path d="M541 266h157l6 6h85l6-6h157v4a15 15 0 0 1-15 15H556a15 15 0 0 1-15-15z" fill="#32435c"/>
+    <rect x="961" y="105" width="237" height="180" rx="18" fill="#151f30"/>
+  </g>
+  <rect x="580" y="65" width="333" height="188" rx="6" fill="#213f66"/>
+  <rect x="973" y="117" width="213" height="156" rx="9" fill="#194fa1"/>
+  <path d="M1052 264h54" stroke="#a4cbff" stroke-width="3" stroke-linecap="round"/>
+  <!-- Editor -->
+  <rect x="601" y="84" width="251" height="151" rx="8" fill="#0f1521"/>
+  <path d="M601 111h251m-223 0v124" stroke="#32435c" stroke-width="2"/>
+  <g fill="#7793b5">
+    <circle cx="615" cy="98" r="3"/><circle cx="626" cy="98" r="3"/><circle cx="637" cy="98" r="3"/>
+  </g>
+  <g stroke-width="6" stroke-linecap="round">
+    <path d="M646 131h38m-20 39h42m-60 39h18" stroke="#a4cbff"/>
+    <path d="M698 131h65m-99 19h22m-6 39h30" stroke="#f1f6ff"/>
+    <path d="M699 150h54m-33 20h25m-20 19h46" stroke="#75e5bb"/>
+  </g>
+  <!-- Reference document -->
+  <path d="M913 137h-76a9 9 0 0 0-9 9v80a9 9 0 0 0 9 9h76zm60 0h133a9 9 0 0 1 9 9v80a9 9 0 0 1-9 9H973z" fill="#f3f6fb"/>
+  <path d="M828 161h85m60 0h142" stroke="#ccd9ec" stroke-width="2"/>
+  <path d="M843 149h26m-23 28h44m-44 15h24" stroke="#194fa1" stroke-width="5" stroke-linecap="round"/>
+  <g stroke="#9cacc2" stroke-width="5" stroke-linecap="round">
+    <path d="M846 212h56m84 0h69m-69-18h109m-109-17h59"/>
+  </g>
+  <path d="m1027 137 15 48 9-15 18 18 9-9-18-18 16-8z" fill="#75e5bb" stroke="#0f1521" stroke-width="4" stroke-linejoin="round"/>
+</svg>
