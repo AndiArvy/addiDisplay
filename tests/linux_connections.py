@@ -196,6 +196,35 @@ def wifi_client(key, certificate, version):
     return peer
 
 
+def check_adaptive(peer, session, work):
+    # At 320x240 and 60 FPS Auto starts at 9 Mbps. Keep receiving a single
+    # session while the receiver reports a congested link and then recovers.
+    def drain(seconds):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            kind, owner, _, _, payload = receive(peer)
+            assert kind == 7 and owner == session and payload
+
+    def target(mbps):
+        marker = f"Mbps, target {mbps} Mbps"
+        for _ in range(15):
+            if marker in (work / "host.log").read_text():
+                return
+            drain(0.1)
+        raise AssertionError(f"Missing adaptive encoder target of {mbps} Mbps")
+
+    drain(1.1)
+    target(9)
+    for seq in range(2, 10):
+        report = (35000, 140, 160) if seq < 4 else (60000, 10, 17)
+        send(peer, 9, struct.pack("<III", *report), session, sequence=seq)
+        drain(1)
+        if seq == 3:
+            target(6)
+    target(7)
+    print("Wi-Fi Auto reduced the bitrate under congestion and recovered in the same session")
+
+
 def check_wifi(work):
     with host(work, "wifi"):
         address = (LOOPBACK, 27185)
@@ -232,9 +261,11 @@ def check_wifi(work):
         with wifi_client(key, pin, ssl.TLSVersion.TLSv1_2) as peer:
             ready, token, divisor, fps = struct.unpack("<B32sII", read(peer, 41))
             assert ready == 0 and (divisor, fps) == (2, 60)
-            video(peer, token, wifi=True)
+            session = video(peer, token, wifi=True)
             with wifi_client(key, pin, ssl.TLSVersion.TLSv1_3) as busy:
                 assert read(busy, 1) == b"\x01"
+            if "--adaptive" in sys.argv[2:]:
+                check_adaptive(peer, session, work)
             wait_for_stop(peer)
 
         def reconnect():

@@ -162,7 +162,7 @@ cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
 cmake --build build/linux-release --parallel 4
 ctest --test-dir build/linux-release --output-on-failure
 python3 tests/linux_android.py build/linux-release/linux/linux-ui-tests "$(bash tools/linux-android.sh)"
-xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/addiDisplay-linux
+xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/addiDisplay-linux --adaptive
 xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/linux-usb-tests --usb
 xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/linux-ui-tests --benchmark
 bash tools/package-linux.sh
