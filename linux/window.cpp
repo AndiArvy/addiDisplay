@@ -200,6 +200,14 @@ const QStringList presetNames{"Custom", "Office", "Balanced", "Gaming", "Creativ
 const QStringList qualityNames{"Auto", "Low Bandwidth", "Balanced", "High", "Maximum", "Custom"};
 const QStringList timingNames{"Balanced", "Ultra Low Latency", "Smooth", "Adaptive"};
 
+QString benchmarkTitle(const Profile& mode) {
+    const auto& controls = mode.controls;
+    const auto quality = controls.quality == "custom" ? QString("%1 Mbps").arg(controls.manual) :
+        qualityNames.value(controls.qualityId(), "Previous quality");
+    return QString("%1 · %2 FPS · %3 · %4").arg(resolutionById(mode.divisor).label)
+        .arg(mode.fps).arg(quality, timingNames.at(controls.timingId()));
+}
+
 QString streamHealth(const Status& state) {
     if (state.idle) return "Eco mode · Repeating a still desktop at up to 10 FPS.";
     if (!state.pipeline) return "Update Android to see delivery details.";
@@ -648,7 +656,7 @@ Window::Ui::Ui(Window* owner) : window(owner), desktopTheme(gnomeSession(), [thi
     QObject::connect(discovery, &QTimer::timeout, window, [this] { scan(); });
     discovery->start(1000);
 
-    if (prefs.value("usbAutoConnect", true).toBool() && outputs->currentIndex() >= 0)
+    if (prefs.value("usbAutoConnect", false).toBool() && outputs->currentIndex() >= 0)
         connectHost();
     else {
         host.pause(method);
@@ -1685,7 +1693,7 @@ Settings Window::Ui::makeSettings() const {
     controls.manual = applied.value("manual").toUInt();
     settings.legacy = {std::clamp(prefs.value(profileKey("quality"), 33).toUInt(), 1u, 100u), controls.cap};
     settings.encoder = encoderChoice(applied.value("encoder").toString().toStdString());
-    settings.touch = touchQuick->isChecked();
+    settings.touch = touchSettings->isChecked();
     settings.touchMode = touchMethod->currentData() == "native" ? TouchMode::native : TouchMode::pointer;
     return settings;
 }
@@ -1738,7 +1746,7 @@ void Window::Ui::startCandidate() {
 void Window::Ui::measure(const Status& state) {
     auto& run = *trial;
     const auto& mode = run.candidates.at(run.index);
-    const auto title = QString("%1 · %2 FPS").arg(resolutionById(mode.divisor).label).arg(mode.fps);
+    const auto title = benchmarkTitle(mode);
     benchmarkStatus->setText(QString("Testing %1 of %2 · %3\n%4 of 8 samples")
         .arg(run.index + 1).arg(run.candidates.size()).arg(title).arg(run.sample.windows));
     if (run.total.elapsed() > 60000) return finishBenchmark("Time limit reached.");
@@ -1780,8 +1788,7 @@ void Window::Ui::finishBenchmark(const QString& outcome) {
     if (!outcome.isEmpty()) recommendation.reset();
     QString message = outcome;
     if (recommendation) {
-        message = QString("Recommended · %1 at %2 FPS").arg(resolutionById(recommendation->divisor).label)
-            .arg(recommendation->fps);
+        message = "Recommended · " + benchmarkTitle(*recommendation);
     } else if (message.isEmpty()) {
         message = "No stable mode found. Keep your current settings.";
     }
@@ -1837,9 +1844,13 @@ void Window::Ui::update() {
         const int index = frameRate->findData(previous);
         frameRate->setCurrentIndex(index >= 0 ? index : std::max(0, frameRate->findData(static_cast<int>(next.mode.fps))));
     }
-    if (next.mode.nativeWidth) {
+    if (next.mode.nativeWidth || current.mode.nativeWidth) {
         for (int i = 0; i < resolution->count(); ++i) {
             const auto divisor = resolution->itemData(i).toUInt();
+            if (!next.mode.nativeWidth) {
+                resolution->setItemText(i, resolutionById(divisor).label);
+                continue;
+            }
             const auto [width, height] = streamSize(next.mode.nativeWidth, next.mode.nativeHeight, divisor);
             auto description = QString("%1 (%2 × %3)").arg(resolutionById(divisor).label).arg(width).arg(height);
             if (width > next.mode.nativeWidth || height > next.mode.nativeHeight) description += " · Above native";

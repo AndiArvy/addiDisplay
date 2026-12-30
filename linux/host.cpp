@@ -618,6 +618,7 @@ void Host::run(std::stop_token stop) {
     std::optional<Wire> wire;
     std::string port, node, name, sessionToken;
     unsigned tokenRevision = 0;
+    std::optional<unsigned> switchedRevision;
     while (!stop.stop_requested()) {
         Settings settings;
         unsigned revision;
@@ -748,7 +749,8 @@ void Host::run(std::stop_token stop) {
 
             const auto devices = usbDevices();
             const UsbDevice* device = nullptr;
-            const auto& desiredPort = settings.port.empty() && link ? port : settings.port;
+            const bool justSwitched = std::exchange(switchedRevision, std::nullopt) == revision;
+            const auto& desiredPort = settings.port.empty() && (link || justSwitched) ? port : settings.port;
             if (!desiredPort.empty()) {
                 auto found = std::ranges::find(devices, desiredPort, &UsbDevice::port);
                 if (found != devices.end()) device = &*found;
@@ -798,6 +800,7 @@ void Host::run(std::stop_token stop) {
                         wait(200ms);
                     }
                     if (!switched && !cancel()) throw std::runtime_error("Android did not enter accessory mode. Reconnect the USB cable.");
+                    if (switched) switchedRevision = revision;
                     continue;
                 }
                 link->claimAccessory();

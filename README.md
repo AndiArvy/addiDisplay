@@ -29,7 +29,7 @@
 
 - **Windows** — Choose **Windows Setup** for a guided install or **Portable ZIP** to run from a folder. Both require the same drivers.
 - **Android** — Download the **Android APK** directly or [copy it from either Windows package](#install-on-android).
-- **Linux** — Follow the [local build guide](linux/README.md).
+- **Linux preview** — Choose the [portable archive or Debian installer](linux/README.md#choose-a-package) for Ubuntu 22.04 or 24.04 x86-64.
 
 **First time?** Check the [requirements and driver certificate](#requirements), then [install both apps](#installation) and [connect over USB](#quick-start).
 

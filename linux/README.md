@@ -10,7 +10,14 @@ Use the Linux preview with the [Android 0.8.1 receiver](https://github.com/AndiA
 
 ## Choose a package
 
-Use the x86-64 folder that matches your Ubuntu release. These are test builds. The installer and portable app share your desktop user's preferences and pairing information. Run only one copy at a time. In the folder containing both files, verify them with `sha256sum -c SHA256SUMS.txt`.
+Use the x86-64 folder matching your Ubuntu release. Run `lsb_release -rs` to check the release and `uname -m` to check the architecture. These are test builds. The installer and portable app share your desktop user's preferences and pairing information. Run only one copy at a time.
+
+| Ubuntu | Folder | GitHub Actions artifact |
+| --- | --- | --- |
+| 22.04 | `ubuntu-22.04` | `addiDisplay-ubuntu-22.04-x64` |
+| 24.04 | `ubuntu-24.04` | `addiDisplay-ubuntu-24.04-x64` |
+
+If you are using a [Linux preview workflow](https://github.com/AndiArvy/addiDisplay/actions/workflows/linux-preview-release.yml) artifact, extract the outer ZIP first. In the folder containing the two packages and their checksum file, run `sha256sum -c SHA256SUMS.txt`. Both files should report `OK`. Choose one of the following ways to run the app.
 
 **Installer** · Install the local Debian package with APT so it can resolve dependencies. Open **addiDisplay** from the application menu, or run `addidisplay` as your desktop user. Reconnect the USB cable after installation.
 
@@ -28,7 +35,7 @@ cd addiDisplay-*-portable
 ./addiDisplay-linux
 ```
 
-Select **USB accessory** on Linux and **USB** on Android, connect a data cable and approve the Android prompt. You can also [pair over Wi-Fi](#connect-over-wi-fi) or [use ADB](#connect-over-adb).
+Install the Android APK on the receiver. Select **USB accessory** on Linux and **USB** on Android, then select **Connect** on Linux, connect a data cable and approve the Android prompt. You can also [pair over Wi-Fi](#connect-over-wi-fi) or [use ADB](#connect-over-adb). The app remembers whether auto-connect was enabled. Use **Disconnect** or **Pause auto-connect** to stop automatic connections.
 
 If USB access is denied with the portable app, install the [udev rule](#usb-access) from the extracted folder. The running desktop session, PipeWire service, GPU drivers and optional ADB tool come from the operating system. Never run the host with sudo.
 
@@ -59,7 +66,7 @@ Choose **File transfer** on Android if the device does not appear. Leave USB deb
 
 Paired devices can reconnect to the saved PC or use **Find PCs** on Android to discover its new address. If the host has a firewall, allow inbound TCP 27184 and UDP 27185 on the local subnet. When discovery is unavailable, use the QR or enter the PC's address for the saved pairing. **Settings → Wi-Fi pairing → Reset pairing** revokes the saved credential and ends the Wi-Fi session. Pair Android again afterward.
 
-Use **Image quality** and **Max bandwidth** to adjust the picture for your connection.
+Wi-Fi is experimental. Start at 60 FPS with **Streaming Quality → Auto**. Try **Low Bandwidth** if motion stutters.
 
 ## Connect over ADB
 
@@ -76,9 +83,10 @@ Open **Diagnostics → Connection checks** and select **Run checks**. Each resul
 ## Extend on GNOME Wayland
 
 1. Sign in to a GNOME Wayland session. At the Ubuntu login screen, select your user and use the gear menu to choose the explicit **Ubuntu on Wayland** entry if it is offered. On systems that prefer Xorg, the plain **Ubuntu** entry can start Xorg. Verify that `echo "$XDG_SESSION_TYPE"` reports `wayland`.
-2. Run `./addiDisplay-linux` from the extracted package as your desktop user. In **Settings → Linux display**, select **Extend desktop (virtual display)**.
+2. Open the installed app or run `./addiDisplay-linux` from the extracted folder. In **Settings → Linux display**, select **Extend desktop (virtual display)**.
 3. Connect using **USB accessory**, **ADB**, or **Wi-Fi** and wait for the Linux Dashboard to show **Streaming**.
-4. Select **Arrange displays** on the Linux Dashboard to open the system display settings. Look for **Virtual remote monitor**, choose **Join Displays** if needed, then arrange the extra monitor and move a window onto it. Disconnecting or closing addiDisplay removes the virtual monitor.
+4. Under **Dashboard → Display management**, choose **Right**, **Left**, **Above** or **Below**. Select **Apply position** and **Keep changes** within 15 seconds. This applies to the current session. Use **Arrange displays** for finer control or if the quick position is unavailable. In GNOME Displays, look for **Virtual remote monitor** and choose **Join Displays** if needed.
+5. Move a window onto Android. Disconnecting or quitting addiDisplay removes the virtual monitor.
 
 Choose Native, a percentage of the panel, or a standard 16:9 desktop from 720p to 4K UHD. The receiver checks the selected mode against its display and decoder capabilities. Auto selects a target up to 120 FPS when connecting. A manual target may exceed the actual capture or encoding rate.
 
@@ -88,13 +96,32 @@ If the Dashboard still shows **Connecting** after the device enters accessory mo
 
 On Xorg, select an active output under **Settings → Linux display**. With one output the app mirrors that screen. For an extended desktop on Xorg, enable a second physical or dummy HDMI output in the system display settings, select **Join Displays**, then choose that output in addiDisplay. GNOME 42's Xorg backend cannot create the software virtual monitor.
 
-## Adjust picture quality
+## Choose a display profile
+
+Start with **Native**, **60 FPS** and **Auto** quality. Change several settings together with **Quick Preset**. Select **Apply changes** to restart streaming or **Discard** to cancel your edits. When paused, edits are saved immediately. **Device profiles** lets you save, load and remove named configurations for each connection method.
+
+| Quick Preset | Requested resolution and rate | Other changes |
+| --- | --- | --- |
+| Office | Native, 60 FPS | Eco mode |
+| Balanced | 85%, Auto | Automatic bitrate |
+| Gaming | 75%, up to 120 FPS | Ultra Low Latency |
+| Creative | Native, 60 FPS | High quality |
+| Max | Native, up to 120 FPS | Maximum quality |
+| Power Saving | Half, 30 FPS | Eco mode |
+
+**Streaming Quality** sets the bitrate according to the negotiated dimensions and rate. **Auto** can adjust it during USB or Wi-Fi streaming when receiver feedback and the encoder support the change. Enable **Advanced display settings → Limit bitrate** for a ceiling between 3 and 120 Mbps. **Custom** uses its own target instead. **Eco mode** reduces repeated frames on a still desktop.
 
 Start with **Auto** under **Dashboard > Display settings > Advanced display settings > HEVC encoder**. If the picture stutters, try a lower resolution or frame rate and select **Apply changes**.
 
+## Test a stream
+
+1. Move a window or scroll on the Android display. Check **Fresh**, **Sent** and **Rendered** in **Performance**. A static virtual display can produce few fresh frames. **Latency** shows Android's render round trip. A dash means no current acknowledgement. **Advanced statistics** separates encoding time from capture and transmission.
+2. On a compatible receiver, open **Performance → Benchmark** and select **Run benchmark**. Keep motion on the display. Allow up to one minute for temporary mode changes. The host restores the previous settings when finished or cancelled. **Use recommendation** loads a candidate for review before you select **Apply changes**.
+3. Disconnect and reconnect. Check that the display disappears after disconnecting. If a problem occurs, run the [connection checks](#check-a-connection) before quitting. Review diagnostic reports before sharing them because device names, serial numbers or local addresses may be present.
+
 ## Enable touch input
 
-With the GNOME Wayland virtual display selected, turn on **Settings → Touch input → Enable touch input**. The same control is available under **Dashboard → Display settings → Advanced display settings**. Changing the setting restarts the stream.
+With the GNOME Wayland virtual display selected, turn on **Settings → Touch input → Enable touch input** or **Dashboard → Display settings → Touch input**. Changing this permission restarts the stream. Android 0.8.1 can then pause and resume input or switch methods during streaming. To revoke permission, turn it off in Linux Settings.
 
 Choose **Pointer (tap and drag)** for mouse-like control with one finger or **Native touchscreen (multitouch)** for up to ten contacts. Both methods target the addiDisplay virtual monitor. Touch is off by default and requires an Android app that advertises native touch support. Xorg capture provides video.
 
@@ -127,6 +154,8 @@ cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
 cmake --build build/linux-release --parallel 4
 ctest --test-dir build/linux-release --output-on-failure
 xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/addiDisplay-linux
+xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/linux-usb-tests --usb
+xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/linux-ui-tests --benchmark
 bash tools/package-linux.sh
 ```
 

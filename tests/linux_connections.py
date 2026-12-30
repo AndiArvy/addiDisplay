@@ -44,13 +44,16 @@ def host(work, transport, **env):
     config = work / "addiDisplay"
     config.mkdir(exist_ok=True)
     text = f"[General]\ntransport={transport}\nusbAutoConnect=true\n\n[{transport}]\nencoder=x265\ndivisor=2\n"
+    if transport == "usb":
+        text = "[General]\ntransport=usb\nusbAutoConnect=true\nencoder=x265\ndivisor=2\n"
     if WAYLAND:
         text = text.replace("[General]\n", "[General]\ntouch=true\ntouchMethod=pointer\n")
     if transport == "adb":
         text += "port=chosen\n"
     (config / "addiDisplay.conf").write_text(text)
     with (work / "host.log").open("w+") as log:
-        process = subprocess.Popen([HOST], stdout=log, stderr=log, env={**os.environ, **env,
+        fds = (int(env["ADDI_FAKE_USB_SOCKET"]),) if transport == "usb" else ()
+        process = subprocess.Popen([HOST], stdout=log, stderr=log, pass_fds=fds, env={**os.environ, **env,
             "XDG_CONFIG_HOME": str(work), "XDG_SESSION_TYPE": "wayland" if WAYLAND else "x11",
             "QT_QPA_PLATFORM": "wayland" if WAYLAND else "xcb"})
         try:
@@ -256,6 +259,29 @@ def try_connect(port):
         return True
 
 
+def check_usb(work):
+    peer, device = socket.socketpair()
+    with peer, device:
+        peer.settimeout(8)
+        with host(work, "usb", ADDI_FAKE_USB_SOCKET=str(device.fileno())):
+            for trial in range(2):
+                kind, session, sequence, _, prelude = receive(peer)
+                assert (kind, session, sequence) == (1, 0, 0)
+                assert len(prelude) == 40 and struct.unpack("<II", prelude[32:]) == (2, 60)
+                token = prelude[:32]
+                if trial == 0:
+                    previous = video(peer, token, wifi=False)
+                else:
+                    # The new host may see late feedback, mode and stop packets
+                    # from Android's previous session before its new HELLO.
+                    send(peer, 9, bytes(104), previous)
+                    send(peer, 2, b"\x03", previous, sequence=2)
+                    send(peer, 11, sequence=2)
+                    current_receiver(peer, token, wifi=False)
+                wait_for_stop(peer)
+        print("Simulated USB switch, fragmented frames, stop, stale controls and reconnect passed")
+
+
 def benchmark_session(peer, token, trial):
     # Advertise just the 60 FPS panel rate. Compare the active quality with
     # Low Bandwidth, then confirm the dashboard restores the original profile.
@@ -347,6 +373,9 @@ elif args[2:] == ["shell", "pm", "list", "packages", "dev.addidisplay"]:
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="addi-linux-test-") as directory:
+        if "--usb" in sys.argv[2:]:
+            check_usb(Path(directory))
+            sys.exit(0)
         if not WAYLAND and "--benchmark" not in sys.argv[2:]:
             check_wifi(Path(directory))
         check_adb(Path(directory))

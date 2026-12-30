@@ -16,7 +16,7 @@ if [[ $EUID == 0 ]]; then
     chown nobody:nogroup "$home"
     exec runuser -u nobody -- env HOME="$home" XDG_RUNTIME_DIR="$home/run" \
         LIBGL_ALWAYS_SOFTWARE=1 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME \
-        GSETTINGS_BACKEND=memory dbus-run-session -- bash "$0" "$session"
+        GSETTINGS_BACKEND=memory dbus-run-session -- bash "$0" "$session" "$1"
 fi
 
 install -dm0700 "$XDG_RUNTIME_DIR"
@@ -39,6 +39,7 @@ state() {
 }
 state >before.log
 python3 /src/tests/linux_connections.py /usr/bin/addidisplay --wayland
+python3 /src/tests/linux_connections.py "$2" --wayland
 /src/build/linux-release/linux/linux-layout-tests
 state >after.log
 # Only the headless desktop's original virtual monitor should remain.

@@ -77,6 +77,13 @@ int main(int argc, char** argv) {
             auto* use = control<QPushButton>(window, "Use recommendation");
             if (started && use->isVisible()) {
                 snapshot(window, "benchmark");
+                use->click();
+                check(control<QComboBox>(window, "Streaming Quality")->currentText() == "Low Bandwidth",
+                      "recommended quality");
+                check(control<QPushButton>(window, "Apply changes")->isVisible(), "pending recommendation");
+                control<QPushButton>(window, "Discard")->click();
+                check(control<QComboBox>(window, "Streaming Quality")->currentText() == "Auto",
+                      "discard recommendation");
                 auto* disconnect = control<QPushButton>(window, "Disconnect");
                 disconnect->click();
                 std::cout << "Linux dashboard benchmark and original profile restore passed" << std::endl;
@@ -96,7 +103,6 @@ int main(int argc, char** argv) {
         return app.exec();
     }
     QSettings settings;
-    settings.setValue("usbAutoConnect", false);
     settings.setValue("theme", "Light");
     settings.sync();
     {
@@ -104,6 +110,7 @@ int main(int argc, char** argv) {
         window.show();
         auto click = [&](const QString& name) { control<QPushButton>(window, name)->click(); };
         snapshot(window, "dashboard");
+        check(control<QPushButton>(window, "Connect")->isVisible(), "first launch waits for a connection");
         auto* preset = control<QComboBox>(window, "Quick Preset");
         check(preset->count() == 7, "preset count");
         select(window, "Quick Preset", "Gaming");
