@@ -18,7 +18,7 @@ Use the x86-64 folder that matches your Ubuntu release. These are test builds. T
 sudo apt install ./addiDisplay-*-setup.deb
 ```
 
-The installer provides the USB rule. It leaves native touchscreen access disabled. The guide and optional rule are in `/usr/share/doc/addidisplay/`. To uninstall, run `sudo apt remove addidisplay`. This keeps user settings.
+The installer provides the USB rule. It leaves native touchscreen access disabled. The guide is in `/usr/share/doc/addidisplay/` and the optional rule is in `/usr/share/addidisplay/`. To uninstall, run `sudo apt remove addidisplay`. This keeps user settings.
 
 **Portable** · Extract the archive on a Linux filesystem and keep its contents together. You can move the folder or remove it after closing the app. The launcher uses bundled libraries. It does not install a menu entry or change device permissions.
 
@@ -98,7 +98,7 @@ With the GNOME Wayland virtual display selected, turn on **Settings → Touch in
 
 Choose **Pointer (tap and drag)** for mouse-like control with one finger or **Native touchscreen (multitouch)** for up to ten contacts. Both methods target the addiDisplay virtual monitor. Touch is off by default and requires an Android app that advertises native touch support. Xorg capture provides video.
 
-Native touch uses Linux's `uinput` device. If addiDisplay reports that it needs write access to `/dev/uinput`, install the optional rule. Run these commands from the extracted folder or `/usr/share/doc/addidisplay/` for the installed app.
+Native touch uses Linux's `uinput` device. If addiDisplay reports that it needs write access to `/dev/uinput`, install the optional rule. Run these commands from the extracted folder or `/usr/share/addidisplay/` for the installed app.
 
 ```sh
 sudo groupadd -f addidisplay-touch

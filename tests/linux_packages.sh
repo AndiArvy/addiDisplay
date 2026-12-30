@@ -18,6 +18,7 @@ test_home='/tmp/Linux test'
 install -d -o nobody -g nogroup "$test_home"
 check_runtime() {
     runuser -u nobody -- env HOME="$test_home" QT_QPA_PLATFORM=offscreen "$1" --version | grep -Fx "addiDisplay $version"
+    runuser -u nobody -- env HOME="$test_home" QT_QPA_PLATFORM=offscreen "$1" --check-runtime
     runuser -u nobody -- env HOME="$test_home" xvfb-run -a python3 /src/tests/linux_connections.py "$1"
 }
 check_docs() {
@@ -39,13 +40,17 @@ check_runtime "$portable/addiDisplay-linux"
 
 installer="./$name-setup.deb"
 dpkg-deb --info "$installer"
+dpkg-deb -x "$installer" /tmp/contents
+# Minimal Ubuntu images exclude most of /usr/share/doc at install time.
+check_docs /tmp/contents/usr/share/doc/addidisplay
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends "$installer"
 desktop=/usr/share/applications/dev.addidisplay.Host.desktop
 desktop-file-validate "$desktop"
 test -s /usr/share/pixmaps/dev.addidisplay.Host.png
 cmp /src/linux/70-addidisplay.rules /lib/udev/rules.d/70-addidisplay.rules
 test ! -e /lib/udev/rules.d/70-addidisplay-touch.rules
-check_docs /usr/share/doc/addidisplay
+cmp /tmp/contents/usr/share/doc/addidisplay/copyright /usr/share/doc/addidisplay/copyright
+cmp /src/linux/70-addidisplay-touch.rules /usr/share/addidisplay/70-addidisplay-touch.rules
 check_runtime /usr/bin/addidisplay
 apt-get install -y --no-install-recommends --reinstall "$installer"
 apt-get purge -y addidisplay

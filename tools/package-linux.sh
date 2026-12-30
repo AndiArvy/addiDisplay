@@ -53,6 +53,7 @@ install -Dm0755 "$portable/bin/addiDisplay-linux" "$deb/usr/bin/addidisplay"
 install -Dm0644 linux/dev.addidisplay.Host.desktop "$deb/usr/share/applications/dev.addidisplay.Host.desktop"
 install -Dm0644 image/logo.png "$deb/usr/share/pixmaps/dev.addidisplay.Host.png"
 install -Dm0644 linux/70-addidisplay.rules "$deb/lib/udev/rules.d/70-addidisplay.rules"
+install -Dm0644 linux/70-addidisplay-touch.rules "$deb/usr/share/addidisplay/70-addidisplay-touch.rules"
 cat NOTICE LICENSE > "$docs/copyright"
 mkdir "$stage/debian"
 printf 'Source: addidisplay\n\nPackage: addidisplay\nArchitecture: amd64\n' > "$stage/debian/control"
@@ -67,7 +68,7 @@ Priority: optional
 Installed-Size: $(du -sk "$deb/usr" "$deb/lib" | awk '{total += $1} END {print total}')
 Maintainer: AndiArvy <AndiArvy@users.noreply.github.com>
 Homepage: https://github.com/AndiArvy/addiDisplay
-Depends: ${depends#shlibs:Depends=}, qtwayland5, glib-networking, gstreamer1.0-pipewire, gsettings-desktop-schemas
+Depends: ${depends#shlibs:Depends=}, qtwayland5, glib-networking, gstreamer1.0-pipewire, gstreamer1.0-plugins-base, gsettings-desktop-schemas
 Suggests: adb, android-sdk-platform-tools-common
 Description: Extend or mirror a Linux desktop on Android
  Stream a GNOME Wayland virtual monitor or an X11 output over USB,

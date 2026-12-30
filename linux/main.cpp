@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // See LICENSE and NOTICE for the license and attribution terms.
 
+#include <gst/gst.h>
 #include "window.hpp"
 
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QDebug>
 #include <QIcon>
+#include <QStandardPaths>
 #include <QTimer>
 #include <csignal>
 
@@ -18,6 +21,8 @@ void requestExit(int) { exitRequested = 1; }
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    app.setOrganizationName("addiDisplay");
+    app.setApplicationName("addiDisplay");
     // Do not export the portable runtime to ADB or the desktop settings app.
     QDir bundle(app.applicationDirPath());
     bundle.cdUp();
@@ -30,9 +35,10 @@ int main(int argc, char** argv) {
         qputenv("GIO_EXTRA_MODULES", bundle.filePath("gio").toLocal8Bit());
         qputenv("GST_PLUGIN_SYSTEM_PATH_1_0", bundle.filePath("gstreamer").toLocal8Bit());
         qputenv("GST_PLUGIN_SCANNER_1_0", bundle.filePath("bin/gst-plugin-scanner").toLocal8Bit());
+        const auto cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+        if (!cache.isEmpty() && QDir().mkpath(cache))
+            qputenv("GST_REGISTRY_1_0", (cache + "/portable-gstreamer.bin").toLocal8Bit());
     }
-    app.setOrganizationName("addiDisplay");
-    app.setApplicationName("addiDisplay");
     app.setApplicationVersion(ADDI_LINUX_VERSION);
     app.setDesktopFileName("dev.addidisplay.Host");
     app.setWindowIcon(QIcon(":/logo.png"));
@@ -41,7 +47,21 @@ int main(int argc, char** argv) {
     parser.setApplicationDescription("addiDisplay host for Linux");
     parser.addHelpOption();
     parser.addVersionOption();
+    parser.addOption({"check-runtime", "Check required GStreamer plugins and exit."});
     parser.process(app);
+    if (parser.isSet("check-runtime")) {
+        gst_init(nullptr, nullptr);
+        for (const auto* name : {"pipewiresrc", "appsink", "capsfilter"}) {
+            auto* element = gst_element_factory_make(name, nullptr);
+            if (!element) {
+                qCritical() << "Missing GStreamer element" << name;
+                return 1;
+            }
+            gst_object_unref(element);
+        }
+        qInfo() << "GStreamer PipeWire and application plugins loaded.";
+        return 0;
+    }
 
     addi::linux_host::Window window;
     window.show();
