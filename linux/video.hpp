@@ -11,7 +11,7 @@
 namespace addi::linux_host {
 
 class VirtualDisplay;
-enum class TouchMode;
+enum class TouchMode : unsigned;
 
 class DesktopVideo {
 public:

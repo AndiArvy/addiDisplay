@@ -6,6 +6,7 @@
 #include "desktop-theme.hpp"
 #include "usb.hpp"
 #include "virtual-display.hpp"
+#include "monitor-layout.hpp"
 #include "wifi.hpp"
 
 #include <qrencode.h>
@@ -412,6 +413,9 @@ struct Window::Ui {
     QSpinBox *bandwidth = nullptr, *manual = nullptr;
     Switch *eco = nullptr, *limit = nullptr;
     QPushButton *retryNative = nullptr;
+    QComboBox* placement = nullptr;
+    QPushButton* place = nullptr;
+    QLabel* placementStatus = nullptr;
     QVariantMap applied;
     QLabel *performanceState = nullptr, *sent = nullptr, *target = nullptr, *latency = nullptr, *mbps = nullptr, *activeTarget = nullptr;
     QLabel *displaySetup = nullptr;
@@ -469,6 +473,7 @@ struct Window::Ui {
     void runChecks();
     void refreshOutputs();
     void arrangeDisplays();
+    void previewPosition();
     void changed(bool custom = true);
     QVariantMap readEditor() const;
     void showProfile(const QVariantMap& values);
@@ -800,7 +805,12 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     display->addSpacing(6);
     line(display);
     auto* management = expand(display, "Display management");
-    management->addWidget(label("Arrange monitors and select the capture output in Settings.", "description", true));
+    placement = addCombo(management, "Extend desktop", {"Right", "Left", "Above", "Below"});
+    place = button("Apply position");
+    management->addWidget(place, 0, Qt::AlignLeft);
+    placementStatus = label({}, "description", true);
+    management->addWidget(placementStatus);
+    QObject::connect(place, &QPushButton::clicked, window, [this] { previewPosition(); });
     auto* manage = button("Linux display settings");
     management->addWidget(manage, 0, Qt::AlignLeft);
     QObject::connect(manage, &QPushButton::clicked, window, [this] { showPage(1); outputs->setFocus(); });
@@ -1231,6 +1241,39 @@ void Window::Ui::reflow() {
     for (auto* setting : settingRows) {
         setting->setDirection(compactSettings ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
         setting->setAlignment(setting->itemAt(1)->widget(), compactSettings ? Qt::AlignLeft : Qt::AlignVCenter);
+    }
+}
+
+void Window::Ui::previewPosition() {
+    const auto session = host.status();
+    if (session.connector.empty() || session.phase != Phase::streaming) return;
+    try {
+        LayoutPreview preview(session.connector, static_cast<Position>(placement->currentIndex()));
+        QMessageBox dialog(QMessageBox::Question, "Keep this display position?", "Keep this display position?",
+                           QMessageBox::NoButton, window);
+        dialog.setObjectName("streamClose");
+        auto* keep = dialog.addButton("Keep changes", QMessageBox::AcceptRole);
+        auto* undo = dialog.addButton("Revert", QMessageBox::RejectRole);
+        dialog.setEscapeButton(undo);
+        dialog.setDefaultButton(undo);
+        int remaining = 15;
+        dialog.setInformativeText("Reverting in 15 seconds.");
+        QTimer timer;
+        QObject::connect(&timer, &QTimer::timeout, &dialog, [&] {
+            if (--remaining <= 0 || host.status().session != session.session) dialog.reject();
+            else dialog.setInformativeText(QString("Reverting in %1 seconds.").arg(remaining));
+        });
+        timer.start(1000);
+        dialog.exec();
+        if (dialog.clickedButton() == keep && host.status().session == session.session) {
+            preview.keep();
+            placementStatus->setText("Position kept for this session.");
+        } else {
+            preview.revert();
+            placementStatus->setText("Position preview ended.");
+        }
+    } catch (const std::exception& error) {
+        placementStatus->setText(q(error.what()) + " Use Arrange displays to adjust the layout.");
     }
 }
 
@@ -1736,6 +1779,13 @@ void Window::Ui::update() {
     if (live && !next.encoderFallback.empty()) encoding += "\n" + q(next.encoderFallback);
     encoder->setText(encoding);
     const bool supportsTouch = waylandSession();
+    place->setEnabled(live && !next.connector.empty());
+    placement->setEnabled(place->isEnabled());
+    if (!place->isEnabled())
+        placementStatus->setText(supportsTouch ? "Start a GNOME virtual display to change its position." :
+                                                "Use Arrange displays to position your X11 outputs.");
+    else if (current.session != next.session)
+        placementStatus->setText("Preview for 15 seconds before keeping this position for the current session.");
     touchQuick->setChecked(live && next.liveTouch ? (next.touchState & 1u) : touchSettings->isChecked());
     if (live && next.liveTouch && (next.session != current.session || next.touchState != current.touchState))
         touchMethod->setCurrentIndex(next.touchState & 2u ? 0 : 1);

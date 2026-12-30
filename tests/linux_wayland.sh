@@ -39,6 +39,7 @@ state() {
 }
 state >before.log
 python3 /src/tests/linux_connections.py /usr/bin/addidisplay --wayland
+/src/build/linux-release/linux/linux-layout-tests
 state >after.log
 # Only the headless desktop's original virtual monitor should remain.
 grep -q '1024x768' after.log
