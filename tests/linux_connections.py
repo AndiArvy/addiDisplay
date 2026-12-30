@@ -20,6 +20,7 @@ import time
 
 
 HOST = Path(sys.argv[1]).resolve()
+WAYLAND = "--wayland" in sys.argv[2:]
 LOOPBACK = "127.0.0.1"
 HEADER = struct.Struct("<4sHHIIQIIQ")
 MODEL = b"Test Android"
@@ -48,7 +49,8 @@ def host(work, transport, **env):
     (config / "addiDisplay.conf").write_text(text)
     with (work / "host.log").open("w+") as log:
         process = subprocess.Popen([HOST], stdout=log, stderr=log, env={**os.environ, **env,
-            "XDG_CONFIG_HOME": str(work), "XDG_SESSION_TYPE": "x11", "QT_QPA_PLATFORM": "xcb"})
+            "XDG_CONFIG_HOME": str(work), "XDG_SESSION_TYPE": "wayland" if WAYLAND else "x11",
+            "QT_QPA_PLATFORM": "wayland" if WAYLAND else "xcb"})
         try:
             yield process
         finally:
@@ -283,5 +285,6 @@ elif args[2:] == ["shell", "pm", "list", "packages", "dev.addidisplay"]:
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="addi-linux-test-") as directory:
-        check_wifi(Path(directory))
+        if not WAYLAND:
+            check_wifi(Path(directory))
         check_adb(Path(directory))

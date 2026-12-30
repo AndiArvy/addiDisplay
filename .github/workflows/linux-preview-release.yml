@@ -51,10 +51,17 @@ jobs:
           git config --global --add safe.directory /src
           cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
           cmake --build build/linux-release --parallel 4
-          ctest --test-dir build/linux-release --output-on-failure
+          ADDI_UI_OUTPUT=/src/out/linux-ui ctest --test-dir build/linux-release --output-on-failure
           xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/addiDisplay-linux
           bash tools/package-linux.sh
           BUILD
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-ui-${{ matrix.ubuntu }}
+          path: out/linux-ui/*.png
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Test portable and installer as a desktop user in a fresh container
         run: |
           docker run --rm --volume "$PWD:/src:ro" --workdir /src --env GITHUB_SHA "$IMAGE" bash tests/linux_packages.sh

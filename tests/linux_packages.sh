@@ -53,6 +53,8 @@ cmp /tmp/contents/usr/share/doc/addidisplay/copyright /usr/share/doc/addidisplay
 cmp /src/linux/70-addidisplay-touch.rules /usr/share/addidisplay/70-addidisplay-touch.rules
 check_runtime /usr/bin/addidisplay
 apt-get install -y --no-install-recommends --reinstall "$installer"
+cd /src
+bash tests/linux_wayland.sh
 apt-get purge -y addidisplay
 test ! -e /usr/bin/addidisplay
 test ! -e "$desktop"
