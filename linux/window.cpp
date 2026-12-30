@@ -3,6 +3,7 @@
 // See LICENSE and NOTICE for the license and attribution terms.
 
 #include "window.hpp"
+#include "android-install.hpp"
 #include "desktop-theme.hpp"
 #include "usb.hpp"
 #include "virtual-display.hpp"
@@ -24,6 +25,7 @@
 #include <QElapsedTimer>
 #include <optional>
 #include <QFile>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QGridLayout>
 #include <QLabel>
@@ -458,11 +460,12 @@ struct Window::Ui {
     QPushButton *start = nullptr, *pause = nullptr, *apply = nullptr, *theme = nullptr;
     QPushButton *copyReport = nullptr, *exportReport = nullptr;
     QPushButton *pair = nullptr, *refreshDevices = nullptr, *resetPairing = nullptr;
+    QPushButton* installApk = nullptr;
     QDialog* pairingDialog = nullptr;
     QSystemTrayIcon* tray = nullptr;
     Qt::WindowStates trayWindowState = Qt::WindowNoState;
     std::array<QPushButton*, 4> nav{};
-    std::array<QBoxLayout*, 6> settingRows{};
+    std::array<QBoxLayout*, 8> settingRows{};
     std::array<QPushButton*, 3> methods{}, diagnosticMethods{};
     std::array<Graph*, 3> graphs{};
     QStackedWidget* stack = nullptr;
@@ -980,6 +983,31 @@ void Window::Ui::settingsPage(QVBoxLayout* layout) {
             host.resetWifiPairing();
             update();
         }
+    });
+
+    auto* android = card(layout);
+    android->addWidget(label("Install on Android", "sectionTitle"));
+    auto* showApk = button("Show Android APK");
+    auto* apkStatus = label({}, "settingStatus", true);
+    apkStatus->hide();
+    settingRows[6] = row(android, "Android app " ADDI_APK_VERSION,
+        "Copy addiDisplay.apk to Android and open it on the device.", showApk, apkStatus);
+    QObject::connect(showApk, &QPushButton::clicked, window, [apkStatus] {
+        const auto path = bundledApk();
+        apkStatus->show();
+        if (!validApk(path)) {
+            apkStatus->setText("APK missing or changed. Extract the full package or reinstall addiDisplay.");
+            return;
+        }
+        apkStatus->setText(path);
+        apkStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
+    });
+    installApk = button("Install via ADB");
+    settingRows[7] = row(android, "USB debugging", "Pause auto-connect and authorize this computer on Android. "
+        "Requires Android Platform Tools.", installApk);
+    QObject::connect(installApk, &QPushButton::clicked, window, [this] {
+        if (host.status().phase == Phase::paused && !trial) showAndroidInstaller(window, bundledApk());
     });
 
     auto* display = card(layout);
@@ -1997,6 +2025,7 @@ void Window::Ui::update() {
     current = next;
     if (trial) measure(next);
     const bool testing = trial.has_value();
+    installApk->setEnabled(next.phase == Phase::paused && !next.resettingWifi && !testing);
     displayCard->setEnabled(!testing);
     touchSettings->setEnabled(!testing && supportsTouch);
     touchMethod->setEnabled(!testing && supportsTouch);

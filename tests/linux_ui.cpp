@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "../linux/window.hpp"
+#include "../linux/android-install.hpp"
 #include <QApplication>
 #include <QComboBox>
 #include <QCheckBox>
 #include <QDir>
+#include <QDialog>
+#include <QLabel>
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollArea>
@@ -54,6 +57,50 @@ void snapshot(QWidget& window, const QString& name) {
                   QString::number(scroll->horizontalScrollBar()->maximum()));
     }
 }
+
+void androidInstallation(const QString& path) {
+    check(qEnvironmentVariableIsSet("ADDI_FAKE_ADB_LOG"), "requires simulated ADB");
+    const auto scenario = qEnvironmentVariable("ADDI_INSTALL_CASE");
+    check(addi::linux_host::validApk(path) == (scenario != "damaged"), "APK verification");
+    QWidget parent;
+    QTimer poll;
+    bool submitted = false, completed = false;
+    QObject::connect(&poll, &QTimer::timeout, [&] {
+        auto* dialog = parent.findChild<QDialog*>();
+        if (!dialog || !dialog->isVisible()) return;
+        auto* install = control<QPushButton>(*dialog, "Install via ADB");
+        auto* devices = control<QComboBox>(*dialog, "Installation device");
+        auto* status = control<QLabel>(*dialog, "Installation status");
+        if (scenario == "unauthorized") {
+            if (!status->text().contains("No authorized device")) return;
+            check(!install->isEnabled() && devices->count() == 0, "unauthorized device offered");
+        } else if (!submitted) {
+            if (!devices->isEnabled()) return;
+            check(devices->count() == 2 && devices->currentIndex() == -1 && !install->isEnabled(),
+                  "multiple devices require explicit selection");
+            devices->setCurrentIndex(devices->findData("chosen"));
+            check(install->isEnabled(), "installation disabled");
+            if (scenario != "cancel") {
+                submitted = true;
+                install->click();
+                return;
+            }
+        } else {
+            if (install->isVisible()) return;
+            const auto expected = scenario == "newer" ? "newer build" :
+                scenario == "damaged" ? "APK missing or changed" :
+                scenario == "signature" ? "different signing key" :
+                scenario == "unconfirmed" ? "verify the installed version" : "verified the Android build";
+            check(status->text().contains(expected), status->text());
+        }
+        completed = true;
+        dialog->reject();
+    });
+    poll.start(20);
+    QTimer::singleShot(12000, &parent, [] { throw std::runtime_error("Android installation timed out"); });
+    addi::linux_host::showAndroidInstaller(&parent, path);
+    check(completed, "installation dialog closed early");
+}
 }
 
 int main(int argc, char** argv) {
@@ -66,6 +113,10 @@ int main(int argc, char** argv) {
     app.setOrganizationName("addiDisplay");
     app.setApplicationName("addiDisplay");
     app.setApplicationVersion(ADDI_LINUX_VERSION);
+    if (argc == 3 && QString(argv[1]) == "--test-install") {
+        androidInstallation(QString::fromLocal8Bit(argv[2]));
+        return 0;
+    }
     if (benchmark) {
         check(qEnvironmentVariableIsSet("ADDI_FAKE_ADB_LOG"), "requires simulated ADB");
         addi::linux_host::Window window;
@@ -140,6 +191,8 @@ int main(int argc, char** argv) {
         window.resize(640, 560);
         snapshot(window, "compact");
         click("Settings");
+        check(control<QPushButton>(window, "Show Android APK")->isVisible(), "APK action");
+        check(control<QPushButton>(window, "Install via ADB")->isEnabled(), "ADB install while paused");
         snapshot(window, "settings");
         click("Diagnostics");
         click("Run checks");

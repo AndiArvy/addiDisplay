@@ -40,6 +40,7 @@ jobs:
             echo "Preview tag does not match linux/VERSION" >&2
             exit 1
           fi
+          bash tools/linux-android.sh
           docker run --rm -i --volume "$PWD:/src" --workdir /src "$IMAGE" bash -euo pipefail -s <<'BUILD'
           export DEBIAN_FRONTEND=noninteractive
           apt-get -o Acquire::Retries=3 update
@@ -52,6 +53,7 @@ jobs:
           cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
           cmake --build build/linux-release --parallel 4
           ADDI_UI_OUTPUT=/src/out/linux-ui ctest --test-dir build/linux-release --output-on-failure
+          python3 tests/linux_android.py build/linux-release/linux/linux-ui-tests "$(bash tools/linux-android.sh)"
           xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/addiDisplay-linux
           xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/linux-usb-tests --usb
           ADDI_UI_OUTPUT=/src/out/linux-ui xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/linux-ui-tests --benchmark

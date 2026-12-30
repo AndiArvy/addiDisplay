@@ -18,6 +18,8 @@ arch=$(dpkg --print-architecture)
 [[ "$ID" == ubuntu && "$arch" == amd64 ]] || { echo 'Build on x86-64 Ubuntu.' >&2; exit 1; }
 [[ $(QT_QPA_PLATFORM=offscreen "$binary" --version) == "addiDisplay $version" ]]
 revision=$(git rev-parse HEAD)
+read -r android_version android_build android_digest < linux/android-release.txt
+apk=$(bash tools/linux-android.sh)
 export SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$revision")
 release_dir="$root/out/release/$tag/ubuntu-$VERSION_ID"
 name="addiDisplay-$tag-ubuntu-$VERSION_ID-x64"
@@ -37,9 +39,14 @@ addiDisplay by AndiArvy
 Linux preview $version for Ubuntu $VERSION_ID ($arch)
 Source revision $revision
 https://github.com/AndiArvy/addiDisplay/tree/$revision
+Android receiver $android_version (build $android_build)
+https://github.com/AndiArvy/addiDisplay/releases/tag/v$android_version
+Android APK SHA-256 $android_digest
 See README.md for the build commands and THIRD-PARTY.md for library notices.
 SOURCE
 cp -a "$docs/." "$portable/"
+install -m 0644 "$apk" "$portable/addiDisplay.apk"
+install -Dm0644 "$apk" "$deb/usr/share/addidisplay/addiDisplay.apk"
 install -m 0644 linux/70-addidisplay.rules "$portable/"
 install -m 0755 linux/portable.sh "$portable/addiDisplay-linux"
 python3 tools/linux-portable.py "$portable"

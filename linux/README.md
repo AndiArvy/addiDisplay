@@ -35,9 +35,17 @@ cd addiDisplay-*-portable
 ./addiDisplay-linux
 ```
 
-Install the Android APK on the receiver. Select **USB accessory** on Linux and **USB** on Android, then select **Connect** on Linux, connect a data cable and approve the Android prompt. You can also [pair over Wi-Fi](#connect-over-wi-fi) or [use ADB](#connect-over-adb). The app remembers whether auto-connect was enabled. Use **Disconnect** or **Pause auto-connect** to stop automatic connections.
+[Install the Android app](#install-on-android) on the receiver. Select **USB accessory** on Linux and **USB** on Android, then select **Connect** on Linux, connect a data cable and approve the Android prompt. You can also [pair over Wi-Fi](#connect-over-wi-fi) or [use ADB](#connect-over-adb). The app remembers whether auto-connect was enabled. Use **Disconnect** or **Pause auto-connect** to stop automatic connections.
 
 If USB access is denied with the portable app, install the [udev rule](#usb-access) from the extracted folder. The running desktop session, PipeWire service, GPU drivers and optional ADB tool come from the operating system. Never run the host with sudo.
+
+## Install on Android
+
+Both packages include the signed Android 0.8.1 APK (build 24). Use an Android 12 or later device with a hardware HEVC decoder. Skip installation if this version is already installed.
+
+1. Before switching to accessory mode, open **Settings → Install on Android → Show Android APK**. Copy `addiDisplay.apk` to the Android Downloads folder and open it there. The portable copy is next to the launcher. The installed copy is in `/usr/share/addidisplay/`.
+2. If you already use [ADB](#connect-over-adb), you can install from Linux instead. Disconnect or pause auto-connect, then choose **Settings → Install on Android → Install via ADB**. Select the authorized device, check its serial number, confirm the installation and approve any prompt on Android.
+3. Check **Settings → About** on Android. If an older preview uses a different signing key, back up settings first. Removing the old app erases local preferences and Wi-Fi pairings.
 
 ## Theme and system tray
 
@@ -146,17 +154,18 @@ Virtual display creation and touch input use GNOME Wayland. Xorg streams an exis
 Check out the revision in `SOURCE.txt` on Ubuntu 22.04 or 24.04 x86-64. From the repository root run the following commands.
 
 ```sh
-sudo apt install git build-essential cmake pkg-config qtbase5-dev qtwayland5 libx11-xcb-dev libxrandr-dev libxcb1-dev \
+sudo apt install git curl ca-certificates build-essential cmake pkg-config qtbase5-dev qtwayland5 libx11-xcb-dev libxrandr-dev libxcb1-dev \
   libswscale-dev libavutil-dev libavcodec-dev libx265-dev libglib2.0-dev libudev-dev libgstreamer1.0-dev \
   libgstreamer-plugins-base1.0-dev libssl-dev libqrencode-dev glib-networking gstreamer1.0-pipewire \
   gstreamer1.0-plugins-base python3 xvfb xauth patchelf
 cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
 cmake --build build/linux-release --parallel 4
 ctest --test-dir build/linux-release --output-on-failure
+python3 tests/linux_android.py build/linux-release/linux/linux-ui-tests "$(bash tools/linux-android.sh)"
 xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/addiDisplay-linux
 xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/linux-usb-tests --usb
 xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/linux-ui-tests --benchmark
 bash tools/package-linux.sh
 ```
 
-Find both packages and their checksums in `out/release/v<VERSION>/ubuntu-<release>/`. The Linux host is licensed under GPLv3 only. See `NOTICE`, `COPYING` and `THIRD-PARTY.md` in the package.
+The packaging script uses the release APK under `out/release/v0.8.1/` or downloads it from GitHub if missing. It checks the pinned SHA-256 in `linux/android-release.txt` in either case. Find both packages and their checksums in `out/release/v<VERSION>/ubuntu-<release>/`. The Linux host is licensed under GPLv3 only. See `NOTICE`, `COPYING` and `THIRD-PARTY.md` in the package.

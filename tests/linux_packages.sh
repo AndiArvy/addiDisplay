@@ -9,6 +9,7 @@ source /etc/os-release
 version=$(cat linux/VERSION)
 release="$PWD/out/release/v$version/ubuntu-$VERSION_ID"
 name="addiDisplay-v$version-ubuntu-$VERSION_ID-x64"
+read -r android_version android_build digest < linux/android-release.txt
 cd "$release"
 sha256sum -c SHA256SUMS.txt
 export DEBIAN_FRONTEND=noninteractive
@@ -33,6 +34,8 @@ check_docs() {
 runuser -u nobody -- tar -xzf "$name-portable.tar.gz" -C "$test_home"
 portable="$test_home/$name-portable"
 check_docs "$portable"
+printf '%s  %s\n' "$digest" "$portable/addiDisplay.apk" | sha256sum -c -
+grep -Fx "Android receiver $android_version (build $android_build)" "$portable/SOURCE.txt"
 cmp /src/linux/70-addidisplay.rules "$portable/70-addidisplay.rules"
 test -s "$portable/PACKAGES.tsv"
 test -f "$portable/plugins/platforms/libqwayland-generic.so"
@@ -51,6 +54,7 @@ cmp /src/linux/70-addidisplay.rules /lib/udev/rules.d/70-addidisplay.rules
 test ! -e /lib/udev/rules.d/70-addidisplay-touch.rules
 cmp /tmp/contents/usr/share/doc/addidisplay/copyright /usr/share/doc/addidisplay/copyright
 cmp /src/linux/70-addidisplay-touch.rules /usr/share/addidisplay/70-addidisplay-touch.rules
+cmp "$portable/addiDisplay.apk" /usr/share/addidisplay/addiDisplay.apk
 check_runtime /usr/bin/addidisplay
 apt-get install -y --no-install-recommends --reinstall "$installer"
 cd /src
@@ -58,5 +62,6 @@ timeout 160 bash tests/linux_wayland.sh "$portable/addiDisplay-linux"
 apt-get purge -y addidisplay
 test ! -e /usr/bin/addidisplay
 test ! -e "$desktop"
+test ! -e /usr/share/addidisplay/addiDisplay.apk
 test ! -e /lib/udev/rules.d/70-addidisplay.rules
 echo "Portable, install, reinstall and removal checks passed on Ubuntu $VERSION_ID"

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # See LICENSE and NOTICE for the license and attribution terms.
 
-find_package(Qt5 5.15 REQUIRED COMPONENTS Widgets Network)
+find_package(Qt5 5.15 REQUIRED COMPONENTS Widgets Network Concurrent)
 find_package(Threads REQUIRED)
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 find_package(PkgConfig REQUIRED)
@@ -10,12 +10,19 @@ pkg_check_modules(Capture REQUIRED IMPORTED_TARGET x11-xcb xrandr xcb libswscale
 pkg_check_modules(QrEncode REQUIRED IMPORTED_TARGET libqrencode)
 
 qt5_add_resources(assets resources.qrc)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION android-release.txt)
 file(STRINGS VERSION ADDI_LINUX_VERSION LIMIT_COUNT 1)
-add_library(addi-linux-ui OBJECT window.cpp desktop-theme.cpp host.cpp adb.cpp network.cpp wifi.cpp
+file(STRINGS android-release.txt android LIMIT_COUNT 1)
+string(REPLACE " " ";" android "${android}")
+list(GET android 0 apk_version)
+list(GET android 1 apk_build)
+list(GET android 2 apk_digest)
+add_library(addi-linux-ui OBJECT window.cpp desktop-theme.cpp host.cpp adb.cpp android-install.cpp network.cpp wifi.cpp
     video.cpp encoder.cpp virtual-display.cpp monitor-layout.cpp native-touch.cpp ${assets})
 target_compile_definitions(addi-linux-ui PUBLIC ADDI_LINUX_VERSION="${ADDI_LINUX_VERSION}")
-target_link_libraries(addi-linux-ui PUBLIC addi_protocol Qt5::Widgets Qt5::Network Threads::Threads
+target_compile_definitions(addi-linux-ui PRIVATE ADDI_APK_VERSION="${apk_version}" ADDI_APK_BUILD=${apk_build}
+    ADDI_APK_DIGEST="${apk_digest}")
+target_link_libraries(addi-linux-ui PUBLIC addi_protocol Qt5::Widgets Qt5::Network Qt5::Concurrent Threads::Threads
     OpenSSL::Crypto PkgConfig::Capture PkgConfig::QrEncode)
 target_compile_options(addi-linux-ui PUBLIC -Wall -Wextra -Wpedantic)
 add_library(addi-linux-usb OBJECT usb.cpp)

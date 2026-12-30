@@ -22,6 +22,7 @@ struct AdbDevices {
 };
 
 AdbDevices adbDevices();
+void installReceiver(const std::string& serial, const std::string& apk, unsigned build);
 
 class AdbReverse {
 public:
