@@ -2,58 +2,66 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # See LICENSE and NOTICE for the license and attribution terms.
 
-name: Linux build verification
+name: Linux preview packages
 
 on:
   push:
+    branches:
+      - 'build/linux-0.8.1-preview'
     tags:
       - 'v*-linux-preview*'
 
 permissions:
   contents: read
 
-env:
-  RELEASE_TAG: ${{ github.ref_name }}
-
 concurrency:
   group: linux-preview-${{ github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   verify:
     if: github.event.deleted == false
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ['22.04', '24.04']
+    env:
+      IMAGE: ubuntu:${{ matrix.ubuntu }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          ref: refs/tags/${{ env.RELEASE_TAG }}
-
-      # Test packaging locally in CI. Publishing requires a separate release review.
-      - name: Build and verify the local archive
+      - name: Build, test and package the checked-out revision
         run: |
-          docker run --rm -i --volume "$PWD:/src" --workdir /src --env RELEASE_TAG ubuntu:22.04 bash -euo pipefail -s <<'BUILD'
+          version=$(cat linux/VERSION)
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Preview tag does not match linux/VERSION" >&2
+            exit 1
+          fi
+          docker run --rm -i --volume "$PWD:/src" --workdir /src "$IMAGE" bash -euo pipefail -s <<'BUILD'
           export DEBIAN_FRONTEND=noninteractive
           apt-get -o Acquire::Retries=3 update
           apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-            git build-essential cmake pkg-config qtbase5-dev libx11-xcb-dev libxrandr-dev libxcb1-dev \
+            git build-essential cmake pkg-config qtbase5-dev qtwayland5 libx11-xcb-dev libxrandr-dev libxcb1-dev \
             libswscale-dev libavutil-dev libavcodec-dev libx265-dev libglib2.0-dev libudev-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libssl-dev libqrencode-dev \
-            glib-networking python3 xvfb xauth
+            glib-networking gstreamer1.0-pipewire gstreamer1.0-plugins-base python3 xvfb xauth patchelf
           git config --global --add safe.directory /src
           cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
           cmake --build build/linux-release --parallel 4
           ctest --test-dir build/linux-release --output-on-failure
           xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/addiDisplay-linux
-          bash tools/package-linux.sh "$RELEASE_TAG" build/linux-release/linux/addiDisplay-linux
-          name="addiDisplay-$RELEASE_TAG-linux-x64"
-          release_dir="$PWD/out/release/$RELEASE_TAG"
-          (cd "$release_dir" && sha256sum -c SHA256SUMS.txt)
-          extraction=$(mktemp -d)
-          tar -xzf "$release_dir/$name.tar.gz" -C "$extraction"
-          cmp LICENSE "$extraction/$name/LICENSE"
-          cmp NOTICE "$extraction/$name/NOTICE"
-          cmp LICENSES/GPL-3.0-only.txt "$extraction/$name/COPYING"
-          grep -Fx "Source revision $(git rev-parse HEAD)" "$extraction/$name/SOURCE.txt"
-          cmp LICENSES/third-party/linux.md "$extraction/$name/THIRD-PARTY.md"
-          QT_QPA_PLATFORM=offscreen "$extraction/$name/addiDisplay-linux" --version
+          bash tools/package-linux.sh
           BUILD
+      - name: Test portable and installer as a desktop user in a fresh container
+        run: |
+          docker run --rm --volume "$PWD:/src:ro" --workdir /src --env GITHUB_SHA "$IMAGE" bash tests/linux_packages.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: addiDisplay-ubuntu-${{ matrix.ubuntu }}-x64
+          path: out/release/*/ubuntu-${{ matrix.ubuntu }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

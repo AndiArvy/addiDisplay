@@ -8,7 +8,7 @@ See LICENSE and NOTICE for the license and attribution terms.
 
 The Linux host is licensed under GPLv3 only. See `LICENSE` and `NOTICE`. It links x265 and Ubuntu's GPL-enabled FFmpeg libraries. Before distributing binaries, check the actual library builds and plugins for compatibility and provide corresponding source under GPLv3 section 6.
 
-`COPYING` contains the GPLv3 text for reference. `SOURCE.txt` identifies the revision used for a local build. The archive relies on Ubuntu system packages for shared libraries and GPU drivers.
+`COPYING` contains the GPLv3 text for reference. `SOURCE.txt` identifies the source revision. The Debian installer uses Ubuntu packages for its shared libraries. The portable archive includes a private runtime from Ubuntu. Its `PACKAGES.tsv` records binary and source package versions. The `licenses` directory contains their notices and the common license texts referenced by those notices. Both editions use the system GPU drivers and desktop services.
 
 - x265 is available under GPL version 2 or later. [x265 licensing in the FFmpeg documentation](https://ffmpeg.org/general.html#libx265)
 - Ubuntu's FFmpeg build enables GPL components. [FFmpeg license notice](https://ffmpeg.org/legal.html) · [Ubuntu FFmpeg source package](https://launchpad.net/ubuntu/jammy/+source/ffmpeg)

@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 AndiArvy
+# SPDX-License-Identifier: GPL-3.0-only
+[Desktop Entry]
+Type=Application
+Name=addiDisplay
+GenericName=Android display host
+Comment=Extend or mirror your desktop on an Android device
+Exec=addidisplay
+Icon=dev.addidisplay.Host
+Categories=Utility;Qt;
+Terminal=false
+StartupWMClass=addiDisplay

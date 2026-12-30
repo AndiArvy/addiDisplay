@@ -6,6 +6,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QIcon>
 #include <QTimer>
 #include <csignal>
@@ -17,9 +18,23 @@ void requestExit(int) { exitRequested = 1; }
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    // Do not export the portable runtime to ADB or the desktop settings app.
+    QDir bundle(app.applicationDirPath());
+    bundle.cdUp();
+    const auto privateLib = bundle.filePath("lib").toLocal8Bit();
+    const auto libraryPath = qgetenv("LD_LIBRARY_PATH");
+    if (bundle.exists("bin/qt.conf") && bundle.exists("bin/gst-plugin-scanner") &&
+        (libraryPath == privateLib || libraryPath.startsWith(privateLib + ':'))) {
+        if (libraryPath == privateLib) qunsetenv("LD_LIBRARY_PATH");
+        else qputenv("LD_LIBRARY_PATH", libraryPath.mid(privateLib.size() + 1));
+        qputenv("GIO_EXTRA_MODULES", bundle.filePath("gio").toLocal8Bit());
+        qputenv("GST_PLUGIN_SYSTEM_PATH_1_0", bundle.filePath("gstreamer").toLocal8Bit());
+        qputenv("GST_PLUGIN_SCANNER_1_0", bundle.filePath("bin/gst-plugin-scanner").toLocal8Bit());
+    }
     app.setOrganizationName("addiDisplay");
     app.setApplicationName("addiDisplay");
-    app.setApplicationVersion("0.7.6-preview.3");
+    app.setApplicationVersion(ADDI_LINUX_VERSION);
+    app.setDesktopFileName("dev.addidisplay.Host");
     app.setWindowIcon(QIcon(":/logo.png"));
 
     QCommandLineParser parser;

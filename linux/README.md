@@ -6,22 +6,31 @@ See LICENSE and NOTICE for the license and attribution terms.
 
 # addiDisplay on Linux
 
-Use a local Linux build with a compatible Android receiver. For an extended desktop, sign in to [GNOME Wayland](#extend-on-gnome-wayland). On Xorg, you can stream an existing display.
+Use the Linux preview with the [Android 0.8.1 receiver](https://github.com/AndiArvy/addiDisplay/releases/tag/v0.8.1). For an extended desktop, sign in to [GNOME Wayland](#extend-on-gnome-wayland). On Xorg, you can stream an existing display.
 
-## Run a local build
+## Choose a package
 
-The Linux host is licensed under GPLv3 only. There is currently no official binary download. On Ubuntu 22.04 x86-64, open a terminal in the extracted local package folder and run these commands.
+Use the x86-64 folder that matches your Ubuntu release. These are test builds. The installer and portable app share your desktop user's preferences and pairing information. Run only one copy at a time. In the folder containing both files, verify them with `sha256sum -c SHA256SUMS.txt`.
+
+**Installer** · Install the local Debian package with APT so it can resolve dependencies. Open **addiDisplay** from the application menu, or run `addidisplay` as your desktop user. Reconnect the USB cable after installation.
 
 ```sh
-sudo apt install libqt5network5 libssl3 libqrencode4 glib-networking libqt5widgets5 qtwayland5 libx11-xcb1 libxrandr2 libxcb1 \
-  libswscale5 libavutil56 libavcodec58 libx265-199 libglib2.0-0 libudev1 \
-  libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-pipewire
+sudo apt install ./addiDisplay-*-setup.deb
+```
+
+The installer provides the USB rule. It leaves native touchscreen access disabled. The guide and optional rule are in `/usr/share/doc/addidisplay/`. To uninstall, run `sudo apt remove addidisplay`. This keeps user settings.
+
+**Portable** · Extract the archive on a Linux filesystem and keep its contents together. You can move the folder or remove it after closing the app. The launcher uses bundled libraries. It does not install a menu entry or change device permissions.
+
+```sh
+tar -xzf addiDisplay-*-portable.tar.gz
+cd addiDisplay-*-portable
 ./addiDisplay-linux
 ```
 
 Select **USB accessory** on Linux and **USB** on Android, connect a data cable and approve the Android prompt. You can also [pair over Wi-Fi](#connect-over-wi-fi) or [use ADB](#connect-over-adb).
 
-If USB access is denied, install the [udev rule](#usb-access) from the extracted folder.
+If USB access is denied with the portable app, install the [udev rule](#usb-access) from the extracted folder. The running desktop session, PipeWire service, GPU drivers and optional ADB tool come from the operating system. Never run the host with sudo.
 
 ## Theme and system tray
 
@@ -89,7 +98,7 @@ With the GNOME Wayland virtual display selected, turn on **Settings → Touch in
 
 Choose **Pointer (tap and drag)** for mouse-like control with one finger or **Native touchscreen (multitouch)** for up to ten contacts. Both methods target the addiDisplay virtual monitor. Touch is off by default and requires an Android app that advertises native touch support. Xorg capture provides video.
 
-Native touch uses Linux's `uinput` device. If addiDisplay reports that it needs write access to `/dev/uinput`, install the optional rule. Run these commands from the extracted archive.
+Native touch uses Linux's `uinput` device. If addiDisplay reports that it needs write access to `/dev/uinput`, install the optional rule. Run these commands from the extracted folder or `/usr/share/doc/addidisplay/` for the installed app.
 
 ```sh
 sudo groupadd -f addidisplay-touch
@@ -104,3 +113,21 @@ sudo udevadm trigger --action=change --subsystem-match=misc --sysname-match=uinp
 Sign out and back in so the group applies, then start addiDisplay as your desktop user. Membership in `addidisplay-touch` allows programs run by that user to create virtual input devices. Select **Native touchscreen (multitouch)** and check for **Native touchscreen active on the addiDisplay monitor**. A setup failure leaves video streaming and reports the cause under **Touch input**. For an application that handles multitouch, open its window on the virtual monitor and try tapping, dragging and pinching with two fingers.
 
 Virtual display creation and touch input use GNOME Wayland. Xorg streams an existing display output.
+
+## Build from source
+
+Check out the revision in `SOURCE.txt` on Ubuntu 22.04 or 24.04 x86-64. From the repository root run the following commands.
+
+```sh
+sudo apt install git build-essential cmake pkg-config qtbase5-dev qtwayland5 libx11-xcb-dev libxrandr-dev libxcb1-dev \
+  libswscale-dev libavutil-dev libavcodec-dev libx265-dev libglib2.0-dev libudev-dev libgstreamer1.0-dev \
+  libgstreamer-plugins-base1.0-dev libssl-dev libqrencode-dev glib-networking gstreamer1.0-pipewire \
+  gstreamer1.0-plugins-base python3 xvfb xauth patchelf
+cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build/linux-release --parallel 4
+ctest --test-dir build/linux-release --output-on-failure
+xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/addiDisplay-linux
+bash tools/package-linux.sh
+```
+
+Find both packages and their checksums in `out/release/v<VERSION>/ubuntu-<release>/`. The Linux host is licensed under GPLv3 only. See `NOTICE`, `COPYING` and `THIRD-PARTY.md` in the package.

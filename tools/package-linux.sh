@@ -4,50 +4,84 @@
 # See LICENSE and NOTICE for the license and attribution terms.
 
 set -euo pipefail
-
-tag=${1:?Pass the Linux preview tag}
-binary=${2:?Pass the Release build executable}
-if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(linux-)?preview(\.[0-9]+)?$ || ! -x $binary ]]; then
-    printf 'Expected a combined or Linux preview tag and an executable file.\n' >&2
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$root"
+version=$(cat linux/VERSION)
+tag=${1:-v$version}
+binary=${2:-build/linux-release/linux/addiDisplay-linux}
+if [[ $tag != "v$version" || ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+-linux-preview\.[0-9]+$ || ! -x $binary ]]; then
+    echo "Expected the Linux preview tag v$version and a Release build." >&2
     exit 1
 fi
-
-root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-revision=$(git -C "$root" rev-parse HEAD)
-release_dir="$root/out/release/$tag"
-name="addiDisplay-$tag-linux-x64"
+source /etc/os-release
+arch=$(dpkg --print-architecture)
+[[ "$ID" == ubuntu && "$arch" == amd64 ]] || { echo 'Build on x86-64 Ubuntu.' >&2; exit 1; }
+[[ $(QT_QPA_PLATFORM=offscreen "$binary" --version) == "addiDisplay $version" ]]
+revision=$(git rev-parse HEAD)
+export SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$revision")
+release_dir="$root/out/release/$tag/ubuntu-$VERSION_ID"
+name="addiDisplay-$tag-ubuntu-$VERSION_ID-x64"
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
-
-mkdir -p -- "$release_dir" "$stage/$name"
-install -m 0755 -- "$binary" "$stage/$name/addiDisplay-linux"
-install -m 0644 -- "$root/linux/70-addidisplay.rules" "$root/LICENSE" "$root/NOTICE" "$stage/$name/"
-install -m 0644 -- "$root/linux/70-addidisplay-touch.rules" "$stage/$name/"
-install -m 0644 -- "$root/linux/README.md" "$stage/$name/README.md"
-install -m 0644 -- "$root/LICENSES/third-party/linux.md" "$stage/$name/THIRD-PARTY.md"
-install -m 0644 -- "$root/LICENSES/GPL-3.0-only.txt" "$stage/$name/COPYING"
-cat > "$stage/$name/SOURCE.txt" <<SOURCE
-GNU GPL v3 only. When distributing binaries, provide corresponding source under GPL section 6.
-See LICENSE for the project terms and THIRD-PARTY.md for dependencies.
+portable="$stage/$name-portable"
+deb="$stage/installer"
+docs="$deb/usr/share/doc/addidisplay"
+mkdir -p "$release_dir" "$portable/bin" "$deb/DEBIAN" "$docs"
+install -m 0755 "$binary" "$portable/bin/addiDisplay-linux"
+strip --strip-unneeded "$portable/bin/addiDisplay-linux"
+install -m 0644 LICENSE NOTICE linux/README.md linux/70-addidisplay-touch.rules "$docs/"
+install -m 0644 LICENSES/third-party/linux.md "$docs/THIRD-PARTY.md"
+install -m 0644 LICENSES/GPL-3.0-only.txt "$docs/COPYING"
+cat > "$docs/SOURCE.txt" <<SOURCE
+addiDisplay by AndiArvy
+Linux preview $version for Ubuntu $VERSION_ID ($arch)
 Source revision $revision
+https://github.com/AndiArvy/addiDisplay/tree/$revision
+See README.md for the build commands and THIRD-PARTY.md for library notices.
 SOURCE
-cat >> "$stage/$name/SOURCE.txt" <<'BUILD'
+cp -a "$docs/." "$portable/"
+install -m 0644 linux/70-addidisplay.rules "$portable/"
+install -m 0755 linux/portable.sh "$portable/addiDisplay-linux"
+python3 tools/linux-portable.py "$portable"
+patchelf --set-rpath '$ORIGIN/../lib' --force-rpath "$portable/bin/gst-plugin-scanner"
+archive="$name-portable.tar.gz"
+tar --directory "$stage" --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 \
+    --numeric-owner -czf "$release_dir/$archive" "$name-portable"
 
-Build from the extracted source directory on Ubuntu 22.04
-sudo apt install build-essential cmake pkg-config qtbase5-dev qtwayland5 \
-  libx11-xcb-dev libxrandr-dev libxcb1-dev libswscale-dev libavutil-dev libavcodec-dev libx265-dev \
-  libglib2.0-dev libudev-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-pipewire \
-  libssl-dev libqrencode-dev glib-networking
-cmake -S . -B build/linux -DCMAKE_BUILD_TYPE=Release
-cmake --build build/linux --parallel
-BUILD
-
-timestamp=$(git -C "$root" show -s --format=%ct "$revision")
-archive="$name.tar.gz"
-tar --directory "$stage" --sort=name --mtime="@$timestamp" \
-    --owner=0 --group=0 --numeric-owner -czf "$release_dir/$archive" "$name"
-(
-    cd -- "$release_dir"
-    sha256sum -- "$archive" > SHA256SUMS.txt
-)
-printf '%s\n' "$release_dir/$archive" "$release_dir/SHA256SUMS.txt"
+# Let the target distribution select the correct FFmpeg, Qt and t64 package names.
+install -Dm0755 "$portable/bin/addiDisplay-linux" "$deb/usr/bin/addidisplay"
+install -Dm0644 linux/dev.addidisplay.Host.desktop "$deb/usr/share/applications/dev.addidisplay.Host.desktop"
+install -Dm0644 image/logo.png "$deb/usr/share/pixmaps/dev.addidisplay.Host.png"
+install -Dm0644 linux/70-addidisplay.rules "$deb/lib/udev/rules.d/70-addidisplay.rules"
+cat NOTICE LICENSE > "$docs/copyright"
+mkdir "$stage/debian"
+printf 'Source: addidisplay\n\nPackage: addidisplay\nArchitecture: amd64\n' > "$stage/debian/control"
+depends=$(cd "$stage" && dpkg-shlibdeps -O -e"$deb/usr/bin/addidisplay")
+[[ $depends == shlibs:Depends=* ]]
+cat > "$deb/DEBIAN/control" <<CONTROL
+Package: addidisplay
+Version: ${version/-linux-preview./~linux.preview.}+ubuntu$VERSION_ID
+Architecture: $arch
+Section: utils
+Priority: optional
+Installed-Size: $(du -sk "$deb/usr" "$deb/lib" | awk '{total += $1} END {print total}')
+Maintainer: AndiArvy <AndiArvy@users.noreply.github.com>
+Homepage: https://github.com/AndiArvy/addiDisplay
+Depends: ${depends#shlibs:Depends=}, qtwayland5, glib-networking, gstreamer1.0-pipewire, gsettings-desktop-schemas
+Suggests: adb, android-sdk-platform-tools-common
+Description: Extend or mirror a Linux desktop on Android
+ Stream a GNOME Wayland virtual monitor or an X11 output over USB,
+ Wi-Fi or ADB. Native multitouch requires optional user configuration.
+CONTROL
+cat > "$deb/DEBIAN/postinst" <<'SCRIPT'
+#!/bin/sh
+set -e
+if [ -d /run/udev ] && command -v udevadm >/dev/null; then
+    udevadm control --reload-rules || echo "Reconnect after reboot to load USB rules." >&2
+fi
+SCRIPT
+cp "$deb/DEBIAN/postinst" "$deb/DEBIAN/postrm"
+chmod 0755 "$deb/DEBIAN/postinst" "$deb/DEBIAN/postrm"
+installer="$name-setup.deb"
+dpkg-deb --root-owner-group --build "$deb" "$release_dir/$installer"
+(cd "$release_dir" && sha256sum "$archive" "$installer" > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
