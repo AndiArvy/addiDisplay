@@ -6,8 +6,28 @@ find_package(Qt5 5.15 REQUIRED COMPONENTS Widgets Network Concurrent)
 find_package(Threads REQUIRED)
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(Capture REQUIRED IMPORTED_TARGET x11-xcb xrandr xcb libswscale libavutil libavcodec x265 gio-2.0 gstreamer-app-1.0 gstreamer-video-1.0 libudev)
+pkg_check_modules(Capture REQUIRED IMPORTED_TARGET x11-xcb xrandr xcb x265 gio-2.0 gstreamer-app-1.0 gstreamer-video-1.0 libudev)
 pkg_check_modules(QrEncode REQUIRED IMPORTED_TARGET libqrencode)
+
+# Keep ordinary development builds compatible with the distribution. Release
+# packages use only the codec subset produced by tools/linux-ffmpeg.sh.
+set(ADDI_FFMPEG_ROOT "" CACHE PATH "Prefix of the dedicated HEVC build")
+add_library(addi-linux-codecs INTERFACE)
+if(ADDI_FFMPEG_ROOT)
+    pkg_check_modules(Vaapi REQUIRED IMPORTED_TARGET libva libva-drm libdrm)
+    target_include_directories(addi-linux-codecs SYSTEM INTERFACE "${ADDI_FFMPEG_ROOT}/include")
+    foreach(codec avcodec swscale avutil)
+        set(archive "${ADDI_FFMPEG_ROOT}/lib/lib${codec}.a")
+        if(NOT EXISTS "${archive}")
+            message(FATAL_ERROR "Missing ${archive}. Run bash tools/linux-ffmpeg.sh first.")
+        endif()
+        target_link_libraries(addi-linux-codecs INTERFACE "${archive}")
+    endforeach()
+    target_link_libraries(addi-linux-codecs INTERFACE PkgConfig::Vaapi Threads::Threads ${CMAKE_DL_LIBS} m)
+else()
+    pkg_check_modules(Av REQUIRED IMPORTED_TARGET libswscale libavutil libavcodec)
+    target_link_libraries(addi-linux-codecs INTERFACE PkgConfig::Av)
+endif()
 
 qt5_add_resources(assets resources.qrc)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION android-release.txt)
@@ -23,7 +43,7 @@ target_compile_definitions(addi-linux-ui PUBLIC ADDI_LINUX_VERSION="${ADDI_LINUX
 target_compile_definitions(addi-linux-ui PRIVATE ADDI_APK_VERSION="${apk_version}" ADDI_APK_BUILD=${apk_build}
     ADDI_APK_DIGEST="${apk_digest}")
 target_link_libraries(addi-linux-ui PUBLIC addi_protocol Qt5::Widgets Qt5::Network Qt5::Concurrent Threads::Threads
-    OpenSSL::Crypto PkgConfig::Capture PkgConfig::QrEncode)
+    OpenSSL::Crypto addi-linux-codecs PkgConfig::Capture PkgConfig::QrEncode)
 target_compile_options(addi-linux-ui PUBLIC -Wall -Wextra -Wpedantic)
 add_library(addi-linux-usb OBJECT usb.cpp)
 target_link_libraries(addi-linux-usb PRIVATE addi_protocol)

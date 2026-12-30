@@ -9,6 +9,7 @@
 *.yml text eol=lf
 linux/VERSION text eol=lf
 linux/android-release.txt text eol=lf
+linux/ffmpeg-release.txt text eol=lf
 *.desktop text eol=lf
 *.rules text eol=lf
 *.ps1 text eol=crlf

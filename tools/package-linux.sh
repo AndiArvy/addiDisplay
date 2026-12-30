@@ -17,6 +17,18 @@ source /etc/os-release
 arch=$(dpkg --print-architecture)
 [[ "$ID" == ubuntu && "$arch" == amd64 ]] || { echo 'Build on x86-64 Ubuntu.' >&2; exit 1; }
 [[ $(QT_QPA_PLATFORM=offscreen "$binary" --version) == "addiDisplay $version" ]]
+read -r av_version av_digest < linux/ffmpeg-release.txt
+av_docs="build/linux-ffmpeg/notices"
+if [[ ! -f "$av_docs/FFMPEG.txt" ]] || ! grep -Fxq "FFmpeg $av_version ($av_digest)" "$av_docs/FFMPEG.txt"; then
+    echo "Prepare the pinned FFmpeg build with bash tools/linux-ffmpeg.sh before packaging." >&2
+    exit 1
+fi
+linked=$(ldd "$binary")
+if grep -Eq 'lib(avcodec|swscale|avutil|zvbi)\.so|not found' <<<"$linked"; then
+    echo "Release packages require the dedicated static FFmpeg build and resolved runtime libraries." >&2
+    exit 1
+fi
+QT_QPA_PLATFORM=offscreen "$binary" --check-runtime
 revision=$(git rev-parse HEAD)
 read -r android_version android_build android_digest < linux/android-release.txt
 apk=$(bash tools/linux-android.sh)
@@ -34,6 +46,7 @@ strip --strip-unneeded "$portable/bin/addiDisplay-linux"
 install -m 0644 LICENSE NOTICE linux/README.md linux/70-addidisplay-touch.rules "$docs/"
 install -m 0644 LICENSES/third-party/linux.md "$docs/THIRD-PARTY.md"
 install -m 0644 LICENSES/GPL-3.0-only.txt "$docs/COPYING"
+install -m 0644 "$av_docs"/{FFMPEG.txt,FFMPEG-LICENSE.md,LGPL-2.1.txt,NV-CODEC-HEADERS.txt} "$docs/"
 cat > "$docs/SOURCE.txt" <<SOURCE
 addiDisplay by AndiArvy
 Linux preview $version for Ubuntu $VERSION_ID ($arch)
@@ -42,6 +55,10 @@ https://github.com/AndiArvy/addiDisplay/tree/$revision
 Android receiver $android_version (build $android_build)
 https://github.com/AndiArvy/addiDisplay/releases/tag/v$android_version
 Android APK SHA-256 $android_digest
+FFmpeg source https://ffmpeg.org/releases/ffmpeg-$av_version.tar.xz
+FFmpeg SHA-256 $av_digest
+See FFMPEG.txt for the build configuration and NVENC header version.
+Ubuntu library sources https://github.com/AndiArvy/addiDisplay/releases/download/$tag/UBUNTU-SOURCES.txt
 See README.md for the build commands and THIRD-PARTY.md for library notices.
 SOURCE
 cp -a "$docs/." "$portable/"
@@ -55,13 +72,14 @@ archive="$name-portable.tar.gz"
 tar --directory "$stage" --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 \
     --numeric-owner -czf "$release_dir/$archive" "$name-portable"
 
-# Let the target distribution select the correct FFmpeg, Qt and t64 package names.
+# Let the target distribution select the correct Qt, VA-API and t64 package names.
 install -Dm0755 "$portable/bin/addiDisplay-linux" "$deb/usr/bin/addidisplay"
 install -Dm0644 linux/dev.addidisplay.Host.desktop "$deb/usr/share/applications/dev.addidisplay.Host.desktop"
 install -Dm0644 image/logo.png "$deb/usr/share/pixmaps/dev.addidisplay.Host.png"
 install -Dm0644 linux/70-addidisplay.rules "$deb/lib/udev/rules.d/70-addidisplay.rules"
 install -Dm0644 linux/70-addidisplay-touch.rules "$deb/usr/share/addidisplay/70-addidisplay-touch.rules"
-cat NOTICE LICENSE > "$docs/copyright"
+cat NOTICE LICENSE "$docs/FFMPEG.txt" "$docs/FFMPEG-LICENSE.md" "$docs/LGPL-2.1.txt" \
+    "$docs/NV-CODEC-HEADERS.txt" > "$docs/copyright"
 mkdir "$stage/debian"
 printf 'Source: addidisplay\n\nPackage: addidisplay\nArchitecture: amd64\n' > "$stage/debian/control"
 depends=$(cd "$stage" && dpkg-shlibdeps -O -e"$deb/usr/bin/addidisplay")

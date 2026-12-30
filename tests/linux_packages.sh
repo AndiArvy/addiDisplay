@@ -10,6 +10,7 @@ version=$(cat linux/VERSION)
 release="$PWD/out/release/v$version/ubuntu-$VERSION_ID"
 name="addiDisplay-v$version-ubuntu-$VERSION_ID-x64"
 read -r android_version android_build digest < linux/android-release.txt
+read -r av_version av_digest < linux/ffmpeg-release.txt
 cd "$release"
 sha256sum -c SHA256SUMS.txt
 export DEBIAN_FRONTEND=noninteractive
@@ -29,6 +30,10 @@ check_docs() {
     cmp /src/linux/README.md "$1/README.md"
     cmp /src/LICENSES/third-party/linux.md "$1/THIRD-PARTY.md"
     cmp /src/linux/70-addidisplay-touch.rules "$1/70-addidisplay-touch.rules"
+    for notice in FFMPEG.txt FFMPEG-LICENSE.md LGPL-2.1.txt NV-CODEC-HEADERS.txt; do
+        cmp "/src/build/linux-ffmpeg/notices/$notice" "$1/$notice"
+    done
+    grep -Fx "FFmpeg $av_version ($av_digest)" "$1/FFMPEG.txt"
     grep -Fx "Source revision $GITHUB_SHA" "$1/SOURCE.txt"
 }
 runuser -u nobody -- tar -xzf "$name-portable.tar.gz" -C "$test_home"
@@ -38,12 +43,17 @@ printf '%s  %s\n' "$digest" "$portable/addiDisplay.apk" | sha256sum -c -
 grep -Fx "Android receiver $android_version (build $android_build)" "$portable/SOURCE.txt"
 cmp /src/linux/70-addidisplay.rules "$portable/70-addidisplay.rules"
 test -s "$portable/PACKAGES.tsv"
+if grep -Eq '^(libzvbi|libavcodec|libswscale|libavutil|libx264)' "$portable/PACKAGES.tsv"; then
+    echo 'Unexpected codec runtime in the portable package' >&2
+    exit 1
+fi
 test -f "$portable/plugins/platforms/libqwayland-generic.so"
 check_runtime "$portable/addiDisplay-linux"
 
 installer="./$name-setup.deb"
 dpkg-deb --info "$installer"
 dpkg-deb -x "$installer" /tmp/contents
+cmp "$portable/bin/addiDisplay-linux" /tmp/contents/usr/bin/addidisplay
 # Minimal Ubuntu images exclude most of /usr/share/doc at install time.
 check_docs /tmp/contents/usr/share/doc/addidisplay
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends "$installer"

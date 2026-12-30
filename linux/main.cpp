@@ -13,6 +13,9 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <csignal>
+extern "C" {
+#include <libavcodec/avcodec.h>
+}
 
 namespace {
 volatile std::sig_atomic_t exitRequested = 0;
@@ -47,7 +50,7 @@ int main(int argc, char** argv) {
     parser.setApplicationDescription("addiDisplay host for Linux");
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.addOption({"check-runtime", "Check required GStreamer plugins and exit."});
+    parser.addOption({"check-runtime", "Check GStreamer plugins and HEVC encoder registration, then exit."});
     parser.process(app);
     if (parser.isSet("check-runtime")) {
         gst_init(nullptr, nullptr);
@@ -60,6 +63,13 @@ int main(int argc, char** argv) {
             gst_object_unref(element);
         }
         qInfo() << "GStreamer PipeWire and application plugins loaded.";
+        for (const auto* name : {"hevc_nvenc", "hevc_vaapi"}) {
+            if (!avcodec_find_encoder_by_name(name)) {
+                qCritical() << "Missing HEVC encoder" << name;
+                return 1;
+            }
+        }
+        qInfo() << "NVENC and VA-API HEVC encoders registered. GPU availability is checked when streaming.";
         return 0;
     }
 

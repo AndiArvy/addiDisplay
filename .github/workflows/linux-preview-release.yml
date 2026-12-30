@@ -46,11 +46,13 @@ jobs:
           apt-get -o Acquire::Retries=3 update
           apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
             git build-essential cmake pkg-config qtbase5-dev qtwayland5 libx11-xcb-dev libxrandr-dev libxcb1-dev \
-            libswscale-dev libavutil-dev libavcodec-dev libx265-dev libglib2.0-dev libudev-dev \
+            libva-dev libdrm-dev nasm curl ca-certificates xz-utils \
+            libx265-dev libglib2.0-dev libudev-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libssl-dev libqrencode-dev \
             glib-networking gstreamer1.0-pipewire gstreamer1.0-plugins-base python3 xvfb xauth patchelf
           git config --global --add safe.directory /src
-          cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release
+          bash tools/linux-ffmpeg.sh
+          cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release -DADDI_FFMPEG_ROOT="$PWD/build/linux-ffmpeg"
           cmake --build build/linux-release --parallel 4
           ADDI_UI_OUTPUT=/src/out/linux-ui ctest --test-dir build/linux-release --output-on-failure
           python3 tests/linux_android.py build/linux-release/linux/linux-ui-tests "$(bash tools/linux-android.sh)"
