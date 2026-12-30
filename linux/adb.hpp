@@ -27,7 +27,7 @@ class AdbReverse {
 public:
     explicit AdbReverse(std::string serial);
     ~AdbReverse();
-    void launch(const std::string& token, unsigned divisor, unsigned fps) const;
+    void launch(const std::string& token, unsigned divisor, unsigned fps, bool temporary) const;
 
 private:
     AdbReverse(const AdbReverse&) = delete;

@@ -719,12 +719,13 @@ void Host::run(std::stop_token stop) {
                 }
                 const auto& device = *std::ranges::find_if(list.devices, available);
                 state.device = device.name;
+                state.port = device.serial;
                 state.phase = Phase::pairing;
                 state.detail = "Setting up ADB reverse forwarding and opening addiDisplay on Android.";
                 publish(state);
                 TcpListener listener(adbPort, true);
                 AdbReverse reverse(device.serial);
-                if (!cancel()) reverse.launch(sessionToken, settings.divisor, settings.fps);
+                if (!cancel()) reverse.launch(sessionToken, settings.divisor, settings.fps, settings.temporary);
                 state.phase = Phase::waiting;
                 state.detail = "Unlock Android and keep addiDisplay open. Waiting for the ADB stream.";
                 publish(state);
@@ -766,6 +767,7 @@ void Host::run(std::stop_token stop) {
             if (port != device->port) name.clear();
             if (!device->accessory() || name.empty()) name = device->name;
             state.device = name;
+            state.port = device->port;
             state.phase = Phase::pairing;
             if (!device->accessory()) {
                 state.detail = "Switching the Android device to USB Accessory mode.";

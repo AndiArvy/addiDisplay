@@ -14,6 +14,7 @@
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QTimer>
 #include <iostream>
 
 namespace {
@@ -56,14 +57,44 @@ void snapshot(QWidget& window, const QString& name) {
 }
 
 int main(int argc, char** argv) {
+    const bool benchmark = qEnvironmentVariableIsSet("ADDI_TEST_BENCHMARK");
     QTemporaryDir config;
     check(config.isValid(), "temporary config");
-    qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
+    if (!benchmark) qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     qputenv("XDG_SESSION_TYPE", "x11");
     QApplication app(argc, argv);
     app.setOrganizationName("addiDisplay");
     app.setApplicationName("addiDisplay");
     app.setApplicationVersion(ADDI_LINUX_VERSION);
+    if (benchmark) {
+        check(qEnvironmentVariableIsSet("ADDI_FAKE_ADB_LOG"), "requires simulated ADB");
+        addi::linux_host::Window window;
+        window.resize(1100, 1050);
+        window.show();
+        QTimer poll;
+        bool started = false;
+        QObject::connect(&poll, &QTimer::timeout, [&] {
+            auto* use = control<QPushButton>(window, "Use recommendation");
+            if (started && use->isVisible()) {
+                snapshot(window, "benchmark");
+                auto* disconnect = control<QPushButton>(window, "Disconnect");
+                disconnect->click();
+                std::cout << "Linux dashboard benchmark and original profile restore passed" << std::endl;
+                app.quit();
+            } else if (!started) {
+                auto* run = control<QPushButton>(window, "Run benchmark");
+                if (run->isEnabled()) {
+                    started = true;
+                    snapshot(window, "streaming");
+                    control<QToolButton>(window, "Benchmark")->click();
+                    run->click();
+                }
+            }
+        });
+        poll.start(100);
+        QTimer::singleShot(50000, &app, [] { QCoreApplication::exit(1); });
+        return app.exec();
+    }
     QSettings settings;
     settings.setValue("usbAutoConnect", false);
     settings.setValue("theme", "Light");

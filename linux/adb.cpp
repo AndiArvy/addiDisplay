@@ -76,13 +76,14 @@ AdbReverse::~AdbReverse() {
     catch (const std::exception&) {} // Disconnecting USB also removes the device's reverse connection.
 }
 
-void AdbReverse::launch(const std::string& token, unsigned divisor, unsigned fps) const {
+void AdbReverse::launch(const std::string& token, unsigned divisor, unsigned fps, bool temporary) const {
     auto shell = [&](const QStringList& args) { return deviceCommand(serial_, QStringList{"shell"} + args); };
     shell({"input", "keyevent", "KEYCODE_WAKEUP"});
     shell({"am", "force-stop", "dev.addidisplay"});
-    const auto result = shell({"am", "start", "-n", "dev.addidisplay/.MainActivity", "--es", "token", QString::fromStdString(token),
-                               "--es", "resolution", resolutionById(divisor).key,
-                               "--ei", "fps", QString::number(fps)});
+    QStringList args{"am", "start", "-n", "dev.addidisplay/.MainActivity", "--es", "token", QString::fromStdString(token),
+                     "--es", "resolution", resolutionById(divisor).key, "--ei", "fps", QString::number(fps)};
+    if (temporary) args << "--ez" << "temporaryMode" << "true";
+    const auto result = shell(args);
     if (result.contains("Error:", Qt::CaseInsensitive) || result.contains("Exception", Qt::CaseInsensitive))
         throw std::runtime_error("Could not open addiDisplay on Android. Unlock the device and check the app installation.");
 }

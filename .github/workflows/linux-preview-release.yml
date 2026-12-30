@@ -53,6 +53,7 @@ jobs:
           cmake --build build/linux-release --parallel 4
           ADDI_UI_OUTPUT=/src/out/linux-ui ctest --test-dir build/linux-release --output-on-failure
           xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/addiDisplay-linux
+          ADDI_UI_OUTPUT=/src/out/linux-ui xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/linux-ui-tests --benchmark
           bash tools/package-linux.sh
           BUILD
       - uses: actions/upload-artifact@v6

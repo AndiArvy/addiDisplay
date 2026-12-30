@@ -7,6 +7,7 @@
 #include "usb.hpp"
 #include "virtual-display.hpp"
 #include "monitor-layout.hpp"
+#include "benchmark.hpp"
 #include "wifi.hpp"
 
 #include <qrencode.h>
@@ -20,6 +21,8 @@
 #include <QDebug>
 #include <QDesktopServices>
 #include <QDialog>
+#include <QElapsedTimer>
+#include <optional>
 #include <QFile>
 #include <QFontDatabase>
 #include <QGridLayout>
@@ -416,6 +419,24 @@ struct Window::Ui {
     QComboBox* placement = nullptr;
     QPushButton* place = nullptr;
     QLabel* placementStatus = nullptr;
+    QPushButton *benchmarkButton = nullptr, *recommend = nullptr;
+    QLabel* benchmarkStatus = nullptr;
+    struct Trial {
+        Settings original;
+        std::vector<Profile> candidates;
+        std::string device;
+        QElapsedTimer total, timer;
+        std::uint64_t session = 0;
+        std::size_t index = 0;
+        unsigned received = 0;
+        BenchmarkSample sample;
+        QStringList results;
+        double bestScore = -1e9;
+    };
+    std::optional<Trial> trial;
+    std::optional<Profile> recommendation;
+    std::string testedDevice;
+    QString benchmarkReport;
     QVariantMap applied;
     QLabel *performanceState = nullptr, *sent = nullptr, *target = nullptr, *latency = nullptr, *mbps = nullptr, *activeTarget = nullptr;
     QLabel *displaySetup = nullptr;
@@ -461,7 +482,12 @@ struct Window::Ui {
     void restoreWindow();
     void reflow();
     void scan();
+    Settings makeSettings() const;
     void connectHost(bool temporary = false);
+    void benchmark();
+    void startCandidate();
+    void measure(const Status& status);
+    void finishBenchmark(const QString& outcome);
     void selectMethod(Transport selected);
     QString methodName() const { return methodNames[static_cast<unsigned>(method)]; }
     QString profileKey(const QString& key) const {
@@ -892,6 +918,29 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     line(performance);
     delivery = label({}, "description", true);
     performance->addWidget(delivery);
+    auto* bench = expand(performance, "Benchmark");
+    bench->addWidget(label("Compare temporary modes for up to a minute. Keep motion on the Android display. The original settings return afterward.", "description", true));
+    benchmarkButton = button("Run benchmark");
+    bench->addWidget(benchmarkButton, 0, Qt::AlignLeft);
+    benchmarkStatus = label({}, "description", true);
+    bench->addWidget(benchmarkStatus);
+    recommend = button("Use recommendation");
+    recommend->hide();
+    bench->addWidget(recommend, 0, Qt::AlignLeft);
+    QObject::connect(benchmarkButton, &QPushButton::clicked, window, [this] { benchmark(); });
+    QObject::connect(recommend, &QPushButton::clicked, window, [this] {
+        if (!recommendation || trial || current.device != testedDevice) return;
+        const auto& mode = *recommendation;
+        auto next = applied;
+        next["divisor"] = static_cast<int>(mode.divisor);
+        next["fps"] = static_cast<int>(mode.fps);
+        next["eco"] = mode.controls.eco;
+        next["timing"] = static_cast<int>(mode.controls.timingId());
+        next["streamQuality"] = static_cast<int>(mode.controls.qualityId());
+        next["manual"] = static_cast<int>(mode.controls.manual);
+        showProfile(next);
+        changed();
+    });
     auto* stats = expand(performance, "Advanced statistics");
     activeTarget = label("No active stream", "description", true);
     stats->addWidget(activeTarget);
@@ -1424,6 +1473,9 @@ void Window::Ui::loadProfile() {
     pending = false;
     refreshProfiles();
     profileStatus->clear();
+    recommendation.reset();
+    benchmarkReport.clear();
+    testedDevice.clear();
 }
 
 void Window::Ui::saveProfile() {
@@ -1515,7 +1567,7 @@ void Window::Ui::profileControls(QVBoxLayout* display) {
 void Window::Ui::selectMethod(Transport selected) {
     const auto index = static_cast<unsigned>(method);
     const auto status = host.status();
-    if (selected == method || status.phase == Phase::streaming || status.resettingWifi) {
+    if (trial || selected == method || status.phase == Phase::streaming || status.resettingWifi) {
         methods[index]->setChecked(true);
         diagnosticMethods[index]->setChecked(true);
         return;
@@ -1616,9 +1668,7 @@ void Window::Ui::showPairing() {
     dialog.exec();
 }
 
-void Window::Ui::connectHost(bool temporary) {
-    if (host.status().resettingWifi) return;
-    prefs.setValue("usbAutoConnect", true);
+Settings Window::Ui::makeSettings() const {
     Settings settings;
     settings.transport = method;
     settings.port = devices->currentData().toString().toStdString();
@@ -1637,6 +1687,13 @@ void Window::Ui::connectHost(bool temporary) {
     settings.encoder = encoderChoice(applied.value("encoder").toString().toStdString());
     settings.touch = touchQuick->isChecked();
     settings.touchMode = touchMethod->currentData() == "native" ? TouchMode::native : TouchMode::pointer;
+    return settings;
+}
+
+void Window::Ui::connectHost(bool temporary) {
+    if (trial || host.status().resettingWifi) return;
+    prefs.setValue("usbAutoConnect", true);
+    auto settings = makeSettings();
     if (temporary) {
         settings.selectPreset(0);
         settings.divisor = 1;
@@ -1646,6 +1703,91 @@ void Window::Ui::connectHost(bool temporary) {
     }
     host.start(std::move(settings));
     update();
+}
+
+void Window::Ui::benchmark() {
+    if (trial) {
+        finishBenchmark("Benchmark cancelled.");
+        return;
+    }
+    if (pending || !current.pipeline || !current.temporarySupported || current.temporary ||
+        current.phase != Phase::streaming || current.renderedFps <= 0) return;
+    auto& run = trial.emplace();
+    run.original = makeSettings();
+    if (!current.port.empty()) run.original.port = current.port;
+    run.device = current.device;
+    run.candidates = benchmarkCandidates(run.original, current.mode);
+    run.total.start();
+    testedDevice = current.device;
+    recommendation.reset();
+    benchmarkReport.clear();
+    startCandidate();
+}
+
+void Window::Ui::startCandidate() {
+    auto& run = *trial;
+    auto candidate = run.original;
+    static_cast<Profile&>(candidate) = run.candidates.at(run.index);
+    run.session = 0;
+    run.received = 0;
+    run.sample = {};
+    run.timer.start();
+    host.start(std::move(candidate));
+}
+
+void Window::Ui::measure(const Status& state) {
+    auto& run = *trial;
+    const auto& mode = run.candidates.at(run.index);
+    const auto title = QString("%1 · %2 FPS").arg(resolutionById(mode.divisor).label).arg(mode.fps);
+    benchmarkStatus->setText(QString("Testing %1 of %2 · %3\n%4 of 8 samples")
+        .arg(run.index + 1).arg(run.candidates.size()).arg(title).arg(run.sample.windows));
+    if (run.total.elapsed() > 60000) return finishBenchmark("Time limit reached.");
+    if (state.phase == Phase::error || run.timer.elapsed() > 16000)
+        return finishBenchmark("Could not complete " + title + ". Check the connection.");
+    if (state.phase != Phase::streaming) return;
+    if (state.device != run.device || !state.pipeline || !state.temporary ||
+        (run.session && run.session != state.session))
+        return finishBenchmark("Receiver or session changed.");
+    run.session = state.session;
+    if (state.mode.divisor != mode.divisor || state.mode.fps != mode.fps) {
+        run.results << title + " · Receiver selected another mode.";
+    } else {
+        if (state.feedbackCount == run.received) return;
+        if (state.feedbackCount != ++run.received || state.feedback.preset != mode.controls.timingId())
+            return finishBenchmark("Feedback changed. Select Follow PC on Android and retry.");
+        try {
+            if (!run.sample.accept(mode.fps, state.feedback, state.renderUs, state.newDrops, state.missed)) return;
+        } catch (const std::exception& error) {
+            return finishBenchmark(q(error.what()));
+        }
+        const auto& sample = run.sample;
+        const bool stable = sample.stable(mode.fps);
+        run.results << QString("%1 · %2\n%3 FPS rendered · p99 %4 ms · %5 ms round trip · %6 drops · %7 gaps")
+            .arg(title, stable ? "Stable" : "Unstable").arg(sample.rendered, 0, 'f', 1)
+            .arg(sample.p99Ms, 0, 'f', 1).arg(sample.roundTripMs, 0, 'f', 1)
+            .arg(sample.dropped).arg(sample.missed);
+        const auto score = sample.score(mode.fps, mode.divisor);
+        if (stable && score > run.bestScore) {
+            run.bestScore = score;
+            recommendation = mode;
+        }
+    }
+    if (++run.index < run.candidates.size()) return startCandidate();
+    finishBenchmark({});
+}
+
+void Window::Ui::finishBenchmark(const QString& outcome) {
+    if (!outcome.isEmpty()) recommendation.reset();
+    QString message = outcome;
+    if (recommendation) {
+        message = QString("Recommended · %1 at %2 FPS").arg(resolutionById(recommendation->divisor).label)
+            .arg(recommendation->fps);
+    } else if (message.isEmpty()) {
+        message = "No stable mode found. Keep your current settings.";
+    }
+    benchmarkReport = message + "\n" + trial->results.join("\n");
+    host.start(trial->original);
+    trial.reset();
 }
 
 void Window::Ui::changed(bool custom) {
@@ -1704,7 +1846,7 @@ void Window::Ui::update() {
             if (resolution->itemText(i) != description) resolution->setItemText(i, description);
         }
     }
-    if (live && next.session != current.session && !pending && !next.temporary) {
+    if (live && next.session != current.session && !pending && !next.temporary && !trial) {
         auto confirmed = applied;
         confirmed["divisor"] = static_cast<int>(next.mode.divisor);
         confirmed["fps"] = next.automatic ? 0 : static_cast<int>(next.mode.fps);
@@ -1842,6 +1984,32 @@ void Window::Ui::update() {
     }
     lastSample = next.sample;
     current = next;
+    if (trial) measure(next);
+    const bool testing = trial.has_value();
+    displayCard->setEnabled(!testing);
+    touchSettings->setEnabled(!testing && supportsTouch);
+    touchMethod->setEnabled(!testing && supportsTouch);
+    outputs->setEnabled(!testing && outputs->count() > 0);
+    devices->setEnabled(!testing);
+    if (testing) {
+        for (auto* item : methods) item->setEnabled(false);
+        for (auto* item : diagnosticMethods) item->setEnabled(false);
+        start->hide();
+        pair->hide();
+        pause->hide();
+        retryNative->hide();
+        resetPairing->setEnabled(false);
+    }
+    const bool ready = live && next.renderedFps > 0 && next.pipeline && next.temporarySupported &&
+                       !pending && !next.temporary;
+    benchmarkButton->setEnabled(testing || ready);
+    benchmarkButton->setText(testing ? "Cancel benchmark" : "Run benchmark");
+    recommend->setVisible(!testing && recommendation && ready && testedDevice == next.device);
+    if (!testing) {
+        const bool showReport = !benchmarkReport.isEmpty() && (!live || next.device == testedDevice);
+        benchmarkStatus->setText(showReport ? benchmarkReport : ready ? "Ready to test." :
+            "Connect a compatible Android receiver and apply any pending changes first.");
+    }
 }
 
 void Window::Ui::runChecks() {
@@ -1954,6 +2122,7 @@ void Window::Ui::runChecks() {
     if (live)
         report << activeTarget->text() + "\nRendered FPS · " + rendered->text() +
                   "\nRender round trip (ms) · " + latency->text() + "\n" + delivery->text();
+    if (!benchmarkReport.isEmpty() && state.device == testedDevice) report << benchmarkReport;
     lastReport = report.join("\n\n");
     checks->setText("Checks complete. Expand a result for details and next steps.");
     checkTime->setText("Last checked " + QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat));

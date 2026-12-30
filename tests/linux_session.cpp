@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "../linux/session.hpp"
+#include "../linux/benchmark.hpp"
 #include <iostream>
 
 using namespace addi;
@@ -49,5 +50,19 @@ int main() {
     const auto stats = hostSample(60, 37, 1.25, 0.2, 20.5, 8, 2);
     check(get(stats, 0, 4) == 60000 && get(stats, 8, 4) == 1250 && get(stats, 16, 4) == 20500 &&
           get(stats, 20, 4) == 8 && get(stats, 24, 4) == 2, "Android host metrics");
-    std::cout << "Linux session negotiation, profiles and metrics passed\n";
+    auto active = mode;
+    active.rateMask = 4; // Only the 60 FPS bit is present above the baseline.
+    const auto candidates = benchmarkCandidates({}, active);
+    check(candidates.size() == 2 && candidates[0].temporary && candidates[1].divisor == 2 &&
+          candidates[1].controls.quality == "low", "benchmark respects panel rates");
+    BenchmarkSample benchmark;
+    WifiFeedback measurement{60000, 10, 17};
+    measurement.p99Us = 17000;
+    measurement.windowUs = 1000000;
+    for (int i = 0; i < 8; ++i)
+        check(benchmark.accept(60, measurement, 30000, 0, 0) == (i == 7), "warmup and sample count");
+    check(benchmark.stable(60) && benchmark.score(60, 1) > benchmark.score(60, 2), "prefer stable native");
+    benchmark.missed = 20;
+    check(!benchmark.stable(60), "reject uneven frame delivery");
+    std::cout << "Linux session negotiation, profiles, benchmark and metrics passed\n";
 }

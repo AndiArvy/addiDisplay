@@ -256,6 +256,38 @@ def try_connect(port):
         return True
 
 
+def benchmark_session(peer, token, trial):
+    # Advertise just the 60 FPS panel rate. Compare the active quality with
+    # Low Bandwidth, then confirm the dashboard restores the original profile.
+    flags = (4 | 32 | 128 | 256 | 512 | (24 << 16) | (1 << 33) | (4 << 56))
+    send(peer, 1, token + struct.pack("<IIII", 640, 480, 2, 60), pts=flags)
+    kind, session, sequence, _, payload = receive(peer)
+    assert kind == 6 and sequence == 1
+    config, preset, quality, *_ = struct.unpack("<I8B", payload[-12:])
+    assert bool(config & 256) == (trial in (1, 2)), (config, trial)
+    assert quality == (1 if trial == 2 else 0) and preset == 0
+    send(peer, 2, session=session)
+    reports = 0
+    future = time.monotonic() + 1
+    while reports < 12:
+        kind, owner, _, pts, _ = receive(peer)
+        if kind == 11:
+            assert reports >= (8 if trial in (1, 2) else 1), (trial, reports)
+            return
+        assert owner == session and kind in (7, 9)
+        if kind == 7 and time.monotonic() >= future:
+            reports += 1
+            future += 1
+            # The first benchmark candidate has poor delivery. The lighter
+            # mode should be recommended without automatically saving it.
+            rate = 35000 if trial == 1 else 60000
+            data = struct.pack("<8IQ16I", rate, 1, 17, 16667, 17000, 0, 5000, 0,
+                               max(0, pts - 20000), 10, 2000, 3000, 6000, 10000, 17000, 4000, 1,
+                               5000, 0, 0, 1000000, 100, 0, 0, 0)
+            send(peer, 9, data, session, sequence=reports)
+    raise AssertionError("Benchmark did not advance")
+
+
 def check_adb(work):
     fake = work / "adb"
     fake.write_text('''#!/usr/bin/env python3
@@ -274,7 +306,21 @@ elif args[2:] == ["shell", "pm", "list", "packages", "dev.addidisplay"]:
     def commands():
         return [json.loads(line) for line in log.read_text().splitlines()]
 
-    with host(work, "adb", PATH=str(work) + os.pathsep + os.environ["PATH"], ADDI_FAKE_ADB_LOG=str(log)):
+    environment = {"PATH": str(work) + os.pathsep + os.environ["PATH"], "ADDI_FAKE_ADB_LOG": str(log)}
+    if "--benchmark" in sys.argv[2:]:
+        with host(work, "adb", ADDI_TEST_BENCHMARK="1", **environment) as process:
+            for trial in range(4):
+                def launched():
+                    launches = [args for args in commands() if args[2:5] == ["shell", "am", "start"]]
+                    return launches[trial] if len(launches) > trial else None
+                launch = eventually(launched, "Missing benchmark launch")
+                assert ("temporaryMode" in launch) == (trial in (1, 2)), (trial, launch[10:])
+                with connect(27183) as peer:
+                    benchmark_session(peer, launch[9].encode(), trial)
+            assert process.wait(8) == 0
+        print("Qt benchmark compared two temporary modes, recommended a stable profile and restored ADB")
+        return
+    with host(work, "adb", **environment):
         launch = eventually(lambda: next((args for args in commands() if args[2:5] == ["shell", "am", "start"]), None),
                             "ADB did not launch Android")
         assert launch[:8] == ["-s", "chosen", "shell", "am", "start", "-n", "dev.addidisplay/.MainActivity", "--es"]
@@ -301,6 +347,6 @@ elif args[2:] == ["shell", "pm", "list", "packages", "dev.addidisplay"]:
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="addi-linux-test-") as directory:
-        if not WAYLAND:
+        if not WAYLAND and "--benchmark" not in sys.argv[2:]:
             check_wifi(Path(directory))
         check_adb(Path(directory))

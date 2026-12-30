@@ -55,6 +55,7 @@ struct Status {
     std::string_view diagnosis = "startup";
     std::string usbSpeed{};
     std::string connector{};
+    std::string port{};
     bool liveTouch = false;
     unsigned touchState = 0;
 };
