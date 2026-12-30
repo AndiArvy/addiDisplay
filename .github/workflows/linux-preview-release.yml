@@ -32,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Build, test and package the checked-out revision
         run: |
@@ -40,16 +41,35 @@ jobs:
             echo "Preview tag does not match linux/VERSION" >&2
             exit 1
           fi
+          # A workflow-only update can refresh the runtime of an existing preview.
+          # Keep SOURCE.txt on the tagged revision only when all other files match.
+          tag="refs/tags/v$version"
+          if [[ "$GITHUB_REF_TYPE" == branch ]] && git merge-base --is-ancestor "$tag" HEAD 2>/dev/null &&
+              git diff --quiet "$tag" HEAD -- . ':(exclude).github/workflows/linux-preview-release.yml'; then
+            git switch --detach "$tag"
+          fi
+          echo "Building source revision $(git rev-parse HEAD) with workflow $GITHUB_SHA"
           bash tools/linux-android.sh
           docker run --rm -i --volume "$PWD:/src" --workdir /src "$IMAGE" bash -euo pipefail -s <<'BUILD'
           export DEBIAN_FRONTEND=noninteractive
           apt-get -o Acquire::Retries=3 update
+          # The base image can contain older transitive dependencies of Qt.
+          apt-get -o Acquire::Retries=3 upgrade -y --no-install-recommends
           apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
             git build-essential cmake pkg-config qtbase5-dev qtwayland5 libx11-xcb-dev libxrandr-dev libxcb1-dev \
             libva-dev libdrm-dev nasm curl ca-certificates xz-utils \
             libx265-dev libglib2.0-dev libudev-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libssl-dev libqrencode-dev \
             glib-networking gstreamer1.0-pipewire gstreamer1.0-plugins-base python3 xvfb xauth patchelf
+          case "$(. /etc/os-release && echo "$VERSION_ID")" in
+            22.04) minimum=1.19.2-2ubuntu0.13 ;;
+            24.04) minimum=1.20.1-6ubuntu2.13 ;;
+          esac
+          for package in libkrb5-3 libkrb5support0 libk5crypto3 libgssapi-krb5-2; do
+            installed=$(dpkg-query -W -f='${Version}' "$package")
+            echo "$package $installed"
+            dpkg --compare-versions "$installed" ge "$minimum"
+          done
           git config --global --add safe.directory /src
           bash tools/linux-ffmpeg.sh
           cmake -S . -B build/linux-release -DCMAKE_BUILD_TYPE=Release -DADDI_FFMPEG_ROOT="$PWD/build/linux-ffmpeg"
@@ -70,7 +90,7 @@ jobs:
           retention-days: 3
       - name: Test portable and installer as a desktop user in a fresh container
         run: |
-          docker run --rm --volume "$PWD:/src:ro" --workdir /src --env GITHUB_SHA "$IMAGE" bash tests/linux_packages.sh
+          docker run --rm --volume "$PWD:/src:ro" --workdir /src --env GITHUB_SHA="$(git rev-parse HEAD)" "$IMAGE" bash tests/linux_packages.sh
       - uses: actions/upload-artifact@v6
         with:
           name: addiDisplay-ubuntu-${{ matrix.ubuntu }}-x64
