@@ -619,7 +619,10 @@ Window::Ui::Ui(Window* owner) : window(owner), desktopTheme(gnomeSession(), [thi
 
     if (prefs.value("usbAutoConnect", true).toBool() && outputs->currentIndex() >= 0)
         connectHost();
-    else host.pause(method);
+    else {
+        host.pause(method);
+        update();
+    }
 }
 
 void Window::Ui::dashboardPage(QVBoxLayout* layout) {
@@ -932,7 +935,7 @@ void Window::Ui::settingsPage(QVBoxLayout* layout) {
     touchSettings = new Switch;
     touchSettings->setAccessibleName("Enable touch input");
     touchSettings->setChecked(touchQuick->isChecked());
-    settingRows[3] = row(input, "Enable touch input", "Control the virtual display from Android. Changing this restarts the stream.", touchSettings);
+    settingRows[3] = row(input, "Enable touch input", "Allow Android to control the virtual display and switch touch modes. Changing this permission restarts the stream.", touchSettings);
     touchOptions = new QWidget;
     input->addWidget(touchOptions);
     auto* options = new QVBoxLayout(touchOptions);
@@ -945,7 +948,8 @@ void Window::Ui::settingsPage(QVBoxLayout* layout) {
     settingRows[4] = row(options, "Touch method", "Use Pointer for tap and drag, or Native touchscreen for multitouch.", touchMethod);
     QObject::connect(touchMethod, QOverload<int>::of(&QComboBox::activated), window, [this] {
         prefs.setValue("touchMethod", touchMethod->currentData());
-        if (touchSettings->isChecked() && current.phase != Phase::paused) connectHost();
+        const auto mode = touchMethod->currentData() == "native" ? TouchMode::native : TouchMode::pointer;
+        if (touchSettings->isChecked() && current.phase != Phase::paused && !host.switchTouch(mode)) connectHost();
     });
     touchState = label({}, "settingStatus", true);
     input->addWidget(touchState);
@@ -957,7 +961,7 @@ void Window::Ui::diagnosticsPage(QVBoxLayout* layout) {
     connection->addWidget(label("Connection health", "sectionTitle"));
     connection->addSpacing(6);
     auto* state = new QHBoxLayout;
-    healthIcon = label("ⓘ", "healthIcon");
+    healthIcon = label("●", "healthIcon");
     state->addWidget(healthIcon);
     health = label({}, "healthState", true);
     state->addWidget(health, 1);
@@ -1222,7 +1226,7 @@ void Window::Ui::reflow() {
         columns = wideCards;
         expanded = true;
     }
-    actions->setDirection(width >= 1110 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    actions->setDirection(width >= 1020 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
     const bool compactSettings = width < 760;
     for (auto* setting : settingRows) {
         setting->setDirection(compactSettings ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
@@ -1610,6 +1614,8 @@ void Window::Ui::changed(bool custom) {
 }
 
 void Window::Ui::setTouch(bool enabled) {
+    if (enabled && touchSettings->isChecked() && host.switchTouch(
+        touchMethod->currentData() == "native" ? TouchMode::native : TouchMode::pointer)) return;
     touchQuick->setChecked(enabled);
     touchSettings->setChecked(enabled);
     prefs.setValue("touch", enabled);
@@ -1687,7 +1693,7 @@ void Window::Ui::update() {
     footer->setText(pending ? "Display settings changed. Apply or discard your edits." :
                     live ? "Streaming via " + connection : state);
     const bool failed = next.phase == Phase::error;
-    healthIcon->setText(live ? "✓" : failed ? "⚠" : "ⓘ");
+    healthIcon->setText(failed ? "!" : "●");
     healthIcon->setStyleSheet(QString("color: %1;").arg(colors[live ? "Success" : failed ? "Error" : "Muted"]));
     health->setText(next.phase == Phase::paused ? "Paused" : state);
     healthDetail->setText(failed ? connection : connection + " · " + detail);
@@ -1730,6 +1736,9 @@ void Window::Ui::update() {
     if (live && !next.encoderFallback.empty()) encoding += "\n" + q(next.encoderFallback);
     encoder->setText(encoding);
     const bool supportsTouch = waylandSession();
+    touchQuick->setChecked(live && next.liveTouch ? (next.touchState & 1u) : touchSettings->isChecked());
+    if (live && next.liveTouch && (next.session != current.session || next.touchState != current.touchState))
+        touchMethod->setCurrentIndex(next.touchState & 2u ? 0 : 1);
     touchQuick->setEnabled(supportsTouch);
     touchSettings->setEnabled(supportsTouch);
     touchMethod->setEnabled(supportsTouch);
@@ -1883,7 +1892,7 @@ void Window::Ui::runChecks() {
         resultLayout->setSpacing(2);
         line(resultLayout);
         const std::string_view tone(result.tone);
-        const QString symbol = tone == "pass" ? "✓" : (tone == "warn" || tone == "error") ? "⚠" : "ⓘ";
+        const QString symbol = (tone == "warn" || tone == "error") ? "!" : "●";
         auto* status = label(symbol + "  " + result.status, "checkStatus", true);
         status->setProperty("tone", result.tone);
         status->setAccessibleName(result.status);

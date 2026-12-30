@@ -50,8 +50,13 @@ void checkDisplayBackend(GDBusConnection* bus) {
     if (xorg) throw std::runtime_error("The active GNOME session is Xorg. Sign in to Ubuntu on Wayland for a virtual display.");
 }
 
-std::vector<MonitorId> activeVirtualMonitors(GVariant* state) {
-    std::vector<MonitorId> result;
+struct VirtualMonitor {
+    std::string connector;
+    MonitorId id;
+};
+
+std::vector<VirtualMonitor> activeVirtualMonitors(GVariant* state) {
+    std::vector<VirtualMonitor> result;
     auto* logical = g_variant_get_child_value(state, 2);
     for (gsize i = 0; i < g_variant_n_children(logical); ++i) {
         auto* monitor = g_variant_get_child_value(logical, i);
@@ -61,7 +66,7 @@ std::vector<MonitorId> activeVirtualMonitors(GVariant* state) {
         const char *connector, *vendor, *product, *serial;
         while (g_variant_iter_next(&outputs, "(&s&s&s&s)", &connector, &vendor, &product, &serial)) {
             if (std::string_view(connector).starts_with("Meta-"))
-                result.push_back({vendor, product, serial});
+                result.push_back({connector, {vendor, product, serial}});
         }
         g_variant_unref(members);
         g_variant_unref(monitor);
@@ -75,6 +80,8 @@ struct VirtualDisplay::State {
     GMainContext* context = g_main_context_new();
     GDBusConnection* bus = nullptr;
     std::string session, stream, remoteSession;
+    VirtualMonitor monitor;
+    RequestedMode mode{};
     std::unique_ptr<NativeTouchscreen> touchscreen;
     unsigned width = 0, height = 0;
     guint streamSignal = 0, closeSignal = 0;
@@ -137,7 +144,7 @@ struct VirtualDisplay::State {
         return value;
     }
 
-    std::vector<MonitorId> virtualMonitors() {
+    std::vector<VirtualMonitor> virtualMonitors() {
         const std::unique_ptr<GVariant, decltype(&g_variant_unref)> reply(
             call(displayService, displayPath, displayService, "GetCurrentState", nullptr,
                  G_VARIANT_TYPE("(ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv})")), g_variant_unref);
@@ -186,11 +193,19 @@ VirtualDisplay::VirtualDisplay(const RequestedMode& mode, TouchMode touch) : sta
     s.bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
     checkError("Open desktop session bus", error);
     checkDisplayBackend(s.bus);
-    const auto previousMonitors = touch == TouchMode::native ? s.virtualMonitors() : std::vector<MonitorId>{};
+    s.mode = mode;
+    std::vector<VirtualMonitor> previousMonitors;
+    bool monitorTracking = false;
+    try {
+        previousMonitors = s.virtualMonitors();
+        monitorTracking = true;
+    } catch (const std::exception&) {
+        if (touch == TouchMode::native) throw;
+    }
 
     GVariantBuilder properties;
     g_variant_builder_init(&properties, G_VARIANT_TYPE_VARDICT);
-    if (touch == TouchMode::pointer) {
+    if (touch != TouchMode::off) {
         auto* devices = s.property(remoteRoot, remoteService, "SupportedDeviceTypes");
         const bool supportsTouch = g_variant_is_of_type(devices, G_VARIANT_TYPE_UINT32) &&
             (g_variant_get_uint32(devices) & pointerDevice);
@@ -220,7 +235,7 @@ VirtualDisplay::VirtualDisplay(const RequestedMode& mode, TouchMode touch) : sta
         [](GDBusConnection*, const gchar*, const gchar*, const gchar*, const gchar*, GVariant*, gpointer data) {
             static_cast<State*>(data)->closed = true;
         }, &s, nullptr);
-    g_variant_unref(touch == TouchMode::pointer ?
+    g_variant_unref(!s.remoteSession.empty() ?
         s.call(remoteService, s.remoteSession.c_str(), remoteInterface, "Start", nullptr, G_VARIANT_TYPE_UNIT) :
         s.call(service, s.session.c_str(), sessionInterface, "Start", nullptr, G_VARIANT_TYPE_UNIT));
     auto deadline = std::chrono::steady_clock::now() + 3s;
@@ -246,18 +261,36 @@ VirtualDisplay::VirtualDisplay(const RequestedMode& mode, TouchMode touch) : sta
     while (!s.hasFrame && std::chrono::steady_clock::now() < deadline) s.pull(100 * GST_MSECOND);
     if (!s.hasFrame)
         throw std::runtime_error("No virtual monitor frames. Use a GNOME Wayland session with PipeWire enabled.");
-    if (touch == TouchMode::native) {
-        auto monitors = s.virtualMonitors();
-        std::erase_if(monitors, [&](const auto& id) {
-            return std::ranges::find(previousMonitors, id) != previousMonitors.end();
-        });
-        if (monitors.size() != 1)
-            throw std::runtime_error("Could not identify the addiDisplay monitor for touchscreen mapping");
-        s.touchscreen = std::make_unique<NativeTouchscreen>(monitors.front(), mode);
+    if (monitorTracking) {
+        try {
+            auto monitors = s.virtualMonitors();
+            std::erase_if(monitors, [&](const auto& item) {
+                return std::ranges::find(previousMonitors, item.connector, &VirtualMonitor::connector) != previousMonitors.end();
+            });
+            if (monitors.size() == 1) s.monitor = monitors.front();
+        } catch (const std::exception&) {
+            if (touch == TouchMode::native) throw;
+        }
     }
+    setTouchMode(touch);
 }
 
 VirtualDisplay::~VirtualDisplay() = default;
+
+const std::string& VirtualDisplay::connector() const { return state_->monitor.connector; }
+
+void VirtualDisplay::setTouchMode(TouchMode mode) {
+    auto& s = *state_;
+    if (mode == TouchMode::native) {
+        if (s.monitor.connector.empty())
+            throw std::runtime_error("Could not identify the addiDisplay monitor for touchscreen mapping");
+        if (!s.touchscreen) s.touchscreen = std::make_unique<NativeTouchscreen>(s.monitor.id, s.mode);
+    } else {
+        if (mode == TouchMode::pointer && s.remoteSession.empty())
+            throw std::runtime_error("No GNOME pointer session. Reconnect to enable pointer input.");
+        s.touchscreen.reset();
+    }
+}
 
 void VirtualDisplay::touch(unsigned slot, unsigned phase, unsigned short x, unsigned short y) {
     auto& s = *state_;

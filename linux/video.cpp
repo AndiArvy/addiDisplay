@@ -103,6 +103,9 @@ bool DesktopVideo::changeBitrate(unsigned targetMbps) {
 }
 void DesktopVideo::enableEco(bool enabled) { state_->eco = enabled; }
 VirtualDisplay* DesktopVideo::touchscreen() const { return state_->touch ? state_->virtualDisplay.get() : nullptr; }
+std::string DesktopVideo::connector() const {
+    return state_->virtualDisplay ? state_->virtualDisplay->connector() : std::string{};
+}
 const std::string& DesktopVideo::touchFailure() const { return state_->touchFailure; }
 
 std::vector<std::uint8_t> DesktopVideo::frame(std::uint64_t pts, double& encodeMs, bool& fresh) {

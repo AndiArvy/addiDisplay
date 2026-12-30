@@ -44,6 +44,8 @@ def host(work, transport, **env):
     config = work / "addiDisplay"
     config.mkdir(exist_ok=True)
     text = f"[General]\ntransport={transport}\nusbAutoConnect=true\n\n[{transport}]\nencoder=x265\ndivisor=2\n"
+    if WAYLAND:
+        text = text.replace("[General]\n", "[General]\ntouch=true\ntouchMethod=pointer\n")
     if transport == "adb":
         text += "port=chosen\n"
     (config / "addiDisplay.conf").write_text(text)
@@ -103,6 +105,8 @@ def video(sock, token, wifi):
     if wifi:
         assert config[20 + csd_size:] == struct.pack("<I", 2)
         send(sock, 9, struct.pack("<III", 59000, 10, 17), session)
+    elif WAYLAND:
+        assert config[20 + csd_size:] == struct.pack("<I", 1), config[-16:]
     else:
         assert len(config) == 20 + csd_size
     last_pts = -1
@@ -126,7 +130,8 @@ def current_receiver(sock, token, wifi):
     codec, width, height, fps, csd_size = struct.unpack("<IIIII", config[:20])
     assert (codec, width, height, fps) == (1, 480, 360, 60)
     flags, *controls = struct.unpack("<I8B", config[20 + csd_size:])
-    assert flags == (4 | 32 | 64 | 128 | 512 | 2048 | (2 if wifi else 0)), flags
+    touch_flags = (1 | 1024 | 4096) if WAYLAND else 0
+    assert flags == (4 | 32 | 64 | 128 | 512 | 2048 | touch_flags | (2 if wifi else 0)), flags
     assert controls == [0, 5, 1, 15, 21, 90, 120, 120], controls
     # Pipeline-aware peers should not receive video until the decoder is ready.
     sock.settimeout(0.08)
@@ -138,13 +143,24 @@ def current_receiver(sock, token, wifi):
     finally:
         sock.settimeout(4)
     send(sock, 2, session=session)
+    touch_replies = []
     frames = 0
     start = time.monotonic()
     while time.monotonic() - start < 6:
         kind, owner, next_sequence, pts, payload = receive(sock)
         assert owner == session and next_sequence == sequence + 1
         sequence = next_sequence
+        if kind == 2 and WAYLAND:
+            touch_replies.append((pts, payload))
+            assert len(touch_replies) <= 3 and pts == len(touch_replies)
+            send(sock, 4, session=session, sequence=pts * 2, pts=pts)
+            if pts <= 2:
+                send(sock, 2, bytes([2 if pts == 1 else 3]), session, sequence=pts * 2 + 1)
+            continue
         if kind == 9:
+            if WAYLAND:
+                assert touch_replies == [(1, b"\x03"), (2, b"\x02"), (3, b"\x03")], touch_replies
+                print("GNOME pointer pause, resume and revision acknowledgements passed")
             sent, captured, encode, transmit, throughput, dropped, encoder = struct.unpack("<7I", payload)
             assert frames and sent and captured and throughput and not pts and encoder == 0
             return

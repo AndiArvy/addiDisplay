@@ -9,6 +9,7 @@
 #include "encoder.hpp"
 #include "virtual-display.hpp"
 
+#include <atomic>
 #include <mutex>
 #include <memory>
 #include <string>
@@ -23,6 +24,7 @@ struct Settings : Profile {
     EncoderChoice encoder = EncoderChoice::automatic;
     bool touch = false;
     TouchMode touchMode = TouchMode::pointer;
+    std::shared_ptr<std::atomic<unsigned>> touchRequest;
     Transport transport = Transport::usb;
 };
 
@@ -52,6 +54,9 @@ struct Status {
     WifiFeedback feedback{};
     std::string_view diagnosis = "startup";
     std::string usbSpeed{};
+    std::string connector{};
+    bool liveTouch = false;
+    unsigned touchState = 0;
 };
 
 class Host {
@@ -60,6 +65,7 @@ public:
     ~Host();
     void start(Settings settings);
     void pause(Transport transport);
+    bool switchTouch(TouchMode mode);
     Status status() const;
     AdbDevices adbStatus() const;
     std::string wifiPairingCode(const std::string& address) const;

@@ -55,7 +55,7 @@ jobs:
           xvfb-run -a python3 tests/linux_connections.py build/linux-release/linux/addiDisplay-linux
           bash tools/package-linux.sh
           BUILD
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: linux-ui-${{ matrix.ubuntu }}
@@ -65,7 +65,7 @@ jobs:
       - name: Test portable and installer as a desktop user in a fresh container
         run: |
           docker run --rm --volume "$PWD:/src:ro" --workdir /src --env GITHUB_SHA "$IMAGE" bash tests/linux_packages.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: addiDisplay-ubuntu-${{ matrix.ubuntu }}-x64
           path: out/release/*/ubuntu-${{ matrix.ubuntu }}/

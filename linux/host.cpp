@@ -138,6 +138,12 @@ public:
     TouchOutput(VirtualDisplay* display, TouchMode touchMode) : display_(display), touchMode_(touchMode) {}
     ~TouchOutput() { release(); }
 
+    void change(TouchMode mode) {
+        release();
+        display_->setTouchMode(mode);
+        touchMode_ = mode;
+    }
+
     void submit(const AddiTouchFrame& frame) {
         lastInput_ = Clock::now();
         for (unsigned i = 0; i < frame.count; ++i) {
@@ -146,15 +152,21 @@ public:
             if (contact.phase == 1) {
                 if (touchMode_ == TouchMode::pointer && std::ranges::any_of(slots_, &Slot::down)) continue;
                 active = {true, contact.x, contact.y};
-                display_->touch(contact.id, 1, contact.x, contact.y);
+                if (touchMode_ == TouchMode::native) display_->touch(contact.id, 1, contact.x, contact.y);
             } else if (active.down) {
-                if (contact.x != active.x || contact.y != active.y) {
+                const bool moved = contact.x != active.x || contact.y != active.y;
+                if (touchMode_ == TouchMode::pointer && press_.needsDown(contact.phase == 3, moved)) {
+                    display_->touch(contact.id, 1, active.x, active.y);
+                    press_.down();
+                }
+                if (moved) {
                     display_->touch(contact.id, 2, contact.x, contact.y);
                     active.x = contact.x;
                     active.y = contact.y;
                 }
                 if (contact.phase == 3) {
                     display_->touch(contact.id, 3);
+                    press_.up();
                     active.down = false;
                 }
             }
@@ -172,7 +184,8 @@ public:
         for (unsigned i = 0; i < slots_.size(); ++i) {
             if (!slots_[i].down) continue;
             try {
-                display_->touch(i, 3);
+                if (touchMode_ == TouchMode::native || press_.pressed()) display_->touch(i, 3);
+                press_.up();
                 slots_[i].down = false;
             } catch (const std::exception&) {
                 // Mutter also releases session-owned touches when the session stops.
@@ -188,6 +201,7 @@ public:
 private:
     struct Slot { bool down = false; unsigned short x = 0, y = 0; };
     std::array<Slot, 10> slots_{};
+    PointerPress press_;
     VirtualDisplay* display_;
     TouchMode touchMode_;
     Clock::time_point lastInput_ = Clock::now();
@@ -225,6 +239,7 @@ void stream(Wire& wire, Status& state, const Settings& settings, std::uint64_t f
     DesktopVideo video(settings.output, mode, state.targetMbps, settings.encoder, touchMode);
     video.enableEco(options.controls.eco);
     auto* touch = video.touchscreen();
+    state.connector = video.connector();
     if (touch) state.touchStatus = touchMode == TouchMode::native ?
         "Native touchscreen active on the addiDisplay monitor." : "Touch input active on the Android display. Pointer mode.";
     else if (!settings.touch) state.touchStatus = "Touch input is off.";
@@ -234,15 +249,24 @@ void stream(Wire& wire, Status& state, const Settings& settings, std::uint64_t f
     state.encoder = video.encoder().choice();
     state.encoderFallback = video.encoder().fallback();
     if (cancel()) return;
-    const auto config = options.configuration(mode, video.encoder().configuration(), touch ? native_touch : 0);
+    state.liveTouch = touch && options.shared && (features & live_touch_hello) && (features & touch_ack_hello);
+    state.touchState = touch ? static_cast<unsigned>(touchMode) : 0;
+    const auto touchFlags = (touch ? native_touch : 0) | (state.liveTouch ? live_touch_config | touch_ack_config : 0);
+    const auto config = options.configuration(mode, video.encoder().configuration(), touchFlags);
     const auto session = state.session = static_cast<std::uint64_t>(Clock::now().time_since_epoch().count());
     unsigned sequence = 1;
     wire.send(Type::config, config, session, sequence++);
     const auto configured = Clock::now();
+    auto sendTouch = [&](unsigned value) {
+        const std::uint8_t selection = value & 3u;
+        wire.send(Type::capabilities, {&selection, 1}, session, sequence++, touchRevision(value));
+    };
 
     struct Report { WifiFeedback feedback; Clock::time_point received; };
     std::mutex reportMutex;
     std::optional<Report> pendingReport;
+    struct TouchNotice { unsigned value; std::string detail; };
+    std::optional<TouchNotice> pendingTouch;
     std::atomic<bool> ready = false;
     std::atomic<bool> stopped = false;
     std::atomic<bool> touchFailed = false;
@@ -251,9 +275,34 @@ void stream(Wire& wire, Status& state, const Settings& settings, std::uint64_t f
     std::jthread control([&](std::stop_token stop) {
         TouchInput input(session, 1);
         TouchOutput output(touch, touchMode);
+        GestureGate gesture;
+        unsigned applied = state.touchState;
+        if (state.liveTouch) gesture.switchOutput(touchRevision(applied));
+        auto switchMode = [&] {
+            const auto requested = settings.touchRequest->load();
+            if (requested == applied) return;
+            const auto mode = requested & 1u ? static_cast<TouchMode>(requested & 3u) : TouchMode::off;
+            std::string detail;
+            try {
+                output.change(mode);
+                applied = requested;
+                detail = mode == TouchMode::pointer ? "Pointer mode is active." : mode == TouchMode::native ?
+                    "Native touchscreen active on the addiDisplay monitor." : "Touch paused for this session.";
+            } catch (const std::exception& error) {
+                output.change(TouchMode::off);
+                applied = requested & ~1u;
+                auto expected = requested;
+                settings.touchRequest->compare_exchange_strong(expected, applied);
+                detail = error.what();
+            }
+            gesture.switchOutput(touchRevision(applied));
+            std::lock_guard lock(reportMutex);
+            pendingTouch = TouchNotice{applied, std::move(detail)};
+        };
         unsigned feedbackSequence = 0;
         Clock::time_point lastFeedback{};
         auto poll = [&] {
+            if (state.liveTouch && !touchFailed && !stop.stop_requested()) switchMode();
             if (touch && !touchFailed) output.expire();
             return stop.stop_requested();
         };
@@ -288,11 +337,21 @@ void stream(Wire& wire, Status& state, const Settings& settings, std::uint64_t f
                 auto payload = std::span(bytes).first(header.payload_size);
                 wire.read(payload, poll, Clock::now() + 500ms);
                 if (stop.stop_requested()) break;
+                if (state.liveTouch && header.type == Type::capabilities) {
+                    const auto requested = input.acceptMode(header, payload);
+                    auto previous = settings.touchRequest->load();
+                    while (!settings.touchRequest->compare_exchange_weak(previous, ((previous & ~3u) + 4) | requested)) {}
+                    continue;
+                }
                 const auto frame = input.accept(header, payload);
                 if (touchFailed) continue;
                 try {
+                    if (header.type == Type::cancel) {
+                        output.release();
+                        gesture.cancel(header.timestamp_us);
+                    }
+                    if (state.liveTouch && !gesture.accept(input.any(), applied, settings.touchRequest->load())) continue;
                     if (header.type == Type::touch) output.submit(frame);
-                    if (header.type == Type::cancel) output.release();
                     if (header.type == Type::heartbeat && input.any()) output.heartbeat();
                 } catch (const std::exception& error) {
                     output.release();
@@ -316,6 +375,7 @@ void stream(Wire& wire, Status& state, const Settings& settings, std::uint64_t f
         return std::max<std::int64_t>(0, std::chrono::duration_cast<std::chrono::microseconds>(duration).count());
     };
     state.decoderWaitMs = micros(Clock::now() - configured) / 1000;
+    if (state.liveTouch && !stopped && !cancel()) sendTouch(state.touchState);
     FrameTimeline timeline(mode.fps);
     WifiQuality wireless(mode.width, state.targetMbps);
     UsbQuality usbQuality(state.targetMbps, options.controls.cap);
@@ -324,7 +384,7 @@ void stream(Wire& wire, Status& state, const Settings& settings, std::uint64_t f
     DeliveryWindow window, sample;
     unsigned previousHostDrops = 0;
     std::uint64_t previousSlot = 0;
-    while (!cancel() && !stopped && sequence < UINT32_MAX - 1) {
+    while (!cancel() && !stopped && sequence < UINT32_MAX - 2) {
         std::this_thread::sleep_until(start + std::chrono::nanoseconds(timeline.deadlineNs()));
         if (cancel() || stopped) break;
         const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
@@ -359,9 +419,17 @@ void stream(Wire& wire, Status& state, const Settings& settings, std::uint64_t f
             publish(state);
         }
         std::optional<Report> report;
+        std::optional<TouchNotice> notice;
         {
             std::lock_guard lock(reportMutex);
             report = std::exchange(pendingReport, std::nullopt);
+            notice = std::exchange(pendingTouch, std::nullopt);
+        }
+        if (notice) {
+            state.touchStatus = notice->detail;
+            state.touchState = notice->value;
+            sendTouch(notice->value);
+            publish(state);
         }
         if (report) {
             const auto& f = report->feedback;
@@ -494,11 +562,21 @@ Host::~Host() = default;
 
 void Host::start(Settings settings) {
     std::lock_guard lock(mutex_);
+    settings.touchRequest = std::make_shared<std::atomic<unsigned>>(static_cast<unsigned>(settings.touchMode));
     settings_ = std::move(settings);
     enabled_ = true;
     ++revision_;
     wifiIdentity_.reset();
     status_ = {Phase::waiting, waitingFor(settings_.transport), {}};
+}
+
+bool Host::switchTouch(TouchMode mode) {
+    std::lock_guard lock(mutex_);
+    if (!enabled_ || !settings_.touch || status_.phase != Phase::streaming || !status_.liveTouch) return false;
+    settings_.touchMode = mode;
+    auto previous = settings_.touchRequest->load();
+    while (!settings_.touchRequest->compare_exchange_weak(previous, ((previous & ~3u) + 4) | static_cast<unsigned>(mode))) {}
+    return true;
 }
 
 void Host::pause(Transport transport) {
