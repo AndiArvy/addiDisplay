@@ -35,7 +35,8 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QSettings>
-#include <QSlider>
+#include <QSpinBox>
+#include <QLineEdit>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QSystemTrayIcon>
@@ -189,8 +190,29 @@ QBoxLayout* row(QVBoxLayout* layout, const QString& title, const QString& descri
     return columns;
 }
 
-const std::array<QString, 3> methodNames{"USB accessory", "ADB", "Wi-Fi"};
-const std::array<QString, 3> methodKeys{"usb", "adb", "wifi"};
+const std::array<QString, 3> methodNames{"USB accessory", "Wi-Fi", "ADB"};
+const std::array<QString, 3> methodKeys{"usb", "wifi", "adb"};
+const QStringList presetNames{"Custom", "Office", "Balanced", "Gaming", "Creative", "Max", "Power Saving"};
+const QStringList qualityNames{"Auto", "Low Bandwidth", "Balanced", "High", "Maximum", "Custom"};
+const QStringList timingNames{"Balanced", "Ultra Low Latency", "Smooth", "Adaptive"};
+
+QString streamHealth(const Status& state) {
+    if (state.idle) return "Eco mode · Repeating a still desktop at up to 10 FPS.";
+    if (!state.pipeline) return "Update Android to see delivery details.";
+    if (state.renderedFps < 0) return "Waiting for Android to confirm rendering.";
+    if (state.diagnosis == "ok") return "Steady delivery";
+    if (state.diagnosis == "static") return "Still desktop";
+    if (state.diagnosis == "startup") return "Measuring delivery…";
+    if (state.diagnosis == "encoding" || state.diagnosis == "copy")
+        return "Encoding is slow. Try a hardware encoder or lower resolution.";
+    if (state.diagnosis == "transport") return "Delivery is delayed. Try Low Bandwidth or check the connection.";
+    if (state.diagnosis == "capture") return "Capture is running behind. Check the desktop refresh rate.";
+    if (state.diagnosis == "decoding" || state.diagnosis == "backlog")
+        return "Android is falling behind. Try a lower resolution or frame rate.";
+    if (state.diagnosis == "uneven" || state.diagnosis == "presentation")
+        return "Uneven presentation. Try Adaptive latency.";
+    return "Delivery varies. Check Advanced statistics.";
+}
 
 QWidget* transportSelector(const QString& name, std::array<QPushButton*, 3>& buttons) {
     auto* selector = new QWidget;
@@ -383,7 +405,14 @@ struct Window::Ui {
     QWidget *sidebar = nullptr, *deviceImage = nullptr, *displayCard = nullptr, *performanceCard = nullptr;
     QLabel *brand = nullptr, *version = nullptr, *deviceIcon = nullptr, *pageTitle = nullptr, *footer = nullptr;
     QLabel *badge = nullptr, *device = nullptr, *summary = nullptr, *statusText = nullptr, *usbId = nullptr;
-    QLabel *qualityValue = nullptr, *bandwidthValue = nullptr, *qualityHint = nullptr, *encoder = nullptr;
+    QLabel *presetHint = nullptr, *qualityHint = nullptr, *encoder = nullptr, *profileStatus = nullptr;
+    QLabel *fresh = nullptr, *rendered = nullptr, *delivery = nullptr;
+    QWidget *edits = nullptr, *manualRow = nullptr;
+    QComboBox *preset = nullptr, *quality = nullptr, *timing = nullptr, *profiles = nullptr;
+    QSpinBox *bandwidth = nullptr, *manual = nullptr;
+    Switch *eco = nullptr, *limit = nullptr;
+    QPushButton *retryNative = nullptr;
+    QVariantMap applied;
     QLabel *performanceState = nullptr, *sent = nullptr, *target = nullptr, *latency = nullptr, *mbps = nullptr, *activeTarget = nullptr;
     QLabel *displaySetup = nullptr;
     QLabel *healthIcon = nullptr, *health = nullptr, *healthDetail = nullptr, *healthComponents = nullptr, *healthError = nullptr;
@@ -393,7 +422,6 @@ struct Window::Ui {
     QComboBox *encoderSelect = nullptr, *resolution = nullptr, *frameRate = nullptr, *devices = nullptr, *outputs = nullptr;
     QComboBox *touchMethod = nullptr;
     Switch *touchQuick = nullptr, *touchSettings = nullptr;
-    QSlider *quality = nullptr, *bandwidth = nullptr;
     QPushButton *start = nullptr, *pause = nullptr, *apply = nullptr, *theme = nullptr;
     QPushButton *copyReport = nullptr, *exportReport = nullptr;
     QPushButton *pair = nullptr, *refreshDevices = nullptr, *resetPairing = nullptr;
@@ -429,7 +457,7 @@ struct Window::Ui {
     void restoreWindow();
     void reflow();
     void scan();
-    void connectHost();
+    void connectHost(bool temporary = false);
     void selectMethod(Transport selected);
     QString methodName() const { return methodNames[static_cast<unsigned>(method)]; }
     QString profileKey(const QString& key) const {
@@ -441,7 +469,13 @@ struct Window::Ui {
     void runChecks();
     void refreshOutputs();
     void arrangeDisplays();
-    void changed();
+    void changed(bool custom = true);
+    QVariantMap readEditor() const;
+    void showProfile(const QVariantMap& values);
+    void saveProfile();
+    void choosePreset(int id);
+    void refreshProfiles(const QString& name = {});
+    void profileControls(QVBoxLayout* display);
     void setTouch(bool enabled);
 };
 
@@ -535,7 +569,12 @@ Window::Ui::Ui(Window* owner) : window(owner), desktopTheme(gnomeSession(), [thi
     body = new QVBoxLayout(area);
     body->setSpacing(18);
     pageTitle = label("Dashboard", "pageTitle");
-    body->addWidget(pageTitle);
+    auto* titleRow = new QHBoxLayout;
+    titleRow->addWidget(pageTitle, 1);
+    auto* guide = button("Connection guide");
+    QObject::connect(guide, &QPushButton::clicked, window, [this] { showPage(2); runChecks(); });
+    titleRow->addWidget(guide);
+    body->addLayout(titleRow);
     stack = new QStackedWidget;
     body->addWidget(stack, 1);
     footer = label({}, "description", true);
@@ -633,7 +672,9 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     start = button("Connect", "primary");
     pause = button("Pause auto-connect", "danger");
     pair = button("Pair Android", "primary");
-    auto* guide = button("Connection guide", "quiet");
+    retryNative = button("Try Native at 60 FPS");
+    retryNative->hide();
+    QObject::connect(retryNative, &QPushButton::clicked, window, [this] { connectHost(true); });
     QObject::connect(start, &QPushButton::clicked, window, [this] { connectHost(); });
     QObject::connect(pair, &QPushButton::clicked, window, [this] { showPairing(); });
     QObject::connect(pause, &QPushButton::clicked, window, [this] {
@@ -641,11 +682,10 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
         host.pause(method);
         update();
     });
-    QObject::connect(guide, &QPushButton::clicked, window, [this] { showPage(2); runChecks(); });
     buttons->addWidget(start);
     buttons->addWidget(pair);
     buttons->addWidget(pause);
-    buttons->addWidget(guide);
+    buttons->addWidget(retryNative);
     actions->addWidget(connectionActions, 0, Qt::AlignBottom | Qt::AlignRight);
     hero->addLayout(actions);
 
@@ -670,6 +710,13 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     auto* display = card(nullptr);
     displayCard = display->parentWidget();
     display->addWidget(label("Display settings", "sectionTitle"));
+    display->addWidget(label("Quick Preset", "description"));
+    preset = new ComboBox;
+    preset->setAccessibleName("Quick Preset");
+    preset->addItems(presetNames);
+    display->addWidget(preset);
+    presetHint = label({}, "description", true);
+    display->addWidget(presetHint);
     auto* selections = new QGridLayout;
     selections->setColumnStretch(0, 3);
     selections->setColumnStretch(1, 2);
@@ -690,42 +737,79 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     selections->addWidget(frameRate, 1, 1);
     display->addLayout(selections);
 
-    auto addSlider = [display](const QString& title, QLabel*& value, int min, int max, int initial) {
-        display->addSpacing(7);
+    auto addCombo = [&](QVBoxLayout* parent, const QString& title, const QStringList& items) {
+        parent->addWidget(label(title, "description"));
+        auto* control = new ComboBox;
+        control->setAccessibleName(title);
+        control->addItems(items);
+        parent->addWidget(control);
+        return control;
+    };
+    auto addSwitch = [&](QVBoxLayout* parent, const QString& title) {
         auto* fields = new QHBoxLayout;
         fields->addWidget(label(title, "description"), 1);
-        value = label({}, "rowTitle");
-        fields->addWidget(value);
-        display->addLayout(fields);
-        auto* slider = new QSlider(Qt::Horizontal);
-        slider->setAccessibleName(title);
-        slider->setRange(min, max);
-        slider->setValue(initial);
-        display->addWidget(slider);
-        return slider;
+        auto* toggle = new Switch;
+        toggle->setAccessibleName(title);
+        fields->addWidget(toggle);
+        parent->addLayout(fields);
+        return toggle;
     };
-    quality = addSlider("Image quality", qualityValue, 1, 100, prefs.value("quality", 33).toInt());
-    bandwidth = addSlider("Max bandwidth", bandwidthValue, 3, 120, prefs.value("bandwidth", 120).toInt());
+    auto bitrate = [&](const QString& title) {
+        auto* spin = new QSpinBox;
+        spin->setRange(3, 120);
+        spin->setSuffix(" Mbps");
+        spin->setAccessibleName(title);
+        return spin;
+    };
+    quality = addCombo(display, "Streaming Quality", qualityNames);
+    manualRow = new QWidget;
+    auto* manualLayout = new QHBoxLayout(manualRow);
+    manualLayout->setContentsMargins(0, 0, 0, 0);
+    manualLayout->addWidget(label("Target bitrate", "description"), 1);
+    manual = bitrate("Target bitrate");
+    manualLayout->addWidget(manual);
+    display->addWidget(manualRow);
     qualityHint = label({}, "description", true);
     display->addWidget(qualityHint);
+    touchQuick = addSwitch(display, "Touch input");
+    touchQuick->setChecked(prefs.value("touch", false).toBool());
+    QObject::connect(touchQuick, &QCheckBox::clicked, window, [this](bool enabled) { setTouch(enabled); });
+    edits = new QWidget;
+    auto* editButtons = new QHBoxLayout(edits);
+    editButtons->setContentsMargins(0, 0, 0, 0);
     apply = button("Apply changes", "primary");
-    apply->hide();
-    display->addWidget(apply, 0, Qt::AlignLeft);
+    auto* discard = button("Discard");
+    editButtons->addWidget(apply);
+    editButtons->addWidget(discard);
+    editButtons->addStretch();
+    display->addWidget(edits);
     QObject::connect(apply, &QPushButton::clicked, window, [this] {
+        saveProfile();
         if (current.phase != Phase::paused) connectHost();
-        else {
-            pending = false;
-            apply->hide();
-        }
+        else update();
     });
-    QObject::connect(resolution, QOverload<int>::of(&QComboBox::activated), window, [this] { changed(); });
-    QObject::connect(frameRate, QOverload<int>::of(&QComboBox::activated), window, [this] { changed(); });
-    QObject::connect(quality, &QSlider::valueChanged, window, [this] { changed(); });
-    QObject::connect(bandwidth, &QSlider::valueChanged, window, [this] { changed(); });
-    display->addStretch();
-    display->addSpacing(10);
+    QObject::connect(discard, &QPushButton::clicked, window, [this] {
+        showProfile(applied);
+        pending = false;
+        update();
+    });
+    QObject::connect(preset, QOverload<int>::of(&QComboBox::activated), window, [this](int id) { choosePreset(id); });
+    display->addSpacing(6);
+    line(display);
+    auto* management = expand(display, "Display management");
+    management->addWidget(label("Arrange monitors and select the capture output in Settings.", "description", true));
+    auto* manage = button("Linux display settings");
+    management->addWidget(manage, 0, Qt::AlignLeft);
+    QObject::connect(manage, &QPushButton::clicked, window, [this] { showPage(1); outputs->setFocus(); });
+    profileControls(display);
     line(display);
     auto* advanced = expand(display, "Advanced display settings");
+    timing = addCombo(advanced, "Latency mode", timingNames);
+    eco = addSwitch(advanced, "Eco mode");
+    advanced->addWidget(label("Send fewer repeated frames when the desktop is still.", "description", true));
+    limit = addSwitch(advanced, "Limit bitrate");
+    bandwidth = bitrate("Bitrate limit");
+    advanced->addWidget(bandwidth);
     advanced->addWidget(label("HEVC encoder", "description"));
     encoderSelect = new ComboBox;
     encoderSelect->setAccessibleName("HEVC encoder");
@@ -734,18 +818,15 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
         encoderSelect->addItem(q(encoderLabel(choice)), q(encoderKey(choice)));
     encoderSelect->setCurrentIndex(std::max(0, encoderSelect->findData(prefs.value("encoder", "auto"))));
     advanced->addWidget(encoderSelect);
-    QObject::connect(encoderSelect, QOverload<int>::of(&QComboBox::activated), window, [this] { changed(); });
+    for (auto* combo : {resolution, frameRate, quality, timing, encoderSelect})
+        QObject::connect(combo, QOverload<int>::of(&QComboBox::activated), window, [this] { changed(); });
+    for (auto* spin : {manual, bandwidth})
+        QObject::connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), window, [this] { changed(); });
+    for (auto* toggle : {eco, limit})
+        QObject::connect(toggle, &QCheckBox::clicked, window, [this] { changed(); });
     encoder = label("No active encoder", "description", true);
     advanced->addWidget(encoder);
-    auto* touchRow = new QHBoxLayout;
-    touchRow->addWidget(label("Touch input", "description"), 1);
-    touchQuick = new Switch;
-    touchQuick->setAccessibleName("Enable touch input");
-    touchQuick->setToolTip("Changing touch input restarts an active stream.");
-    touchQuick->setChecked(prefs.value("touch", false).toBool());
-    touchRow->addWidget(touchQuick);
-    advanced->addLayout(touchRow);
-    QObject::connect(touchQuick, &QCheckBox::clicked, window, [this](bool enabled) { setTouch(enabled); });
+    display->addStretch();
 
     auto* performance = card(nullptr);
     performanceCard = performance->parentWidget();
@@ -755,13 +836,24 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
     perfHeading->addWidget(performanceState);
     performance->addLayout(perfHeading);
     auto* labels = new QHBoxLayout;
-    labels->addWidget(label("Sent FPS", "metricLabel"), 1);
+    labels->addWidget(label("Frames per second", "metricLabel"), 1);
     target = label("Target — FPS", "metricLabel");
     labels->addWidget(target);
     performance->addLayout(labels);
-    sent = label("—", "largeMetric");
-    performance->addWidget(sent);
-    graphs[0] = new Graph(144);
+    auto* rates = new QHBoxLayout;
+    auto rateColumn = [&](const char* name, QLabel*& value) {
+        auto* fields = new QVBoxLayout;
+        fields->addWidget(label(name, "metricLabel"));
+        value = label("—", "metric");
+        value->setAccessibleName(name);
+        fields->addWidget(value);
+        rates->addLayout(fields, 1);
+    };
+    rateColumn("Fresh", fresh);
+    rateColumn("Sent", sent);
+    rateColumn("Rendered", rendered);
+    performance->addLayout(rates);
+    graphs[0] = new Graph(180);
     performance->addWidget(graphs[0]);
 
     auto* metrics = new QHBoxLayout;
@@ -779,11 +871,14 @@ void Window::Ui::dashboardPage(QVBoxLayout* layout) {
         section->addWidget(graphs[index]);
         metrics->addLayout(section, 1);
     };
-    metric(1, "Encode latency", "ms", 40, latency);
-    metric(2, "Video bandwidth", "Mbps", 144, mbps);
+    metric(1, "Latency", "ms", 200, latency);
+    latency->setToolTip("Render round trip confirmed by Android. See Advanced statistics for encode latency.");
+    metric(2, "Video throughput", "Mbps", 144, mbps);
     performance->addLayout(metrics);
     performance->addStretch();
     line(performance);
+    delivery = label({}, "description", true);
+    performance->addWidget(delivery);
     auto* stats = expand(performance, "Advanced statistics");
     activeTarget = label("No active stream", "description", true);
     stats->addWidget(activeTarget);
@@ -959,9 +1054,14 @@ void Window::Ui::aboutPage(QVBoxLayout* layout) {
     support->addWidget(label("Developer and support", "sectionTitle"));
     auto* github = button("AndiArvy on GitHub");
     auto* sponsor = button("Support on GitHub", "primary");
+    auto* coffee = button("Ko-fi");
+    QObject::connect(coffee, &QPushButton::clicked, window, [] {
+        QDesktopServices::openUrl(QUrl("https://ko-fi.com/andiarvy"));
+    });
     auto* links = new QHBoxLayout;
     links->addWidget(github);
     links->addWidget(sponsor);
+    links->addWidget(coffee);
     links->addStretch();
     support->addSpacing(4);
     support->addLayout(links);
@@ -1010,7 +1110,7 @@ void Window::Ui::setTheme(const QString& choice) {
       QLabel#checkStatus[tone="pass"] { color: @Success; }
       QLabel#checkStatus[tone="warn"] { color: @Warning; }
       QLabel#checkStatus[tone="error"] { color: @Error; }
-      QPushButton, QComboBox { background: @ControlBg; border: 1px solid transparent; border-radius: 8px; padding: 8px 11px; }
+      QPushButton, QComboBox, QSpinBox, QLineEdit { background: @ControlBg; border: 1px solid transparent; border-radius: 8px; padding: 8px 11px; }
       QPushButton:hover, QComboBox:hover { background: @ControlHover; }
       QPushButton:focus, QComboBox:focus { border-color: @Accent; }
       QPushButton:disabled { color: @Muted; }
@@ -1035,10 +1135,8 @@ void Window::Ui::setTheme(const QString& choice) {
       QToolButton#checkTitle { font-weight: 500; }
       QToolButton:hover { background: @HoverBg; }
       QToolButton:focus { border-color: @Accent; }
-      QSlider { min-height: 18px; }
-      QSlider::groove:horizontal { height: 4px; background: @Line; border-radius: 2px; }
-      QSlider::sub-page:horizontal { background: @Accent; border-radius: 2px; }
-      QSlider::handle:horizontal { background: @Accent; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }
+      QSpinBox:focus, QLineEdit:focus { border-color: @Accent; }
+      QComboBox:editable QLineEdit { padding: 0; }
       QScrollBar:vertical { width: 8px; background: @Background; margin: 0; }
       QScrollBar::handle:vertical { background: @Line; border-radius: 4px; min-height: 24px; }
       QScrollBar::sub-line, QScrollBar::add-line { height: 0; }
@@ -1061,6 +1159,10 @@ void Window::Ui::setTheme(const QString& choice) {
                                QColor(colors["ControlBg"])).pixmap(54, 46));
     touchQuick->appearance(colors);
     touchSettings->appearance(colors);
+    limit->appearance(colors);
+    eco->appearance(colors);
+    sent->setStyleSheet("color: " + colors["Accent"]);
+    rendered->setStyleSheet("color: " + colors["Success"]);
     for (auto* graph : graphs) graph->appearance(colors);
     reflow();
     update();
@@ -1109,7 +1211,7 @@ void Window::Ui::reflow() {
     body->setContentsMargins(gutter, 28, gutter, 12);
     const int heroPadding = wideNav ? 24 : 16;
     hero->setContentsMargins(heroPadding, heroPadding, heroPadding, heroPadding);
-    const bool wideCards = width >= 960;
+    const bool wideCards = width >= 1020;
     if (!expanded || columns != wideCards) {
         dashboard->removeWidget(displayCard);
         dashboard->removeWidget(performanceCard);
@@ -1120,7 +1222,7 @@ void Window::Ui::reflow() {
         columns = wideCards;
         expanded = true;
     }
-    actions->setDirection(width >= 1040 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    actions->setDirection(width >= 1110 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
     const bool compactSettings = width < 760;
     for (auto* setting : settingRows) {
         setting->setDirection(compactSettings ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
@@ -1234,13 +1336,133 @@ void Window::Ui::scan() {
     usbSetupState->setText(usbId->text());
 }
 
-void Window::Ui::loadProfile() {
+QVariantMap Window::Ui::readEditor() const {
+    return {{"divisor", resolution->currentData()}, {"fps", frameRate->currentData()},
+            {"preset", preset->currentIndex()}, {"streamQuality", quality->currentIndex()},
+            {"timing", timing->currentIndex()}, {"eco", eco->isChecked()},
+            {"limit", limit->isChecked()}, {"bandwidth", bandwidth->value()},
+            {"manual", manual->value()}, {"encoder", encoderSelect->currentData()}};
+}
+
+void Window::Ui::showProfile(const QVariantMap& values) {
     const QScopedValueRollback<bool> loading(loadingProfile, true);
-    resolution->setCurrentIndex(std::max(0, resolution->findData(prefs.value(profileKey("divisor"), 1))));
-    frameRate->setCurrentIndex(std::max(0, frameRate->findData(prefs.value(profileKey("fps"), 60))));
-    quality->setValue(prefs.value(profileKey("quality"), method == Transport::wifi ? 10 : 33).toInt());
-    bandwidth->setValue(prefs.value(profileKey("bandwidth"), method == Transport::wifi ? 12 : 120).toInt());
-    encoderSelect->setCurrentIndex(std::max(0, encoderSelect->findData(prefs.value(profileKey("encoder"), "auto"))));
+    resolution->setCurrentIndex(std::max(0, resolution->findData(values.value("divisor", 1))));
+    const int rate = frameRate->findData(values.value("fps", 60));
+    frameRate->setCurrentIndex(rate >= 0 ? rate : 0);
+    preset->setCurrentIndex(std::clamp(values.value("preset").toInt(), 0, preset->count() - 1));
+    quality->setCurrentIndex(std::clamp(values.value("streamQuality").toInt(), 0, quality->count() - 1));
+    timing->setCurrentIndex(std::clamp(values.value("timing").toInt(), 0, timing->count() - 1));
+    eco->setChecked(values.value("eco").toBool());
+    limit->setChecked(values.value("limit").toBool());
+    bandwidth->setValue(values.value("bandwidth", 120).toInt());
+    manual->setValue(values.value("manual", 40).toInt());
+    encoderSelect->setCurrentIndex(std::max(0, encoderSelect->findData(values.value("encoder", "auto"))));
+}
+
+void Window::Ui::loadProfile() {
+    QVariantMap saved;
+    for (const auto& key : readEditor().keys())
+        if (prefs.contains(profileKey(key))) saved.insert(key, prefs.value(profileKey(key)));
+    // Keep old percentage profiles resolution-dependent until Android negotiates a mode.
+    if (quality->count() > qualityNames.size()) quality->removeItem(qualityNames.size());
+    if (prefs.contains(profileKey("quality"))) {
+        quality->addItem("Previous quality · " + prefs.value(profileKey("quality")).toString() + "%");
+        if (!saved.contains("streamQuality")) {
+            saved["streamQuality"] = qualityNames.size();
+            saved["limit"] = saved.value("bandwidth", 120).toInt() < 120;
+        }
+    }
+    showProfile(saved);
+    applied = readEditor();
+    pending = false;
+    refreshProfiles();
+    profileStatus->clear();
+}
+
+void Window::Ui::saveProfile() {
+    applied = readEditor();
+    for (auto it = applied.cbegin(); it != applied.cend(); ++it) prefs.setValue(profileKey(it.key()), it.value());
+    pending = false;
+}
+
+void Window::Ui::choosePreset(int id) {
+    if (id) {
+        Profile selected;
+        selected.selectPreset(id);
+        auto values = readEditor();
+        values["divisor"] = static_cast<int>(selected.divisor);
+        int fps = static_cast<int>(selected.fps);
+        while (fps > 60 && frameRate->findData(fps) < 0) fps -= 30;
+        values["fps"] = fps;
+        values["streamQuality"] = static_cast<int>(selected.controls.qualityId());
+        values["timing"] = static_cast<int>(selected.controls.timingId());
+        values["eco"] = selected.controls.eco;
+        showProfile(values);
+    }
+    changed(false);
+}
+
+void Window::Ui::refreshProfiles(const QString& name) {
+    profiles->clear();
+    const auto saved = prefs.value(profileKey("namedProfiles")).toMap();
+    profiles->addItems(saved.keys());
+    profiles->setEditText(name);
+}
+
+void Window::Ui::profileControls(QVBoxLayout* display) {
+    auto* tools = expand(display, "Device profiles");
+    profiles = new ComboBox;
+    profiles->setEditable(true);
+    profiles->setInsertPolicy(QComboBox::NoInsert);
+    profiles->setAccessibleName("Profile name");
+    profiles->lineEdit()->setMaxLength(40);
+    profiles->lineEdit()->setPlaceholderText("Name this display profile");
+    tools->addWidget(profiles);
+    auto* actions = new QHBoxLayout;
+    auto* save = button("Save profile");
+    auto* load = button("Load");
+    auto* remove = button("Delete");
+    for (auto* item : {save, load, remove}) actions->addWidget(item);
+    tools->addLayout(actions);
+    profileStatus = label({}, "description", true);
+    tools->addWidget(profileStatus);
+    QObject::connect(save, &QPushButton::clicked, window, [this] {
+        const auto name = profiles->currentText().trimmed();
+        if (name.isEmpty()) {
+            profileStatus->setText("Enter a profile name first.");
+            return;
+        }
+        const auto key = profileKey("namedProfiles");
+        auto saved = prefs.value(key).toMap();
+        saved.insert(name, readEditor());
+        prefs.setValue(key, saved);
+        prefs.sync();
+        refreshProfiles(name);
+        profileStatus->setText(prefs.status() == QSettings::NoError ?
+            "Saved for " + methodName() + "." : "Could not save this profile.");
+    });
+    QObject::connect(load, &QPushButton::clicked, window, [this] {
+        const auto saved = prefs.value(profileKey("namedProfiles")).toMap();
+        const auto name = profiles->currentText().trimmed();
+        if (!saved.contains(name)) {
+            profileStatus->setText("Choose a saved profile.");
+            return;
+        }
+        showProfile(saved.value(name).toMap());
+        changed(false);
+        profileStatus->setText(pending ? "Profile loaded. Select Apply changes to restart." : "Profile loaded.");
+    });
+    QObject::connect(remove, &QPushButton::clicked, window, [this] {
+        const auto key = profileKey("namedProfiles");
+        auto saved = prefs.value(key).toMap();
+        if (!saved.remove(profiles->currentText().trimmed())) {
+            profileStatus->setText("Choose a saved profile.");
+            return;
+        }
+        prefs.setValue(key, saved);
+        refreshProfiles();
+        profileStatus->setText("Profile deleted. The current display settings are unchanged.");
+    });
 }
 
 void Window::Ui::selectMethod(Transport selected) {
@@ -1347,34 +1569,43 @@ void Window::Ui::showPairing() {
     dialog.exec();
 }
 
-void Window::Ui::connectHost() {
+void Window::Ui::connectHost(bool temporary) {
     if (host.status().resettingWifi) return;
     prefs.setValue("usbAutoConnect", true);
     Settings settings;
     settings.transport = method;
     settings.port = devices->currentData().toString().toStdString();
     settings.output = outputs->currentData().toString().toStdString();
-    settings.divisor = resolution->currentData().toUInt();
-    settings.fps = frameRate->currentData().toUInt();
-    settings.image = {static_cast<unsigned>(quality->value()), static_cast<unsigned>(bandwidth->value())};
-    settings.encoder = encoderChoice(encoderSelect->currentData().toString().toStdString());
+    settings.divisor = applied.value("divisor").toUInt();
+    settings.fps = applied.value("fps").toUInt();
+    auto& controls = settings.controls;
+    controls.preset = applied.value("preset").toUInt();
+    controls.timing = DisplayControls::timings.at(applied.value("timing").toUInt());
+    controls.eco = applied.value("eco").toBool();
+    const unsigned qualityId = applied.value("streamQuality").toUInt();
+    controls.quality = qualityId < DisplayControls::qualities.size() ? DisplayControls::qualities[qualityId] : "legacy";
+    controls.cap = applied.value("limit").toBool() ? applied.value("bandwidth").toUInt() : 120;
+    controls.manual = applied.value("manual").toUInt();
+    settings.legacy = {std::clamp(prefs.value(profileKey("quality"), 33).toUInt(), 1u, 100u), controls.cap};
+    settings.encoder = encoderChoice(applied.value("encoder").toString().toStdString());
     settings.touch = touchQuick->isChecked();
     settings.touchMode = touchMethod->currentData() == "native" ? TouchMode::native : TouchMode::pointer;
-    pending = false;
-    apply->hide();
+    if (temporary) {
+        settings.selectPreset(0);
+        settings.divisor = 1;
+        settings.fps = 60;
+        settings.temporary = true;
+        settings.encoder = EncoderChoice::automatic;
+    }
     host.start(std::move(settings));
     update();
 }
 
-void Window::Ui::changed() {
+void Window::Ui::changed(bool custom) {
     if (loadingProfile) return;
-    prefs.setValue(profileKey("divisor"), resolution->currentData());
-    prefs.setValue(profileKey("fps"), frameRate->currentData());
-    prefs.setValue(profileKey("quality"), quality->value());
-    prefs.setValue(profileKey("bandwidth"), bandwidth->value());
-    prefs.setValue(profileKey("encoder"), encoderSelect->currentData());
-    pending = current.phase != Phase::paused;
-    apply->setVisible(pending);
+    if (custom) preset->setCurrentIndex(0);
+    pending = readEditor() != applied;
+    if (current.phase == Phase::paused) saveProfile();
     update();
 }
 
@@ -1424,6 +1655,23 @@ void Window::Ui::update() {
             if (resolution->itemText(i) != description) resolution->setItemText(i, description);
         }
     }
+    if (live && next.session != current.session && !pending && !next.temporary) {
+        auto confirmed = applied;
+        confirmed["divisor"] = static_cast<int>(next.mode.divisor);
+        confirmed["fps"] = next.automatic ? 0 : static_cast<int>(next.mode.fps);
+        confirmed["preset"] = static_cast<int>(next.controls.preset);
+        confirmed["streamQuality"] = static_cast<int>(next.controls.qualityId());
+        confirmed["manual"] = static_cast<int>(next.controls.manual);
+        confirmed["timing"] = static_cast<int>(next.controls.timingId());
+        confirmed["eco"] = next.controls.eco;
+        if (next.controls.cap != (applied["limit"].toBool() ? applied["bandwidth"].toUInt() : 120u)) {
+            confirmed["limit"] = next.controls.cap < 120;
+            confirmed["bandwidth"] = static_cast<int>(next.controls.cap);
+        }
+        showProfile(confirmed);
+        // A receiver fallback is valid for this session, not a permanent edit.
+        applied = readEditor();
+    }
     const auto connection = methodName();
     summary->setText(mode.isEmpty() ? connection : connection + " · " + mode);
     if (live && !waylandSession() && QGuiApplication::screens().size() == 1)
@@ -1432,7 +1680,12 @@ void Window::Ui::update() {
         statusText->setText(detail + " Network discovery is unavailable. Use the pairing QR or a saved PC address.");
     else
         statusText->setText(detail);
-    footer->setText(live ? "Streaming via " + connection : state);
+    if (live && next.temporary)
+        statusText->setText("Temporary mode · Your saved profile is unchanged. " + statusText->text());
+    else if (live && next.renderedFps > 0)
+        statusText->setText("First frame displayed. " + statusText->text());
+    footer->setText(pending ? "Display settings changed. Apply or discard your edits." :
+                    live ? "Streaming via " + connection : state);
     const bool failed = next.phase == Phase::error;
     healthIcon->setText(live ? "✓" : failed ? "⚠" : "ⓘ");
     healthIcon->setStyleSheet(QString("color: %1;").arg(colors[live ? "Success" : failed ? "Error" : "Muted"]));
@@ -1453,11 +1706,26 @@ void Window::Ui::update() {
     start->setEnabled(!next.resettingWifi);
     pause->setEnabled(!next.resettingWifi);
     pause->setText(live ? "Disconnect" : connecting ? "Cancel connection" : "Pause auto-connect");
-    qualityValue->setText(QString("%1%").arg(quality->value()));
-    bandwidthValue->setText(QString("%1 Mbps").arg(bandwidth->value()));
-    apply->setVisible(pending);
-    if (next.targetMbps && !pending) qualityHint->setText(QString("Encoder target %1 Mbps.").arg(next.targetMbps));
-    else qualityHint->setText("Bitrate depends on the negotiated resolution.");
+    retryNative->setVisible(failed && (applied["divisor"].toInt() != 1 || applied["fps"].toInt() != 60 ||
+                                            applied["encoder"].toString() != "auto"));
+    const bool custom = quality->currentIndex() == 5;
+    const bool legacy = quality->currentIndex() == qualityNames.size();
+    manualRow->setVisible(custom);
+    limit->setEnabled(!custom);
+    bandwidth->setVisible(!custom && limit->isChecked());
+    presetHint->setText((preset->currentIndex() == 0 ? QString("Manual settings") : preset->currentText()) +
+                        " · " + resolution->currentText() + " · " + frameRate->currentText());
+    edits->setVisible(pending);
+    QString hint = custom ? QString("Fixed target of %1 Mbps.").arg(manual->value()) :
+        legacy ? "Your previous image quality is preserved until the first connection." :
+        "Target depends on resolution and frame rate.";
+    if (next.targetMbps && !pending) {
+        hint = QString("%1 Mbps target").arg(next.targetMbps);
+        if (next.adaptive) hint += " · Adaptive " + connection;
+        hint += ".";
+    }
+    if (!custom && limit->isChecked()) hint += QString(" Limited to %1 Mbps.").arg(bandwidth->value());
+    qualityHint->setText(hint);
     auto encoding = live ? QString("Active encoder · %1").arg(q(encoderLabel(next.encoder))) : QString("No active encoder");
     if (live && !next.encoderFallback.empty()) encoding += "\n" + q(next.encoderFallback);
     encoder->setText(encoding);
@@ -1474,23 +1742,44 @@ void Window::Ui::update() {
     performanceState->setText(live ? "● Live" : "No active stream");
     performanceState->setStyleSheet(QString("color: %1;").arg(colors[live ? "Success" : "Muted"]));
     target->setText(live ? QString("Target %1 FPS").arg(next.mode.fps) : "Target — FPS");
-    auto statistics = live ? QString("%1 · %2 FPS · HEVC\nCaptured FPS · %3")
-        .arg(mode).arg(next.mode.fps).arg(next.captureFps, 0, 'f', 0) : "No active stream";
-    if (live && next.renderedFps >= 0)
-        statistics += QString("\nAndroid rendered FPS · %1").arg(next.renderedFps, 0, 'f', 1);
+    auto statistics = live ? QString("%1 · %2 FPS · HEVC").arg(mode).arg(next.mode.fps) : "No active stream";
+    if (live && !next.usbSpeed.empty()) statistics += "\nUSB link · " + q(next.usbSpeed);
+    if (live && next.receiverBuild) statistics += QString("\nAndroid build · %1").arg(next.receiverBuild);
+    if (live && next.sample) {
+        statistics += QString("\nEncode latency · %1 ms\nCapture and conversion · %2 ms\nSend time · %3 ms"
+                              "\nRepeated frames · %4 FPS\nMissed host slots · %5")
+            .arg(next.encodeMs, 0, 'f', 2).arg(next.captureMs, 0, 'f', 2).arg(next.sendMs, 0, 'f', 2)
+            .arg(std::max(0.0, next.sentFps - next.captureFps), 0, 'f', 1).arg(next.dropped);
+    }
+    if (live && next.pipeline && next.renderedFps >= 0) {
+        const auto& f = next.feedback;
+        statistics += QString("\nDecoder wait · %1 ms\nFirst render · %2 ms\nFrame intervals p95 / p99 · %3 / %4 ms"
+                              "\nAndroid drops · %5\nMissed intervals · %6\nDecoder queue · %7 frames"
+                              "\nDecode to render · %8 ms\nLatency mode · %9")
+            .arg(next.decoderWaitMs).arg(f.firstRenderUs / 1000.0, 0, 'f', 1)
+            .arg(f.p95Us / 1000.0, 0, 'f', 1).arg(f.p99Us / 1000.0, 0, 'f', 1)
+            .arg(f.drops).arg(f.missed).arg(f.queueFrames).arg(f.decodeToRenderUs / 1000.0, 0, 'f', 1)
+            .arg(timingNames.at(f.preset));
+    }
+    delivery->setText(live ? streamHealth(next) : "Connect Android to measure delivery.");
     activeTarget->setText(statistics);
-    sent->setText(next.sample ? QString::number(next.sentFps, 'f', 0) : "—");
-    latency->setText(next.sample ? QString::number(next.encodeMs, 'f', 1) : "—");
-    mbps->setText(next.sample ? QString::number(next.mbps, 'f', 1) : "—");
-    if (!live || next.sample < lastSample)
+    fresh->setText(live && next.sample ? QString::number(next.captureFps, 'f', 0) : "—");
+    sent->setText(live && next.sample ? QString::number(next.sentFps, 'f', 0) : "—");
+    rendered->setText(live && next.renderedFps >= 0 ? QString::number(next.renderedFps, 'f', 0) : "—");
+    latency->setText(live && next.renderUs ? QString::number(next.renderUs / 1000.0, 'f', 1) : "—");
+    mbps->setText(live && next.sample ? QString::number(next.mbps, 'f', 1) : "—");
+    if (!live || next.session != current.session || next.sample < lastSample)
         for (auto* graph : graphs) graph->clear();
     if (live && next.sample && next.sample != lastSample) {
         graphs[0]->sample(next.sentFps, next.mode.fps);
-        graphs[1]->sample(next.encodeMs);
-        graphs[2]->sample(next.mbps);
+        if (next.renderUs) graphs[1]->sample(next.renderUs / 1000.0);
+        else graphs[1]->clear();
+        graphs[2]->sample(next.mbps, next.targetMbps);
         qInfo().noquote() << q(encoderLabel(next.encoder)) << mode << "target" << next.mode.fps
-                          << "FPS, sent" << sent->text() << "FPS, captured" << QString::number(next.captureFps, 'f', 0)
-                          << "FPS, encode" << latency->text() << "ms, video" << mbps->text() << "Mbps";
+                          << "FPS, sent" << sent->text() << "FPS, fresh" << fresh->text()
+                          << "FPS, rendered" << rendered->text() << "FPS, encode" << next.encodeMs
+                          << "ms, render round trip" << latency->text() << "ms, video" << mbps->text()
+                          << "Mbps, target" << next.targetMbps << "Mbps";
     }
     lastSample = next.sample;
     current = next;
@@ -1602,6 +1891,10 @@ void Window::Ui::runChecks() {
         checkResults->addWidget(resultRow);
         report << result.title + " — " + result.status + "\n" + result.detail;
     }
+    report.prepend("addiDisplay for Linux " + QApplication::applicationVersion() + " · " + methodName());
+    if (live)
+        report << activeTarget->text() + "\nRendered FPS · " + rendered->text() +
+                  "\nRender round trip (ms) · " + latency->text() + "\n" + delivery->text();
     lastReport = report.join("\n\n");
     checks->setText("Checks complete. Expand a result for details and next steps.");
     checkTime->setText("Last checked " + QLocale().toString(QDateTime::currentDateTime(), QLocale::ShortFormat));

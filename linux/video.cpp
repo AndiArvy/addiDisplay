@@ -4,6 +4,7 @@
 
 #include "video.hpp"
 #include "virtual-display.hpp"
+#include "frame_timeline.hpp"
 
 #include <X11/Xlib-xcb.h>
 #include <X11/extensions/Xrandr.h>
@@ -56,7 +57,9 @@ struct DesktopVideo::State {
     Window root = 0;
     std::string output, touchFailure;
     std::chrono::steady_clock::time_point nextLayoutCheck{};
-    bool first = true, touch = false;
+    bool first = true, touch = false, eco = false;
+    IdleCadence idle;
+    std::vector<std::uint8_t> lastImage;
 
     State(const RequestedMode& mode, unsigned bitrate, EncoderChoice choice) : encoder(mode, bitrate, choice) {
         if (!frame) throw std::runtime_error("Allocate desktop video frame");
@@ -92,6 +95,13 @@ DesktopVideo::DesktopVideo(const std::string& output, const RequestedMode& mode,
 
 DesktopVideo::~DesktopVideo() = default;
 const HevcEncoder& DesktopVideo::encoder() const { return state_->encoder; }
+bool DesktopVideo::changeBitrate(unsigned targetMbps) {
+    if (!state_->encoder.changeBitrate(targetMbps)) return false;
+    // Re-upload the mapped desktop before a new hardware context emits its IDR.
+    if (state_->encoder.choice() != EncoderChoice::x265) state_->first = true;
+    return true;
+}
+void DesktopVideo::enableEco(bool enabled) { state_->eco = enabled; }
 VirtualDisplay* DesktopVideo::touchscreen() const { return state_->touch ? state_->virtualDisplay.get() : nullptr; }
 const std::string& DesktopVideo::touchFailure() const { return state_->touchFailure; }
 
@@ -121,9 +131,15 @@ std::vector<std::uint8_t> DesktopVideo::frame(std::uint64_t pts, double& encodeM
             ImageByteOrder(s.display.get()) != LSBFirst)
             throw std::runtime_error("The X11 display needs a standard 24-bit RGB visual");
         desktop = {xcb_get_image_data(image.get()), width, height, stride, true};
+        if (s.eco) {
+            const auto size = static_cast<std::size_t>(stride) * height;
+            desktop.fresh = s.lastImage.size() != size || std::memcmp(s.lastImage.data(), desktop.pixels, size) != 0;
+            if (desktop.fresh) s.lastImage.assign(desktop.pixels, desktop.pixels + size);
+        }
     }
     fresh = desktop.fresh || s.first;
     s.first = false;
+    if (s.eco && !s.idle.shouldSend(pts, fresh)) return {};
     if (fresh) {
         const auto* pixels = desktop.pixels;
         const int width = desktop.width, height = desktop.height, stride = desktop.stride;

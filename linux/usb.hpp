@@ -16,6 +16,7 @@ namespace addi::linux_host {
 struct UsbDevice {
     std::string port, node, name;
     unsigned vendor, product;
+    std::string speed;
     bool accessory() const;
 };
 

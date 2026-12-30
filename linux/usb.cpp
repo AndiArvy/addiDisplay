@@ -62,8 +62,9 @@ std::vector<UsbDevice> usbDevices() {
         std::ifstream model(path / "product");
         std::getline(model, name);
         if (name.empty()) name = "Android device";
+        const auto speed = number(path / "speed");
         devices.push_back({path.filename().string(), "/dev/bus/usb/" + padded(bus) + "/" + padded(address),
-                           name, vendor, product});
+                           name, vendor, product, speed ? std::to_string(speed) + " Mbps" : ""});
     }
     std::ranges::sort(devices, {}, &UsbDevice::port);
     return devices;

@@ -16,3 +16,7 @@ add_executable(addiDisplay-linux main.cpp window.cpp desktop-theme.cpp host.cpp 
 target_compile_definitions(addiDisplay-linux PRIVATE ADDI_LINUX_VERSION="${ADDI_LINUX_VERSION}")
 target_link_libraries(addiDisplay-linux PRIVATE addi_protocol Qt5::Widgets Qt5::Network Threads::Threads OpenSSL::Crypto PkgConfig::Capture PkgConfig::QrEncode)
 target_compile_options(addiDisplay-linux PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(linux-session-tests ../tests/linux_session.cpp)
+target_link_libraries(linux-session-tests PRIVATE addi_protocol)
+add_test(NAME linux-session COMMAND linux-session-tests)

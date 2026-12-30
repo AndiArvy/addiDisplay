@@ -20,6 +20,8 @@ public:
     ~DesktopVideo();
 
     const HevcEncoder& encoder() const;
+    bool changeBitrate(unsigned targetMbps);
+    void enableEco(bool enabled);
     VirtualDisplay* touchscreen() const;
     const std::string& touchFailure() const;
     std::vector<std::uint8_t> frame(std::uint64_t pts, double& encodeMs, bool& fresh);

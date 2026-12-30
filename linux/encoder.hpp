@@ -32,6 +32,7 @@ public:
     EncoderChoice choice() const;
     const std::string& fallback() const;
     const std::vector<std::uint8_t>& configuration() const;
+    bool changeBitrate(unsigned targetMbps);
     std::vector<std::uint8_t> encode(AVFrame* frame, bool fresh, std::uint64_t pts, double& encodeMs);
 
 private:

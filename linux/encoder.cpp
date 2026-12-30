@@ -99,8 +99,9 @@ struct HevcEncoder::Backend {
     Packet packet;
     std::vector<std::uint8_t> configuration;
     bool first = true;
+    RequestedMode mode;
 
-    Backend(const RequestedMode& mode, unsigned bitrate, EncoderChoice selected) : choice(selected) {
+    Backend(const RequestedMode& mode, unsigned bitrate, EncoderChoice selected) : choice(selected), mode(mode) {
         if (choice == EncoderChoice::x265) {
             openSoftware(mode, bitrate);
         } else if (nvidia(choice)) {
@@ -290,6 +291,31 @@ AVPixelFormat HevcEncoder::format() const {
 EncoderChoice HevcEncoder::choice() const { return backend_->choice; }
 const std::string& HevcEncoder::fallback() const { return fallback_; }
 const std::vector<std::uint8_t>& HevcEncoder::configuration() const { return backend_->configuration; }
+
+bool HevcEncoder::changeBitrate(unsigned targetMbps) {
+    if (targetMbps < 3 || targetMbps > 120) return false;
+    auto& b = *backend_;
+    if (b.x265) {
+        auto& rc = b.params->rc;
+        const auto previous = rc;
+        rc.bitrate = rc.vbvMaxBitrate = targetMbps * 1000;
+        rc.vbvBufferSize = rc.bitrate / b.mode.fps * 4;
+        if (x265_encoder_reconfig(b.x265.get(), b.params.get()) == 0) return true;
+        rc = previous;
+        return false;
+    }
+    // FFmpeg backends do not consistently implement live CBR changes. Only
+    // switch at an IDR with identical decoder configuration, keeping the old
+    // encoder alive if the driver refuses a second context.
+    try {
+        auto replacement = std::make_unique<Backend>(b.mode, targetMbps * 1000000u, b.choice);
+        if (replacement->configuration != b.configuration) return false;
+        backend_ = std::move(replacement);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
 
 std::vector<std::uint8_t> HevcEncoder::encode(AVFrame* frame, bool fresh, std::uint64_t pts, double& encodeMs) {
     const auto start = std::chrono::steady_clock::now();

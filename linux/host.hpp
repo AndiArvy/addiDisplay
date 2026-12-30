@@ -5,7 +5,7 @@
 #pragma once
 
 #include "adb.hpp"
-#include "quality.hpp"
+#include "session.hpp"
 #include "encoder.hpp"
 #include "virtual-display.hpp"
 
@@ -16,13 +16,10 @@
 
 namespace addi::linux_host {
 
-enum class Transport { usb, adb, wifi };
 class WifiIdentity;
 
-struct Settings {
+struct Settings : Profile {
     std::string port, output;
-    unsigned divisor = 1, fps = 60;
-    StreamQuality image;
     EncoderChoice encoder = EncoderChoice::automatic;
     bool touch = false;
     TouchMode touchMode = TouchMode::pointer;
@@ -45,6 +42,16 @@ struct Status {
     std::string touchStatus{};
     bool wifiReady = false, wifiDiscovery = false, resettingWifi = false;
     double renderedFps = -1;
+    DisplayControls controls{0, 0, false, "auto", 120, 40};
+    std::uint64_t session = 0;
+    unsigned receiverBuild = 0, feedbackCount = 0, dropped = 0, newDrops = 0, missed = 0;
+    unsigned renderUs = 0, decoderWaitMs = 0;
+    double sendMs = 0, captureMs = 0;
+    bool automatic = false, temporarySupported = false, temporary = false, pipeline = false;
+    bool adaptive = false, idle = false;
+    WifiFeedback feedback{};
+    std::string_view diagnosis = "startup";
+    std::string usbSpeed{};
 };
 
 class Host {

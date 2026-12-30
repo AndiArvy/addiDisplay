@@ -112,6 +112,49 @@ def video(sock, token, wifi):
     return session
 
 
+def current_receiver(sock, token, wifi):
+    # Android build 24 requests 75%, an Adaptive presentation clock and Custom quality.
+    hello = (1 | 4 | 32 | 128 | 256 | 512 | (24 << 16) | (1 << 32) | (1 << 33) |
+             (4 << 34) | (6 << 37) | (1 << 40) | (15 << 41) | (21 << 48) | (1 << 55) | (255 << 56))
+    if wifi:
+        hello |= 2
+    send(sock, 1, token + struct.pack("<IIII", 640, 480, 75, 60), pts=hello)
+    kind, session, sequence, _, config = receive(sock)
+    assert (kind, sequence) == (6, 1), config[:80]
+    codec, width, height, fps, csd_size = struct.unpack("<IIIII", config[:20])
+    assert (codec, width, height, fps) == (1, 480, 360, 60)
+    flags, *controls = struct.unpack("<I8B", config[20 + csd_size:])
+    assert flags == (4 | 32 | 64 | 128 | 512 | 2048 | (2 if wifi else 0)), flags
+    assert controls == [0, 5, 1, 15, 21, 90, 120, 120], controls
+    # Pipeline-aware peers should not receive video until the decoder is ready.
+    sock.settimeout(0.08)
+    try:
+        assert not sock.recv(1), "premature HEVC data"
+        raise AssertionError("connection closed during decoder setup")
+    except TimeoutError:
+        pass
+    finally:
+        sock.settimeout(4)
+    send(sock, 2, session=session)
+    frames = 0
+    start = time.monotonic()
+    while time.monotonic() - start < 6:
+        kind, owner, next_sequence, pts, payload = receive(sock)
+        assert owner == session and next_sequence == sequence + 1
+        sequence = next_sequence
+        if kind == 9:
+            sent, captured, encode, transmit, throughput, dropped, encoder = struct.unpack("<7I", payload)
+            assert frames and sent and captured and throughput and not pts and encoder == 0
+            return
+        assert kind == 7 and payload
+        frames += 1
+        if frames == 4:
+            data = struct.pack("<8IQ16I", 60000, 2, 17, 16667, 17000, 0, 5000, 3, pts, 10,
+                               2000, 3000, 6000, 10000, 17000, 4000, 1, 5000, 0, 0, 1000000, 100, 0, 0, 0)
+            send(sock, 9, data, session)
+    raise AssertionError("Android overlay did not receive host statistics")
+
+
 def wait_for_stop(sock):
     send(sock, 11, sequence=2)
     while True:
@@ -168,7 +211,7 @@ def check_wifi(work):
         with wifi_client(key, pin, ssl.TLSVersion.TLSv1_2) as peer:
             ready, token, divisor, fps = struct.unpack("<B32sII", read(peer, 41))
             assert ready == 0 and (divisor, fps) == (2, 60)
-            first = video(peer, token, wifi=True)
+            video(peer, token, wifi=True)
             with wifi_client(key, pin, ssl.TLSVersion.TLSv1_3) as busy:
                 assert read(busy, 1) == b"\x01"
             wait_for_stop(peer)
@@ -178,7 +221,7 @@ def check_wifi(work):
                 if read(peer, 1) == b"\x01":
                     return False
                 assert read(peer, 40) == token + struct.pack("<II", 2, 60)
-                assert video(peer, token, wifi=True) != first
+                current_receiver(peer, token, wifi=True)
                 wait_for_stop(peer)
                 return True
 
@@ -230,9 +273,12 @@ elif args[2:] == ["shell", "pm", "list", "packages", "dev.addidisplay"]:
         with connect(27183) as peer:
             assert video(peer, token, wifi=False) != first
             wait_for_stop(peer)
+        with connect(27183) as peer:
+            current_receiver(peer, token, wifi=False)
+            wait_for_stop(peer)
     assert ["-s", "chosen", "reverse", "--remove", "tcp:27183"] in commands()
     assert not any(args[:2] == ["-s", "other"] for args in commands())
-    print("ADB device selection, reverse setup and cleanup, token validation, HEVC and reconnect passed")
+    print("ADB selection, reverse setup/cleanup, token validation, HEVC, reconnect and Android 0.8.1 metrics passed")
 
 
 if __name__ == "__main__":

@@ -71,7 +71,7 @@ public:
     }
 
     template<class Cancel>
-    RequestedMode hello(std::string_view token, const Settings& settings, Cancel cancel, unsigned& features) {
+    RequestedMode hello(std::string_view token, const Settings& settings, Cancel cancel, std::uint64_t& features) {
         if (usb_) {
             std::array<std::uint8_t, 40> prelude{};
             std::ranges::copy(token, prelude.begin());
@@ -83,12 +83,9 @@ public:
         const auto deadline = Clock::now() + 5s;
         while (true) {
             const auto header = receiveHeader(cancel, deadline);
-            // Android acknowledges a previous stop using the same open descriptor.
-            if (usb_ && header.type == Type::stop && !header.payload_size) continue;
-            if (previousSession_ && header.session == previousSession_ &&
-                (header.type == Type::touch || header.type == Type::cancel || header.type == Type::heartbeat) &&
-                header.payload_size <= max_touch_payload) {
-                std::array<std::uint8_t, max_touch_payload> stale{};
+            // Android may still have queued a final decoder, touch or statistics packet.
+            if (usb_ && staleUsbControl(header)) {
+                std::array<std::uint8_t, WifiFeedback::pipelineSize> stale{};
                 read(std::span(stale).first(header.payload_size), cancel, deadline);
                 continue;
             }
@@ -97,7 +94,7 @@ public:
             std::array<std::uint8_t, 48> body{};
             read(body, cancel, deadline);
             if (CRYPTO_memcmp(token.data(), body.data(), token.size()) == 0) {
-                features = header.timestamp_us & (native_touch | wifi_feedback);
+                features = header.timestamp_us;
                 auto mode = requestedMode(std::span(body).subspan(32));
                 mode.rateMask = rateMask(header.timestamp_us);
                 return mode;
@@ -114,8 +111,6 @@ public:
         read(bytes, cancel, deadline);
         return decode(bytes);
     }
-
-    void beginSession(std::uint64_t session) { previousSession_ = session; }
 
 private:
     void write(std::span<const std::uint8_t> data) {
@@ -136,7 +131,6 @@ private:
     StreamSocket* socket_ = nullptr;
     std::span<const std::uint8_t> pending_;
     std::size_t partial_ = 0;
-    std::uint64_t previousSession_ = 0;
 };
 
 class TouchOutput {
@@ -212,13 +206,24 @@ std::string usbFailure(const UsbError& error) {
 }
 
 template<class Cancel, class Publish>
-void stream(Wire& wire, Status& state, const Settings& settings, unsigned features, Cancel cancel, Publish publish) {
+void stream(Wire& wire, Status& state, const Settings& settings, std::uint64_t features, Cancel cancel, Publish publish) {
     const auto mode = state.mode;
+    const SessionOptions options(settings, settings.transport, mode, features);
+    state.controls = options.controls;
+    state.automatic = options.automatic;
+    state.receiverBuild = options.receiverBuild;
+    state.temporarySupported = features & temporary_mode;
+    state.temporary = options.flags & temporary_mode;
+    state.pipeline = options.pipeline();
+    state.targetMbps = options.targetMbps;
+    state.adaptive = options.controls.quality == "auto" &&
+        ((settings.transport == Transport::usb && options.pipeline()) || (options.flags & wifi_feedback));
+    publish(state);
     const bool androidTouch = features & native_touch;
-    const bool feedback = settings.transport == Transport::wifi && (features & wifi_feedback);
     const bool virtualDisplay = settings.output == virtualOutput;
     const auto touchMode = settings.touch && androidTouch && virtualDisplay ? settings.touchMode : TouchMode::off;
     DesktopVideo video(settings.output, mode, state.targetMbps, settings.encoder, touchMode);
+    video.enableEco(options.controls.eco);
     auto* touch = video.touchscreen();
     if (touch) state.touchStatus = touchMode == TouchMode::native ?
         "Native touchscreen active on the addiDisplay monitor." : "Touch input active on the Android display. Pointer mode.";
@@ -229,31 +234,25 @@ void stream(Wire& wire, Status& state, const Settings& settings, unsigned featur
     state.encoder = video.encoder().choice();
     state.encoderFallback = video.encoder().fallback();
     if (cancel()) return;
-    const auto& csd = video.encoder().configuration();
-    const auto enabledFeatures = (touch ? native_touch : 0) | (feedback ? wifi_feedback : 0);
-    std::vector<std::uint8_t> config(20 + csd.size() + (enabledFeatures ? 4 : 0));
-    put(config, 0, 1, 4);
-    put(config, 4, mode.width, 4);
-    put(config, 8, mode.height, 4);
-    put(config, 12, mode.fps, 4);
-    put(config, 16, csd.size(), 4);
-    std::ranges::copy(csd, config.begin() + 20);
-    if (enabledFeatures) put(config, 20 + csd.size(), enabledFeatures, 4);
-    auto session = static_cast<std::uint64_t>(Clock::now().time_since_epoch().count());
+    const auto config = options.configuration(mode, video.encoder().configuration(), touch ? native_touch : 0);
+    const auto session = state.session = static_cast<std::uint64_t>(Clock::now().time_since_epoch().count());
     unsigned sequence = 1;
-    wire.beginSession(session);
     wire.send(Type::config, config, session, sequence++);
+    const auto configured = Clock::now();
 
+    struct Report { WifiFeedback feedback; Clock::time_point received; };
+    std::mutex reportMutex;
+    std::optional<Report> pendingReport;
+    std::atomic<bool> ready = false;
     std::atomic<bool> stopped = false;
     std::atomic<bool> touchFailed = false;
-    std::atomic<int> rendered = -1;
-    std::atomic<Clock::time_point> lastFeedback{};
     std::string touchFailure;
     std::exception_ptr controlFailure;
     std::jthread control([&](std::stop_token stop) {
         TouchInput input(session, 1);
         TouchOutput output(touch, touchMode);
         unsigned feedbackSequence = 0;
+        Clock::time_point lastFeedback{};
         auto poll = [&] {
             if (touch && !touchFailed) output.expire();
             return stop.stop_requested();
@@ -262,14 +261,23 @@ void stream(Wire& wire, Status& state, const Settings& settings, unsigned featur
             while (true) {
                 const auto header = wire.receiveHeader(poll, Clock::time_point::max());
                 if (header.type == Type::stop && !header.payload_size) break;
-                if (feedback && header.type == Type::stats && header.payload_size == WifiFeedback::size) {
-                    std::array<std::uint8_t, WifiFeedback::size> payload{};
+                if (options.pipeline() && !ready && decoderReady(header, session)) {
+                    ready = true;
+                    continue;
+                }
+                if (options.feedback() && header.type == Type::stats) {
+                    const auto size = WifiFeedback::payloadSize(options.metrics(), options.render(), options.pipeline());
+                    if (header.payload_size != size) throw std::invalid_argument("Unexpected Android statistics size");
+                    std::array<std::uint8_t, WifiFeedback::pipelineSize> bytes{};
+                    auto payload = std::span(bytes).first(size);
                     wire.read(payload, poll, Clock::now() + 500ms);
-                    const auto sample = readWifiFeedback(header, payload, session, feedbackSequence);
+                    const auto sample = readWifiFeedback(header, payload, session, feedbackSequence,
+                                                         options.metrics(), options.render(), options.pipeline());
                     feedbackSequence = header.sequence;
                     const auto now = Clock::now();
-                    if (now - lastFeedback.load() >= 750ms) {
-                        rendered = sample.renderedMilliFps;
+                    if (now - lastFeedback >= 750ms) {
+                        std::lock_guard lock(reportMutex);
+                        pendingReport = Report{sample, now};
                         lastFeedback = now;
                     }
                     continue;
@@ -300,52 +308,122 @@ void stream(Wire& wire, Status& state, const Settings& settings, unsigned featur
         stopped = true;
     });
 
+    if (options.pipeline()) {
+        while (!ready && !cancel() && !stopped && Clock::now() - configured < 1s)
+            std::this_thread::sleep_for(1ms);
+    }
+    auto micros = [](auto duration) -> std::uint64_t {
+        return std::max<std::int64_t>(0, std::chrono::duration_cast<std::chrono::microseconds>(duration).count());
+    };
+    state.decoderWaitMs = micros(Clock::now() - configured) / 1000;
     FrameTimeline timeline(mode.fps);
+    WifiQuality wireless(mode.width, state.targetMbps);
+    UsbQuality usbQuality(state.targetMbps, options.controls.cap);
     const auto start = Clock::now();
-    auto sampleStart = start;
-    unsigned frames = 0, captured = 0;
-    std::uint64_t bytes = 0;
-    double encodeMs = 0;
-    while (!cancel() && !stopped && sequence != UINT32_MAX) {
+    auto sampleStart = start, previousReport = start, lastFresh = start;
+    DeliveryWindow window, sample;
+    unsigned previousHostDrops = 0;
+    std::uint64_t previousSlot = 0;
+    while (!cancel() && !stopped && sequence < UINT32_MAX - 1) {
         std::this_thread::sleep_until(start + std::chrono::nanoseconds(timeline.deadlineNs()));
         if (cancel() || stopped) break;
         const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
         // Allow wakeup jitter within the current frame interval.
         const auto slack = 1000000000 / static_cast<std::int64_t>(mode.fps) - 1;
         const auto pts = timeline.take(std::max<std::int64_t>(0, elapsed - slack));
+        const auto slot = (pts * mode.fps + 500000) / 1000000;
+        if (slot > previousSlot + 1) state.dropped += static_cast<unsigned>(slot - previousSlot - 1);
+        previousSlot = slot;
         double frameMs = 0;
         bool fresh = false;
+        const auto captureStart = Clock::now();
         const auto data = video.frame(pts, frameMs, fresh);
         if (cancel() || stopped) break;
-        wire.send(Type::video, data, session, sequence++, pts);
-        ++frames;
-        if (fresh) ++captured;
-        bytes += data.size();
-        encodeMs += frameMs;
-
+        const auto sendStart = Clock::now();
+        if (fresh) lastFresh = sendStart;
+        state.idle = options.controls.eco && sendStart - lastFresh >= 1s;
+        if (!data.empty()) {
+            wire.send(Type::video, data, session, sequence++, pts);
+            const auto sendUs = micros(Clock::now() - sendStart);
+            const auto encodeUs = static_cast<std::uint64_t>(frameMs * 1000);
+            const auto total = micros(sendStart - captureStart);
+            for (auto* stats : {&window, &sample}) {
+                stats->record(fresh, encodeUs, sendUs, total - std::min(total, encodeUs), data.size(), 0, 0, 0);
+                ++stats->encoderFrames;
+            }
+        }
         if (state.phase != Phase::streaming) {
             state.phase = Phase::streaming;
             state.detail = settings.output == virtualOutput ? "Drag a window onto your Android display." :
                 "Sending X11 output " + settings.output + " to your Android display.";
             publish(state);
         }
-
+        std::optional<Report> report;
+        {
+            std::lock_guard lock(reportMutex);
+            report = std::exchange(pendingReport, std::nullopt);
+        }
+        if (report) {
+            const auto& f = report->feedback;
+            const auto elapsedUs = micros(report->received - start);
+            const auto interval = micros(report->received - previousReport);
+            const auto hostDrops = counterDelta(state.dropped, previousHostDrops);
+            const auto drops = counterDelta(f.drops, state.feedback.drops);
+            state.missed = counterDelta(f.missed, state.feedback.missed);
+            state.newDrops = hostDrops + drops;
+            state.feedback = f;
+            state.renderUs = f.renderRoundTripUs(elapsedUs);
+            state.renderedFps = f.renderedMilliFps / 1000.0;
+            ++state.feedbackCount;
+            window.idle = state.idle;
+            window.captureAgeUs = micros(report->received - lastFresh);
+            if (options.pipeline())
+                state.diagnosis = diagnose(window, f, mode.fps, interval, elapsedUs < 2000000,
+                                           hostDrops, drops, state.missed);
+            if (state.adaptive) {
+                const unsigned next = settings.transport == Transport::usb ?
+                    usbQuality.update(state.targetMbps, mode.fps, window, f, interval, elapsedUs < 3000000,
+                                      state.newDrops, state.missed, state.renderUs) :
+                    wireless.update(state.targetMbps, mode.fps, f.renderedMilliFps,
+                                    f.arrivalDelayMs, f.renderGapMs, f.preset == 3);
+                if (next != state.targetMbps) {
+                    if (video.changeBitrate(next)) state.targetMbps = next;
+                    else {
+                        state.adaptive = false;
+                        state.encoderFallback += " Live bitrate adjustment unavailable. Keeping the current target.";
+                    }
+                }
+            }
+            previousHostDrops = state.dropped;
+            previousReport = report->received;
+            window = {};
+            publish(state);
+        }
         const auto now = Clock::now();
         const auto seconds = std::chrono::duration<double>(now - sampleStart).count();
-        if (seconds >= 1.0) {
+        if (seconds >= 1.0 && sample.sent) {
             if (touchFailed) state.touchStatus = touchFailure + ". Reconnect to retry touch.";
-            state.sentFps = frames / seconds;
-            state.captureFps = captured / seconds;
-            state.encodeMs = encodeMs / frames;
-            state.mbps = bytes * 8 / seconds / 1e6;
-            state.renderedFps = now - lastFeedback.load() < 3s ? rendered.load() / 1000.0 : -1;
+            state.sentFps = sample.sent / seconds;
+            state.captureFps = sample.fresh / seconds;
+            state.encodeMs = sample.encodeUs / (sample.sent * 1000.0);
+            state.sendMs = sample.sendUs / (sample.sent * 1000.0);
+            state.captureMs = sample.copyUs / (sample.sent * 1000.0);
+            state.mbps = sample.bytes * 8 / seconds / 1e6;
+            if (now - previousReport >= 3s) {
+                state.renderedFps = -1;
+                state.renderUs = 0;
+                state.diagnosis = "unknown";
+            }
+            if (options.metrics()) {
+                const unsigned encoderId = state.encoder == EncoderChoice::nvencFast ? 1 :
+                                           state.encoder == EncoderChoice::nvencQuality ? 2 : 0;
+                wire.send(Type::stats, hostSample(state.sentFps, state.captureFps, state.encodeMs, state.sendMs,
+                                                  state.mbps, state.dropped, encoderId), session, sequence++);
+            }
             ++state.sample;
             publish(state);
             sampleStart = now;
-            frames = 0;
-            captured = 0;
-            bytes = 0;
-            encodeMs = 0;
+            sample = {};
         }
     }
     control.request_stop();
@@ -376,13 +454,11 @@ void networkSession(StreamSocket& socket, Status state, const Settings& settings
     Wire wire(socket);
     bool paired = false;
     try {
-        unsigned features = 0;
+        std::uint64_t features = 0;
         state.mode = wire.hello(token, settings, cancel, features);
         paired = true;
         state.phase = Phase::pairing;
         state.detail = "Starting the HEVC encoder.";
-        state.targetMbps = settings.image.targetMbps(state.mode.width);
-        publish(state);
         stream(wire, state, settings, features, cancel, publish);
     } catch (const Interrupted&) {
     } catch (const PairingTimeout&) {
@@ -647,12 +723,11 @@ void Host::run(std::stop_token stop) {
                 link->claimAccessory();
                 wire.emplace(*link);
             }
-            unsigned features = 0;
+            std::uint64_t features = 0;
+            state.usbSpeed = device->speed;
             state.mode = wire->hello(sessionToken, settings, cancel, features);
             paired = true;
             state.detail = "Starting the HEVC encoder.";
-            state.targetMbps = settings.image.targetMbps(state.mode.width);
-            publish(state);
             stream(*wire, state, settings, features, cancel, publish);
         } catch (const Interrupted&) {
             // A hello may be partially read. Reopen and negotiate a fresh session.
